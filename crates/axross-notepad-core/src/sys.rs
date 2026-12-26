@@ -1,6 +1,7 @@
 //! The few calls the standard library does not have (the only `unsafe` of the core crate).
 #![allow(unsafe_code)]
 
+#[cfg(unix)]
 use std::fs::File;
 
 /// Give `f` the owner and group of the file it replaces (best effort: only root may change the
@@ -14,8 +15,12 @@ pub fn copy_owner(f: &File, uid: u32, gid: u32) {
     }
 }
 
-#[cfg(not(unix))]
-pub fn copy_owner(_f: &File, _uid: u32, _gid: u32) {}
+/// The user id this process runs as.
+#[cfg(unix)]
+pub fn effective_uid() -> u32 {
+    // SAFETY: geteuid has no arguments and cannot fail.
+    unsafe { libc::geteuid() }
+}
 
 /// No core dumps (they would hold the text) and a bound on the memory of the process.
 ///
@@ -57,11 +62,6 @@ pub fn peak_rss_bytes() -> Option<u64> {
     let n = ru.ru_maxrss.max(0) as u64;
     // (macOS counts bytes, the others kilobytes)
     Some(if cfg!(any(target_os = "macos", target_os = "ios")) { n } else { n * 1024 })
-}
-
-#[cfg(not(unix))]
-pub fn peak_rss_bytes() -> Option<u64> {
-    None
 }
 
 /// True when `peak` is over the limit (the watchdog's rule).

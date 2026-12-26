@@ -579,6 +579,70 @@ impl App {
         let _ = known;
     }
 
+    /// Unsaved texts of separate sessions that ended (see `instance`): open each as a new tab,
+    /// keep the text in this session's backups, then remove the old folder.
+    pub fn recover_stranded(&mut self) {
+        let mut n = 0;
+        for old in self.store.stranded() {
+            let titles: std::collections::HashMap<u64, String> = old
+                .load_session()
+                .map(|s| {
+                    s.tabs
+                        .into_iter()
+                        .map(|t| {
+                            let name = t
+                                .path
+                                .as_ref()
+                                .and_then(|p| p.file_name())
+                                .map(|f| f.to_string_lossy().into_owned())
+                                .unwrap_or(t.title);
+                            (t.id, name)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let mut all_safe = true;
+            for id in old.orphan_backups(&[]) {
+                let Some(rope) = old.read_backup(id) else {
+                    // (cannot read it: the folder stays)
+                    all_safe = false;
+                    continue;
+                };
+                if rope.len_chars() == 0 {
+                    continue;
+                }
+                let new_id = self.next_id.max(1);
+                self.next_id = new_id + 1;
+                if self.store.write_backup(new_id, &rope).is_err() {
+                    all_safe = false;
+                    continue;
+                }
+                let mut t = TextTab::new(Document::new(rope), None, &self.ctx, &self.settings);
+                t.doc.mark_dirty();
+                n += 1;
+                let title = match titles.get(&id).filter(|t| !t.is_empty()) {
+                    Some(name) => format!("recovered {name}"),
+                    None => format!("recovered s{n}"),
+                };
+                self.tabs.push(Tab {
+                    id: new_id,
+                    title,
+                    path: None,
+                    body: Body::Text(Box::new(t)),
+                    pinned: false,
+                    jump: None,
+                });
+            }
+            if all_safe {
+                old.discard();
+            }
+        }
+        if n > 0 {
+            self.say(format!("Recovered {n} unsaved text(s) of another window that ended"));
+            self.session_dirty = true;
+        }
+    }
+
     /// Unsaved texts in the backup folder that no session describes: open each as a new tab.
     fn recover_orphans(&mut self, known: &[u64]) {
         let ids = self.store.orphan_backups(known);
@@ -698,11 +762,41 @@ impl App {
 
     /// At exit: the same, now (the window is gone; nothing to keep responsive).
     pub fn persist_now(&mut self) {
+        // (first: no more hand-overs; a later start is told to become the editor itself.
+        // What was accepted before and not opened yet is saved as tabs of the session.)
+        let mut late: Vec<PathBuf> = vec![];
+        if let Some(p) = &self.instance {
+            p.close();
+            late = p.drain().into_iter().flat_map(|r| r.open).collect();
+        }
         // (a running write is waited for: two writers on one file, and a clean-up with an old list, lose text)
         if let Some(mut p) = self.persist.take() {
             let _ = p.wait(std::time::Duration::from_secs(10));
         }
-        let snap = self.session_snapshot();
+        let mut snap = self.session_snapshot();
+        for p in late {
+            if snap.tabs.iter().any(|t| t.path.as_ref() == Some(&p)) {
+                continue;
+            }
+            snap.tabs.push(TabState {
+                id: snap.next_id,
+                path: Some(p),
+                title: String::new(),
+                sels: vec![],
+                scroll_line: 0.0,
+                scroll_col: 0.0,
+                lang: None,
+                encoding: None,
+                eol: None,
+                dirty: false,
+                stamp: None,
+                pinned: false,
+                bookmarks: vec![],
+                marks: vec![],
+                folded: vec![],
+            });
+            snap.next_id += 1;
+        }
         for t in &self.tabs {
             if let Body::Text(x) = &t.body
                 && (x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0)
@@ -729,10 +823,17 @@ impl App {
         if reqs.is_empty() {
             return;
         }
+        let mut skipped = 0;
         for r in reqs {
+            skipped += r.skipped;
             for f in &r.open {
                 self.open_path(f);
             }
+        }
+        if skipped > 0 {
+            self.say(format!(
+                "{skipped} file(s) of a start were not opened (too many at once, or a path that is too long)"
+            ));
         }
         self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }

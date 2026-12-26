@@ -108,6 +108,59 @@ pub struct Store {
     /// Ids of the backups this process wrote or read back: the only ones its cleanup may delete
     /// (a backup of another process, or one nobody offered yet, is never touched).
     owned: std::sync::Mutex<std::collections::HashSet<u64>>,
+    /// Held while this is a separate session's folder: tells the others it is alive.
+    _alive: Option<fs::File>,
+}
+
+/// The platform whose folder rules [`user_dirs`] follows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Os {
+    Linux,
+    Mac,
+    Windows,
+}
+
+impl Os {
+    pub fn current() -> Os {
+        if cfg!(windows) {
+            Os::Windows
+        } else if cfg!(target_os = "macos") {
+            Os::Mac
+        } else {
+            Os::Linux
+        }
+    }
+}
+
+/// Where state (session, backups, inbox) and config (settings, macros) live:
+/// Linux `$XDG_STATE_HOME` / `$XDG_CONFIG_HOME` (else `~/.local/state`, `~/.config`),
+/// macOS `~/Library/Application Support/axross-notepad`,
+/// Windows `%LOCALAPPDATA%\axross-notepad` and `%APPDATA%\axross-notepad` (else under
+/// `%USERPROFILE%\AppData`). `env` reads one variable.
+pub fn user_dirs(os: Os, env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> (PathBuf, PathBuf) {
+    let abs = |v: &str| env(v).map(PathBuf::from).filter(|p| p.is_absolute());
+    let tool = "axross-notepad";
+    match os {
+        Os::Windows => {
+            let profile = abs("USERPROFILE").or_else(|| abs("HOME")).unwrap_or_else(std::env::temp_dir);
+            (
+                abs("LOCALAPPDATA").unwrap_or_else(|| profile.join("AppData").join("Local")).join(tool),
+                abs("APPDATA").unwrap_or_else(|| profile.join("AppData").join("Roaming")).join(tool),
+            )
+        }
+        Os::Mac => {
+            let home = abs("HOME").unwrap_or_else(std::env::temp_dir);
+            let d = home.join("Library").join("Application Support").join(tool);
+            (d.clone(), d)
+        }
+        Os::Linux => {
+            let home = abs("HOME").unwrap_or_else(std::env::temp_dir);
+            (
+                abs("XDG_STATE_HOME").unwrap_or_else(|| home.join(".local/state")).join(tool),
+                abs("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")).join(tool),
+            )
+        }
+    }
 }
 
 static TMP_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -117,24 +170,79 @@ impl Store {
         Store::with_dirs(dir.join("state"), dir.join("config"))
     }
 
-    /// `$XDG_STATE_HOME` / `$XDG_CONFIG_HOME` (or `~/.local/state`, `~/.config`) of axross-notepad.
+    /// The folders of this user on this platform (see [`user_dirs`]).
     pub fn user() -> Store {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-        let abs = |v: &str, d: PathBuf| std::env::var_os(v).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or(d);
-        Store::with_dirs(
-            abs("XDG_STATE_HOME", home.join(".local/state")).join("axross-notepad"),
-            abs("XDG_CONFIG_HOME", home.join(".config")).join("axross-notepad"),
-        )
+        let (state, config) = user_dirs(Os::current(), &|k| std::env::var_os(k));
+        Store::with_dirs(state, config)
     }
 
     pub fn with_dirs(dir: PathBuf, config: PathBuf) -> Store {
-        Store { dir, config, owned: Default::default() }
+        Store { dir, config, owned: Default::default(), _alive: None }
     }
 
     /// The store of a process that runs beside another editor (see `instance`): its own folder for the
     /// session and the backups, the same settings.
     pub fn separate(&self) -> Store {
-        Store::with_dirs(crate::instance::separate_state(&self.dir), self.config.clone())
+        let dir = crate::instance::separate_state(&self.dir);
+        let mut s = Store::with_dirs(dir.clone(), self.config.clone());
+        // (a lock held as long as this process lives: a later start sees whether the folder is abandoned)
+        if fs::create_dir_all(&dir).is_ok() {
+            let mut o = fs::OpenOptions::new();
+            o.read(true).write(true).create(true).truncate(false);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+            if let Ok(f) = o.open(dir.join(crate::instance::SEPARATE_LOCK)) {
+                let _ = f.try_lock();
+                s._alive = Some(f);
+            }
+        }
+        s
+    }
+
+    /// The folders of separate sessions whose process is gone (crashed or closed): their
+    /// unsaved texts were never offered. Each comes back locked, so nobody else takes it; call
+    /// [`Store::discard`] once its texts are safe somewhere else.
+    pub fn stranded(&self) -> Vec<Store> {
+        let Ok(rd) = fs::read_dir(crate::instance::separate_root(&self.dir)) else { return vec![] };
+        let mut v = vec![];
+        for e in rd.flatten() {
+            let d = e.path();
+            if !d.is_dir() {
+                continue;
+            }
+            let lock = d.join(crate::instance::SEPARATE_LOCK);
+            let f = match fs::OpenOptions::new().read(true).write(true).open(&lock) {
+                Ok(f) => f,
+                // (no lock file: a folder that is just being made, unless it is old)
+                Err(_) => {
+                    let old = fs::metadata(&d)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| t.elapsed().ok())
+                        .is_some_and(|a| a > Duration::from_secs(60));
+                    if !old {
+                        continue;
+                    }
+                    match fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&lock) {
+                        Ok(f) => f,
+                        Err(_) => continue,
+                    }
+                }
+            };
+            if f.try_lock().is_err() {
+                continue;
+            }
+            let mut s = Store::with_dirs(d, self.config.clone());
+            s._alive = Some(f);
+            v.push(s);
+        }
+        v.sort_by(|a, b| a.dir.cmp(&b.dir));
+        v
+    }
+
+    /// Remove this (separate session's) folder with everything in it.
+    pub fn discard(self) {
+        let _ = fs::remove_dir_all(&self.dir);
     }
 
     /// These backups belong to this process now (a restored session's tabs).
@@ -422,5 +530,58 @@ mod tests {
         fs::write(st.config.join("settings.json"), r#"{"caret_blink":false}"#).unwrap();
         assert!(!st.load_settings().caret_blink);
         let _ = fs::remove_dir_all(st.dir.parent().unwrap());
+    }
+
+    fn env_of(v: &[(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> + use<> {
+        let m: Vec<(String, String)> = v.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        move |k| m.iter().find(|(a, _)| a == k).map(|(_, b)| b.into())
+    }
+
+    #[test]
+    fn each_platform_keeps_its_state_where_it_belongs() {
+        let base = std::env::temp_dir();
+        let (h, l, a) = (base.join("h"), base.join("l"), base.join("a"));
+        let s = |p: &Path| p.to_str().unwrap().to_owned();
+        let w = env_of(&[("USERPROFILE", &s(&h)), ("LOCALAPPDATA", &s(&l)), ("APPDATA", &s(&a))]);
+        assert_eq!(user_dirs(Os::Windows, &w), (l.join("axross-notepad"), a.join("axross-notepad")));
+        // without LOCALAPPDATA: under the profile, never the temporary folder
+        let w = env_of(&[("USERPROFILE", &s(&h))]);
+        let (st, cf) = user_dirs(Os::Windows, &w);
+        assert_eq!(st, h.join("AppData").join("Local").join("axross-notepad"));
+        assert_eq!(cf, h.join("AppData").join("Roaming").join("axross-notepad"));
+        let m = env_of(&[("HOME", &s(&h)), ("XDG_STATE_HOME", &s(&l))]);
+        let want = h.join("Library").join("Application Support").join("axross-notepad");
+        assert_eq!(user_dirs(Os::Mac, &m), (want.clone(), want));
+        let x = env_of(&[("HOME", &s(&h)), ("XDG_STATE_HOME", &s(&l))]);
+        assert_eq!(user_dirs(Os::Linux, &x), (l.join("axross-notepad"), h.join(".config").join("axross-notepad")));
+        // a relative XDG value is ignored
+        let x = env_of(&[("HOME", &s(&h)), ("XDG_STATE_HOME", "rel")]);
+        assert_eq!(user_dirs(Os::Linux, &x).0, h.join(".local/state").join("axross-notepad"));
+    }
+
+    #[test]
+    fn a_separate_session_is_offered_again_once_its_process_is_gone() {
+        let main = store("stranded");
+        let alive = main.separate();
+        alive.write_backup(1, &Rope::from_str("alive text")).unwrap();
+        // a dead session: a folder nobody holds (a crashed process)
+        let dead = main.dir.join("separate").join("424242");
+        fs::create_dir_all(dead.join("backups")).unwrap();
+        fs::write(dead.join("instance.lock"), "").unwrap();
+        fs::write(dead.join("backups").join("5.txt"), "lost text").unwrap();
+        let found = main.stranded();
+        assert_eq!(found.len(), 1, "only the dead one");
+        assert_eq!(found[0].dir, dead);
+        assert_eq!(found[0].orphan_backups(&[]), vec![5]);
+        assert_eq!(found[0].read_backup(5).unwrap().to_string(), "lost text");
+        // (held by the one that found it: a second look does not hand it out twice)
+        assert!(main.stranded().is_empty());
+        for s in found {
+            s.discard();
+        }
+        assert!(!dead.exists());
+        assert!(main.dir.join("separate").join(std::process::id().to_string()).exists());
+        drop(alive);
+        let _ = fs::remove_dir_all(&main.dir);
     }
 }

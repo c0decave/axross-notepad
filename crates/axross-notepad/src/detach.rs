@@ -33,6 +33,7 @@ const READY_FD: &str = "AXROSS_NOTEPAD_READY_FD";
 /// The tests' pipes taken for a terminal.
 const ASSUME_TTY: &str = "AXROSS_NOTEPAD_ASSUME_TTY";
 /// How long the parent waits for the child's word.
+#[cfg_attr(not(unix), allow(dead_code))]
 const WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// What the process is to do after [`spawn`].
@@ -41,6 +42,7 @@ pub enum Start {
     Run,
     /// End with this exit code: the window runs in the background (0), or
     /// its start failed and was said (1).
+    #[cfg_attr(not(unix), allow(dead_code))]
     Exit(i32),
 }
 
@@ -50,6 +52,7 @@ pub struct Marker {
     /// It is the detached child.
     pub child: bool,
     /// The pipe's write end to say "ok" on once the window is up.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub ready_fd: Option<i32>,
 }
 
@@ -147,16 +150,12 @@ fn under_systemd() -> bool {
     false
 }
 
-/// Where a detached window writes what it says:
-/// `$XDG_STATE_HOME/axross-notepad/detached.log` (else
-/// `~/.local/state/...`, else the temporary directory's).
+/// Where a detached window writes what it says: `detached.log` in the state folder of the
+/// tool (see `axross_notepad_core::session::user_dirs`).
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn log_path() -> PathBuf {
-    let base = std::env::var_os("XDG_STATE_HOME")
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").filter(|v| !v.is_empty()).map(|h| PathBuf::from(h).join(".local/state")))
-        .unwrap_or_else(std::env::temp_dir);
-    base.join("axross-notepad").join("detached.log")
+    use axross_notepad_core::session::{Os, user_dirs};
+    user_dirs(Os::current(), &|k| std::env::var_os(k)).0.join("detached.log")
 }
 
 /// The child: its window is up, the parent may go (once; the pipe closed

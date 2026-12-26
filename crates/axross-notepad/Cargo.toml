@@ -7,7 +7,6 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 authors.workspace = true
-homepage.workspace = true
 readme = "README.md"
 include = ["src/**", "packaging/**", "samples/**", "LICENSE", "README.md"]
 keywords = ["editor", "text-editor", "egui", "tree-sitter"]
@@ -21,10 +20,10 @@ path = "src/main.rs"
 axross-notepad-core.workspace = true
 eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
 egui = "0.37.0"
-libc.workspace = true
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+libc.workspace = true
 png = "0.18.1"
 
 [dev-dependencies]

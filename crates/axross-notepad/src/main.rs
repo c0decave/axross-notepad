@@ -73,7 +73,11 @@ const HELP: &str = "axross-notepad [OPTIONS] [FILE...]
   --version, --help
 
 Started from a terminal, the window goes to the background and the prompt comes back
-(its output: ~/.local/state/axross-notepad/detached.log).";
+(its output: detached.log in the state folder: ~/.local/state/axross-notepad on Linux,
+~/Library/Application Support/axross-notepad on macOS).
+
+One window per user: a second start hands its files to the running one and ends, and --new-session
+and --debug then have nothing to act on (the running window keeps its own).";
 
 fn window_icon() -> Option<Arc<egui::IconData>> {
     let mut r = png::Decoder::new(std::io::Cursor::new(ENTRY.window_icon_png())).read_info().ok()?;
@@ -180,6 +184,8 @@ fn main() -> eframe::Result<()> {
             diag::set_waker(move || ctx.request_repaint());
             let mut a = app::App::new(&cc.egui_ctx, store, restore);
             if let Some(p) = instance {
+                // (the editor of this user: offer what separate windows of earlier runs left)
+                a.recover_stranded();
                 let ctx = cc.egui_ctx.clone();
                 p.set_waker(move || ctx.request_repaint());
                 a.instance = Some(p);
