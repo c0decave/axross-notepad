@@ -650,8 +650,8 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     // carets
     if focused || cx.keyboard_elsewhere {
         let now = ui.input(|i| i.time);
-        let on = !focused || (now % 1.1) < 0.7 || keyed;
-        if focused {
+        let on = !focused || !cx.s.caret_blink || (now % 1.1) < 0.7 || keyed;
+        if focused && cx.s.caret_blink {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
         }
         if on {

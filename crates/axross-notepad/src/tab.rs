@@ -319,13 +319,15 @@ pub struct LargeTab {
     /// Last match, as byte offsets.
     pub found: Option<(u64, u64)>,
     pub max_vcols: usize,
+    /// The file on disk is not the one this view was opened on (changed, replaced or gone).
+    pub changed: bool,
 }
 
 impl LargeTab {
     pub fn open(path: &Path, ctx: &egui::Context) -> io::Result<LargeTab> {
         let file = Arc::new(LargeFile::open(path)?);
         let fetcher = Fetcher::new(file.clone(), ctx);
-        Ok(LargeTab { file, top: 0.0, left_px: 0.0, fetcher, found: None, max_vcols: 0 })
+        Ok(LargeTab { file, top: 0.0, left_px: 0.0, fetcher, found: None, max_vcols: 0, changed: false })
     }
 }
 

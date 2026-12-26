@@ -791,6 +791,8 @@ impl App {
                                 x.notices.retain(|o| std::mem::discriminant(o) != std::mem::discriminant(&n));
                                 x.notices.push(n);
                                 x.resave = false;
+                                // (a failed "save, then close" must not close the tab at the next good save)
+                                self.pending_close.retain(|c| *c != t.id);
                                 notes.push((i, "Not saved".to_string()));
                             }
                             _ => {}
@@ -865,7 +867,7 @@ impl App {
             let list: Vec<(u64, PathBuf)> = self
                 .tabs
                 .iter()
-                .filter(|t| matches!(t.body, Body::Text(_)))
+                .filter(|t| matches!(t.body, Body::Text(_) | Body::Large(_)))
                 .filter_map(|t| t.path.clone().map(|p| (t.id, p)))
                 .collect();
             if !list.is_empty() {
@@ -912,6 +914,11 @@ impl App {
         let mut reloads = vec![];
         for (id, now) in res {
             let Some(i) = self.tabs.iter().position(|t| t.id == id) else { continue };
+            if let Body::Large(l) = &mut self.tabs[i].body {
+                // (a read-only view of a file that changed: what it shows is no longer what is there)
+                l.changed = l.file.stamp.is_some() && now != l.file.stamp;
+                continue;
+            }
             let Body::Text(x) = &mut self.tabs[i].body else { continue };
             if x.save.is_some() {
                 continue;
@@ -1315,6 +1322,15 @@ impl App {
                                     ))
                                     .color(p.cool),
                                 );
+                                if l.changed {
+                                    ui.label(
+                                        egui::RichText::new("The file changed on disk since it was opened.")
+                                            .color(p.bad),
+                                    );
+                                    if ui.button("Reload").clicked() {
+                                        reload = Some(active_i);
+                                    }
+                                }
                                 if !l.file.index_done() {
                                     ui.label(
                                         egui::RichText::new(format!(

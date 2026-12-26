@@ -215,6 +215,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     ui.checkbox(&mut app.settings.show_whitespace, "Show whitespace");
                     ui.checkbox(&mut app.settings.wm_safe_keys, "Keep Alt+drag and Ctrl+Alt+arrows free");
                     ui.checkbox(&mut app.settings.highlight_current_line, "Highlight current line");
+                    ui.checkbox(&mut app.settings.caret_blink, "Blinking cursor");
                     ui.checkbox(&mut app.settings.minimap, "Minimap");
                     ui.separator();
                     if ui.button("Fold all            Alt+0").clicked() {

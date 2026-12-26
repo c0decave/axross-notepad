@@ -11,8 +11,8 @@
 //! writes it back atomically with its own encoding and line-ending style.
 
 use std::collections::HashMap;
-use std::fs;
-use std::io::{self, Read};
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -537,8 +537,61 @@ pub fn replace_in_text(
     (out, edits.len(), stale)
 }
 
+/// What a replace over many files takes care of.
+#[derive(Clone, Debug, Default)]
+pub struct Safety {
+    /// The folder that was searched: a symlink that leads out of it is not written through.
+    pub root: Option<PathBuf>,
+    /// Where the old content of every changed file is copied first (with an `index.txt`).
+    pub backup_dir: Option<PathBuf>,
+}
+
+/// Copy the file as it is to `dir/<n>-<name>` (private) and note where it came from.
+fn keep_copy(dir: &Path, path: &Path) -> io::Result<PathBuf> {
+    let mut b = fs::DirBuilder::new();
+    b.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+    b.create(dir)?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    let name: String = name.chars().map(|c| if c.is_control() || c == '/' || c == '\\' { '_' } else { c }).collect();
+    for n in 0..100_000u32 {
+        let target = dir.join(format!("{n}-{name}"));
+        let mut o = fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+        match o.open(&target) {
+            Ok(mut f) => {
+                let mut src = File::open(path)?;
+                io::copy(&mut src, &mut f)?;
+                f.sync_all()?;
+                let mut idx = fs::OpenOptions::new().append(true).create(true).open(dir.join("index.txt"))?;
+                writeln!(idx, "{}\t{}", target.file_name().unwrap_or_default().to_string_lossy(), path.display())?;
+                return Ok(target);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::other("no free name for the copy"))
+}
+
 /// Replace the planned hits in one file on disk.
-pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool) -> Outcome {
+pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool, safety: &Safety) -> Outcome {
+    if let Some(root) = &safety.root {
+        // (a symlink to a file elsewhere is somebody else's file: a replace under a folder stays under it)
+        let linked = fs::symlink_metadata(&plan.path).is_ok_and(|m| m.file_type().is_symlink());
+        if linked {
+            let inside = match (fs::canonicalize(&plan.path), fs::canonicalize(root)) {
+                (Ok(p), Ok(r)) => p.starts_with(r),
+                _ => false,
+            };
+            if !inside {
+                return Outcome::Skipped("a link to a file outside the searched folder: not touched".into());
+            }
+        }
+    }
     let now = match Stamp::of(&plan.path) {
         Ok(s) => s,
         Err(e) => return Outcome::Failed(e.to_string()),
@@ -561,8 +614,15 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
         return if stale > 0 { Outcome::Changed } else { Outcome::Replaced(0) };
     }
     let rope = Rope::from_str(&new);
-    match loader::save(&rope, &plan.path, t.encoding, t.eol, &Progress::default()) {
+    if let Some(dir) = &safety.backup_dir {
+        if let Err(e) = keep_copy(dir, &plan.path) {
+            return Outcome::Failed(format!("no safety copy ({e}): not touched"));
+        }
+    }
+    let opts = loader::SaveOpts { overwrite_readonly: false, ..Default::default() };
+    match loader::save_checked(&rope, &plan.path, t.encoding, t.eol, &Progress::default(), opts) {
         Ok(_) => Outcome::Replaced(done),
+        Err(e) if loader::is_read_only_file(&e) => Outcome::Skipped("read-only file: not touched".into()),
         Err(e) => Outcome::Failed(e.to_string()),
     }
 }
@@ -586,6 +646,7 @@ pub fn start_replace(
     plans: Vec<FilePlan>,
     search: Options,
     template: String,
+    safety: Safety,
     wake: Arc<dyn Fn() + Send + Sync>,
 ) -> Result<ReplaceJob, String> {
     let re = search.compile()?;
@@ -602,7 +663,7 @@ pub fn start_replace(
                 if k.load(Ordering::Relaxed) {
                     break;
                 }
-                let o = replace_in_file(&p, &re, &template, expand);
+                let o = replace_in_file(&p, &re, &template, expand, &safety);
                 d.fetch_add(1, Ordering::Relaxed);
                 if tx.send((p.path, o)).is_err() {
                     break;
@@ -667,6 +728,49 @@ mod tests {
         let (h, _) = scan(&long, &re, 3).unwrap();
         assert!(h[0].preview.chars().count() < 260);
         assert_eq!(&h[0].preview.chars().skip(h[0].pm.start).take(6).collect::<String>(), "needle");
+    }
+
+    #[test]
+    fn replace_in_files_keeps_copies_and_leaves_links_and_read_only_files_alone() {
+        // review D11
+        let d = tmp("safety");
+        let (root, other) = (d.join("root"), d.join("elsewhere"));
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        let plan = |p: &Path| FilePlan { path: p.to_path_buf(), stamp: Stamp::of(p).unwrap(), hits: vec![0..3] };
+        let re = so("old").compile().unwrap();
+        let safety = Safety { root: Some(root.clone()), backup_dir: Some(d.join("backups/1")) };
+        // a normal file: replaced, and the old content is kept
+        let a = root.join("a.txt");
+        fs::write(&a, "old text").unwrap();
+        assert_eq!(replace_in_file(&plan(&a), &re, "new", false, &safety), Outcome::Replaced(1));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "new text");
+        let kept: Vec<_> = fs::read_dir(d.join("backups/1")).unwrap().flatten().collect();
+        assert_eq!(kept.len(), 2, "one copy and the index");
+        assert!(fs::read_to_string(d.join("backups/1/index.txt")).unwrap().contains("a.txt"));
+        assert_eq!(fs::read_to_string(d.join("backups/1/0-a.txt")).unwrap(), "old text");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // a link to a file outside the folder
+            let out = other.join("secret.txt");
+            fs::write(&out, "old secret").unwrap();
+            let link = root.join("link.txt");
+            std::os::unix::fs::symlink(&out, &link).unwrap();
+            let o = replace_in_file(&plan(&link), &re, "new", false, &safety);
+            assert!(matches!(o, Outcome::Skipped(_)), "{o:?}");
+            assert_eq!(fs::read_to_string(&out).unwrap(), "old secret");
+            // a read-only file is not overwritten
+            let ro = root.join("ro.txt");
+            fs::write(&ro, "old ro").unwrap();
+            fs::set_permissions(&ro, fs::Permissions::from_mode(0o444)).unwrap();
+            let o = replace_in_file(&plan(&ro), &re, "new", false, &safety);
+            if fs::OpenOptions::new().write(true).open(&ro).is_err() {
+                assert!(matches!(o, Outcome::Skipped(_)), "{o:?}");
+                assert_eq!(fs::read_to_string(&ro).unwrap(), "old ro");
+            }
+        }
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -741,10 +845,10 @@ mod tests {
         assert_eq!(t.eol, LineEnding::CrLf);
         let (h, _) = scan(&t.text, &re, 10).unwrap();
         let plan = FilePlan { path: p.clone(), stamp: t.stamp, hits: vec![h[0].start..h[0].end] };
-        assert_eq!(replace_in_file(&plan, &re, "new", false), Outcome::Replaced(1));
+        assert_eq!(replace_in_file(&plan, &re, "new", false, &Safety::default()), Outcome::Replaced(1));
         assert_eq!(fs::read(&p).unwrap(), b"caf\xe9 new\r\nold again\r\n");
         // the file changed since the search: nothing is touched
-        assert_eq!(replace_in_file(&plan, &re, "x", false), Outcome::Changed);
+        assert_eq!(replace_in_file(&plan, &re, "x", false, &Safety::default()), Outcome::Changed);
         // regex captures
         let re2 = Options { pattern: r"(\w+) again".into(), regex: true, case_sensitive: true, whole_word: false }
             .compile()
@@ -752,14 +856,14 @@ mod tests {
         let t = read_text(&p).unwrap();
         let (h, _) = scan(&t.text, &re2, 10).unwrap();
         let plan = FilePlan { path: p.clone(), stamp: t.stamp, hits: vec![h[0].start..h[0].end] };
-        assert_eq!(replace_in_file(&plan, &re2, "${1}!", true), Outcome::Replaced(1));
+        assert_eq!(replace_in_file(&plan, &re2, "${1}!", true, &Safety::default()), Outcome::Replaced(1));
         assert_eq!(fs::read(&p).unwrap(), b"caf\xe9 new\r\nold!\r\n");
         // mixed line endings are refused, not rewritten
         fs::write(&p, b"old\r\nold\n").unwrap();
         let t = read_text(&p).unwrap();
         let (h, _) = scan(&t.text, &re, 10).unwrap();
         let plan = FilePlan { path: p.clone(), stamp: t.stamp, hits: vec![h[0].start..h[0].end] };
-        assert!(matches!(replace_in_file(&plan, &re, "x", false), Outcome::Skipped(_)));
+        assert!(matches!(replace_in_file(&plan, &re, "x", false, &Safety::default()), Outcome::Skipped(_)));
         assert_eq!(fs::read(&p).unwrap(), b"old\r\nold\n");
         let _ = fs::remove_dir_all(&d);
     }
@@ -776,7 +880,7 @@ mod tests {
             let (h, _) = scan(&t.text, &re, 10).unwrap();
             plans.push(FilePlan { path: p, stamp: t.stamp, hits: h.iter().map(|x| x.start..x.end).collect() });
         }
-        let j = start_replace(plans, so("a"), "X".into(), Arc::new(|| {})).unwrap();
+        let j = start_replace(plans, so("a"), "X".into(), Safety::default(), Arc::new(|| {})).unwrap();
         let mut n = 0;
         while n < 20 {
             let (_, o) = j.rx.recv_timeout(Duration::from_secs(10)).unwrap();

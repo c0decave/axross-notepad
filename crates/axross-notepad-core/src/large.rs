@@ -40,6 +40,8 @@ pub struct LargeFile {
     pub path: PathBuf,
     file: Arc<File>,
     pub len: u64,
+    /// The file as it was when it was opened (to notice a change on disk).
+    pub stamp: Option<crate::loader::Stamp>,
     index: Arc<Index>,
 }
 
@@ -53,7 +55,9 @@ impl LargeFile {
     /// Open and start the line count on a thread of its own; returns at once.
     pub fn open(path: &Path) -> io::Result<LargeFile> {
         let file = Arc::new(File::open(path)?);
-        let len = file.metadata()?.len();
+        let meta = file.metadata()?;
+        let len = meta.len();
+        let stamp = Some(crate::loader::Stamp::from_meta(&meta));
         let index = Arc::new(Index {
             checkpoints: Mutex::new(vec![0]),
             newlines: AtomicU64::new(0),
@@ -64,7 +68,7 @@ impl LargeFile {
         });
         let (f2, i2) = (file.clone(), index.clone());
         std::thread::Builder::new().name("axn-large-index".into()).spawn(move || scan(&f2, len, &i2)).ok();
-        Ok(LargeFile { path: path.to_path_buf(), file, len, index })
+        Ok(LargeFile { path: path.to_path_buf(), file, len, stamp, index })
     }
 
     pub fn indexed_fraction(&self) -> f32 {
@@ -311,6 +315,17 @@ mod tests {
             assert!(t.elapsed() < Duration::from_secs(20));
             std::thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    #[test]
+    fn the_stamp_of_the_opened_file_notices_a_change() {
+        // review D12: the read-only view must be able to say the file changed
+        let (p, _) = sample(10);
+        let lf = LargeFile::open(&p).unwrap();
+        assert_eq!(lf.stamp, crate::loader::Stamp::of(&p).ok());
+        std::fs::write(&p, "something else entirely\n").unwrap();
+        assert_ne!(lf.stamp, crate::loader::Stamp::of(&p).ok());
+        let _ = std::fs::remove_file(&p);
     }
 
     fn sample(n: usize) -> (PathBuf, Vec<String>) {

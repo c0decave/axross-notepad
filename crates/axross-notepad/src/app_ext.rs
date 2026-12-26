@@ -224,7 +224,16 @@ impl App {
         if !disk.is_empty() {
             let ctx = self.ctx.clone();
             let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || ctx.request_repaint());
-            match fif::start_replace(disk, opts, template, wake) {
+            // every changed file is copied first: <state>/replace-backups/<time>/ (index.txt says which is which)
+            let stamp =
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            let dir = self.store.dir.join("replace-backups").join(stamp.to_string());
+            let safety = fif::Safety {
+                root: Some(PathBuf::from(&self.results.fif.folder)).filter(|p| p.is_absolute()),
+                backup_dir: Some(dir.clone()),
+            };
+            self.say(format!("Old versions of the changed files are kept in {}", dir.display()));
+            match fif::start_replace(disk, opts, template, safety, wake) {
                 Ok(j) => self.results.fif.replace_job = Some(j),
                 Err(e) => self.results.fif.error = Some(e),
             }

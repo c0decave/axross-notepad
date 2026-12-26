@@ -78,6 +78,8 @@ pub struct Settings {
     /// Do not use Alt+drag and Ctrl+Alt+Up/Down (many window managers take them): column
     /// selection is Alt+Shift+drag or the middle button, more cursors Ctrl+Shift+Alt+Up/Down.
     pub wm_safe_keys: bool,
+    /// The text cursor blinks (off: it stays visible; for people who dislike or cannot use blinking).
+    pub caret_blink: bool,
 }
 
 impl Default for Settings {
@@ -95,6 +97,7 @@ impl Default for Settings {
             large_file_bytes: 128 << 20,
             minimap: true,
             wm_safe_keys: false,
+            caret_blink: true,
         }
     }
 }
@@ -415,6 +418,9 @@ mod tests {
         let s = st.load_settings();
         assert_eq!(s.theme, Theme::Light);
         assert_eq!(s.tab_width, 4);
+        assert!(s.caret_blink, "the cursor blinks unless the user turned it off");
+        fs::write(st.config.join("settings.json"), r#"{"caret_blink":false}"#).unwrap();
+        assert!(!st.load_settings().caret_blink);
         let _ = fs::remove_dir_all(st.dir.parent().unwrap());
     }
 }
