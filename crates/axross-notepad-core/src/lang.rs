@@ -393,6 +393,32 @@ pub enum Class {
 }
 
 impl Class {
+    pub const ALL: [Class; 19] = [
+        Class::Plain,
+        Class::Keyword,
+        Class::Function,
+        Class::Type,
+        Class::String,
+        Class::Number,
+        Class::Comment,
+        Class::Constant,
+        Class::Operator,
+        Class::Property,
+        Class::Variable,
+        Class::Punctuation,
+        Class::Tag,
+        Class::Attribute,
+        Class::Escape,
+        Class::Title,
+        Class::Emphasis,
+        Class::Strong,
+        Class::Link,
+    ];
+
+    pub fn from_u8(v: u8) -> Option<Class> {
+        Class::ALL.get(v as usize).copied()
+    }
+
     pub fn from_capture(name: &str) -> Option<Class> {
         if name.starts_with('_')
             || name.starts_with("local")

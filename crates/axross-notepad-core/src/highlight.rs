@@ -1,21 +1,30 @@
-//! Syntax highlighting: tree-sitter parses on a worker thread (incrementally,
-//! the newest text wins, an obsolete parse is abandoned); the window asks the
-//! finished tree for the captures of just the lines it shows.
+//! Syntax highlighting. The grammars never run in the editor process (see `hlproc`): a helper
+//! process parses (incrementally, the newest text wins, an obsolete parse is abandoned) and
+//! answers with the spans of the lines the window shows and the fold ranges. The window asks
+//! [`Highlighter::spans`] every frame; that never waits: it answers from the spans it has (moved
+//! along with every edit since they were made) and asks the helper for a range it lacks.
 
-use std::collections::HashMap;
-use std::ops::{ControlFlow, Range};
+use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use ropey::Rope;
-use tree_sitter::{InputEdit, ParseOptions, Parser, Point, QueryCursor, StreamingIterator, TextProvider, Tree};
+use tree_sitter::{InputEdit, Parser, Point, QueryCursor, StreamingIterator, TextProvider, Tree};
 
 use crate::doc::TsEdit;
+use crate::fold::Fold;
+use crate::hlproc::{self, JobOut, Msg, PARSE_DEADLINE, SpanQuery};
 use crate::lang::{Class, Lang, data};
 
-/// Bigger texts are not parsed (the colours would arrive too late to matter).
-pub const MAX_HIGHLIGHT_BYTES: usize = 48 << 20;
+/// Bigger texts are not parsed (the colours would arrive too late to matter, and the helper
+/// holds the text and the tree).
+pub const MAX_HIGHLIGHT_BYTES: usize = 16 << 20;
+
+/// How far beyond the window the helper is asked to colour.
+const PAD: usize = 48 << 10;
+const MAX_BLOCKS: usize = 6;
 
 pub fn to_input_edit(e: &TsEdit) -> InputEdit {
     let p = |(row, column): (usize, usize)| Point { row, column };
@@ -29,100 +38,29 @@ pub fn to_input_edit(e: &TsEdit) -> InputEdit {
     }
 }
 
-pub struct Parsed {
-    pub tree: Option<Tree>,
-    pub job: u64,
-}
-
-struct Job {
-    id: u64,
-    seq: u64,
-    lang: Lang,
-    rope: Rope,
-    edits: Vec<InputEdit>,
-    /// Parse from scratch (a new language or text replaced as a whole).
-    reset: bool,
-    latest: Arc<AtomicU64>,
-    out: Sender<Parsed>,
-    wake: Arc<dyn Fn() + Send + Sync>,
-}
-
-struct Shared {
-    pending: Mutex<HashMap<u64, Job>>,
-    cv: Condvar,
-}
-
-fn shared() -> &'static Arc<Shared> {
-    static S: OnceLock<Arc<Shared>> = OnceLock::new();
-    S.get_or_init(|| {
-        let s = Arc::new(Shared { pending: Mutex::new(HashMap::new()), cv: Condvar::new() });
-        let w = s.clone();
-        std::thread::Builder::new().name("axn-highlight".into()).spawn(move || worker(w)).expect("highlight thread");
-        s
-    })
-}
-
-struct DocState {
-    parser: Parser,
-    lang: Lang,
-    tree: Option<Tree>,
-}
-
-fn worker(s: Arc<Shared>) {
-    let mut docs: HashMap<u64, DocState> = HashMap::new();
-    loop {
-        let job = {
-            let mut p = s.pending.lock().unwrap();
-            loop {
-                if let Some(&id) = p.keys().next() {
-                    break p.remove(&id).unwrap();
-                }
-                p = s.cv.wait(p).unwrap();
-            }
-        };
-        let st = docs.entry(job.id).or_insert_with(|| DocState { parser: Parser::new(), lang: job.lang, tree: None });
-        if st.lang != job.lang || job.reset || st.tree.is_none() {
-            st.lang = job.lang;
-            st.tree = None;
-            if st.parser.set_language(&data(job.lang).language).is_err() {
-                continue;
-            }
-        } else if let Some(t) = st.tree.as_mut() {
-            for e in &job.edits {
-                t.edit(e);
-            }
-        }
-        let rope = &job.rope;
-        let mut cb = |byte: usize, _p: Point| -> &[u8] {
-            if byte >= rope.len_bytes() {
-                return &[];
-            }
-            let (chunk, start, _, _) = rope.chunk_at_byte(byte);
-            &chunk.as_bytes()[byte - start..]
-        };
-        let latest = job.latest.clone();
-        let seq = job.seq;
-        let mut progress = move |_: &tree_sitter::ParseState| {
-            if latest.load(Ordering::Relaxed) != seq { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
-        };
-        let opts = ParseOptions::new().progress_callback(&mut progress);
-        let t = st.parser.parse_with_options(&mut cb, st.tree.as_ref(), Some(opts));
-        match t {
-            Some(t) => {
-                st.tree = Some(t.clone());
-                let _ = job.out.send(Parsed { tree: Some(t), job: job.seq });
-                (job.wake)();
-            }
-            None => {
-                // abandoned for a newer text: the half-edited old tree stays the base of the next job
-                st.parser.reset();
-            }
-        }
-        if docs.len() > 256 {
-            // (closed documents never tell us: keep the table bounded)
-            docs.retain(|k, _| *k == job.id);
-        }
+/// Where a byte position goes through an edit (a position inside the removed text goes to its start).
+fn map_byte(p: usize, e: &InputEdit) -> usize {
+    if p <= e.start_byte {
+        p
+    } else if p >= e.old_end_byte {
+        p - e.old_end_byte + e.new_end_byte
+    } else {
+        e.start_byte
     }
+}
+
+fn shift_spans(spans: &mut Vec<Span>, e: &InputEdit) {
+    for s in spans.iter_mut() {
+        s.start = map_byte(s.start, e);
+        s.end = map_byte(s.end, e);
+    }
+    spans.retain(|s| s.start < s.end);
+}
+
+struct Block {
+    range: Range<usize>,
+    spans: Vec<Span>,
+    used: u64,
 }
 
 /// One document's side of the highlighter.
@@ -130,38 +68,65 @@ pub struct Highlighter {
     id: u64,
     lang: Option<Lang>,
     seq: u64,
-    latest: Arc<AtomicU64>,
-    rx: Receiver<Parsed>,
-    tx: Sender<Parsed>,
-    wake: Arc<dyn Fn() + Send + Sync>,
-    /// The tree to draw from, with the edits made after it was parsed applied.
-    tree: Option<Tree>,
+    rx: Receiver<Msg>,
+    blocks: Vec<Block>,
+    /// A parse has delivered at least once for this language.
+    parsed: bool,
     /// Edits since the last job was sent.
     unsent: Vec<InputEdit>,
     /// Edits sent in jobs not yet answered, oldest first, by job number.
     inflight: Vec<(u64, Vec<InputEdit>)>,
     reset: bool,
+    /// What the window asked for last (bytes), and what the next job asks the helper to colour.
+    want: Mutex<Option<Range<usize>>>,
+    view: Range<usize>,
+    queried: Option<Range<usize>>,
+    /// Folds from the helper: the job they belong to, and whether the window took them.
+    folds: Option<Vec<Fold>>,
+    folds_seq: u64,
+    folds_new: bool,
+    failed: Option<String>,
+    deadline: Duration,
+    tab: usize,
+    clock: u64,
     /// Changes whenever what a span query would return may have changed.
     pub generation: u64,
 }
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+impl Drop for Highlighter {
+    fn drop(&mut self) {
+        hlproc::unregister(self.id);
+    }
+}
+
 impl Highlighter {
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Highlighter {
         let (tx, rx) = channel();
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
+        hlproc::register(id, tx, wake.clone());
         Highlighter {
-            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            id,
             lang: None,
             seq: 0,
-            latest: Arc::new(AtomicU64::new(0)),
             rx,
-            tx,
-            wake: Arc::new(wake),
-            tree: None,
+            blocks: vec![],
+            parsed: false,
             unsent: vec![],
             inflight: vec![],
             reset: true,
+            want: Mutex::new(None),
+            view: 0..2 * PAD,
+            queried: None,
+            folds: None,
+            folds_seq: 0,
+            folds_new: false,
+            failed: None,
+            deadline: PARSE_DEADLINE,
+            tab: 4,
+            clock: 0,
             generation: 0,
         }
     }
@@ -170,123 +135,228 @@ impl Highlighter {
         self.lang
     }
 
+    /// The reason highlighting is off for this text, if it is (a crash or a timeout of the helper).
+    pub fn failed(&self) -> Option<&str> {
+        self.failed.as_deref()
+    }
+
+    /// A shorter deadline for parses (tests).
+    pub fn set_deadline(&mut self, d: Duration) {
+        self.deadline = d;
+    }
+
+    pub fn set_tab_width(&mut self, w: usize) {
+        self.tab = w;
+    }
+
     pub fn set_lang(&mut self, lang: Option<Lang>) {
         if self.lang != lang {
             self.lang = lang;
-            self.tree = None;
-            self.unsent.clear();
-            self.inflight.clear();
-            self.reset = true;
-            self.generation += 1;
+            self.clear_state();
             if lang.is_none() {
-                self.seq += 1;
-                self.latest.store(self.seq, Ordering::Relaxed);
+                // the helper drops the tree (and stops a parse of it)
+                hlproc::forget(self.id);
             }
         }
     }
 
+    fn clear_state(&mut self) {
+        self.blocks.clear();
+        self.parsed = false;
+        self.unsent.clear();
+        self.inflight.clear();
+        self.reset = true;
+        self.failed = None;
+        self.queried = None;
+        self.folds = None;
+        self.folds_new = false;
+        self.generation += 1;
+    }
+
     /// The text changed (`edits` from `Document::ts_edits`, drained by the caller).
     pub fn edited(&mut self, edits: &[TsEdit]) {
-        if self.lang.is_none() {
+        if self.lang.is_none() || self.failed.is_some() {
             return;
         }
         for e in edits {
             let ie = to_input_edit(e);
-            if let Some(t) = self.tree.as_mut() {
-                t.edit(&ie);
+            for b in &mut self.blocks {
+                shift_spans(&mut b.spans, &ie);
+                b.range = map_byte(b.range.start, &ie)..map_byte(b.range.end, &ie);
             }
             self.unsent.push(ie);
         }
         self.generation += 1;
     }
 
-    /// Everything replaced (reload, encoding change): parse again from scratch.
+    /// Everything replaced (reload, encoding change): parse again from scratch (and try again
+    /// after a failure).
     pub fn reset(&mut self) {
-        self.tree = None;
-        self.unsent.clear();
-        self.inflight.clear();
-        self.reset = true;
-        self.generation += 1;
+        self.clear_state();
     }
 
     /// Send the newest text if it changed; call after edits and once at the start.
     pub fn sync(&mut self, rope: &Rope) {
         let Some(lang) = self.lang else { return };
-        if !self.reset && self.unsent.is_empty() {
+        if self.failed.is_some() || (!self.reset && self.unsent.is_empty()) {
             return;
         }
         if rope.len_bytes() > MAX_HIGHLIGHT_BYTES {
+            self.failed = Some("this file is too big to highlight; shown as plain text".into());
+            self.blocks.clear();
+            self.generation += 1;
             return;
         }
         self.seq += 1;
-        self.latest.store(self.seq, Ordering::Relaxed);
         let edits = std::mem::take(&mut self.unsent);
         self.inflight.push((self.seq, edits.clone()));
-        let job = Job {
+        let len = rope.len_bytes();
+        let view = self.view.start.min(len)..self.view.end.min(len);
+        hlproc::submit(JobOut {
             id: self.id,
             seq: self.seq,
             lang,
             rope: rope.clone(),
             edits,
             reset: std::mem::take(&mut self.reset),
-            latest: self.latest.clone(),
-            out: self.tx.clone(),
-            wake: self.wake.clone(),
-        };
-        let s = shared();
-        let mut p = s.pending.lock().unwrap();
-        match p.remove(&self.id) {
-            // not yet taken: this job replaces it, and carries its edits too
-            Some(mut old) => {
-                let mut e = std::mem::take(&mut old.edits);
-                e.extend(job.edits.iter().copied());
-                p.insert(self.id, Job { edits: e, reset: job.reset || old.reset, ..job });
-            }
-            None => {
-                p.insert(self.id, job);
-            }
-        }
-        s.cv.notify_one();
+            views: vec![view],
+            tab: self.tab,
+            deadline: self.deadline,
+        });
     }
 
-    /// Take finished parses. True when the tree changed.
+    fn covered(&self, r: &Range<usize>) -> bool {
+        self.blocks.iter().any(|b| b.range.start <= r.start && r.end <= b.range.end)
+    }
+
+    /// Take what the helper has delivered. True when spans or folds changed.
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
-        while let Ok(p) = self.rx.try_recv() {
-            if let Some(t) = p.tree {
-                // edits made after the job that produced this tree still apply to it
-                let mut tree = t;
-                self.inflight.retain(|(s, _)| *s > p.job);
-                for (_, es) in &self.inflight {
-                    for e in es {
-                        tree.edit(e);
+        while let Ok(m) = self.rx.try_recv() {
+            match m {
+                Msg::Parsed { seq, blocks, folds } => {
+                    self.inflight.retain(|(s, _)| *s > seq);
+                    self.blocks.clear();
+                    for (range, mut spans) in blocks {
+                        let mut r = range;
+                        // edits made after the job that produced this still apply to it
+                        for e in self.inflight.iter().flat_map(|(_, es)| es).chain(&self.unsent) {
+                            shift_spans(&mut spans, e);
+                            r = map_byte(r.start, e)..map_byte(r.end, e);
+                        }
+                        self.blocks.push(Block { range: r, spans, used: self.clock });
                     }
+                    if let Some(f) = folds {
+                        self.folds = Some(f);
+                        self.folds_seq = seq;
+                        self.folds_new = true;
+                    }
+                    self.parsed = true;
+                    self.queried = None;
+                    changed = true;
+                    self.generation += 1;
                 }
-                for e in &self.unsent {
-                    tree.edit(e);
+                Msg::Spans { seq, range, spans } => {
+                    // only an answer from the tree of the newest parse we know
+                    if !self.parsed || seq == 0 || seq < self.newest_parsed() {
+                        self.queried = None;
+                        continue;
+                    }
+                    let mut spans = spans;
+                    let mut r = range;
+                    for e in self.inflight.iter().filter(|(s, _)| *s > seq).flat_map(|(_, es)| es).chain(&self.unsent) {
+                        shift_spans(&mut spans, e);
+                        r = map_byte(r.start, e)..map_byte(r.end, e);
+                    }
+                    self.blocks.retain(|b| !(r.start <= b.range.start && b.range.end <= r.end));
+                    self.blocks.push(Block { range: r, spans, used: self.clock });
+                    if self.blocks.len() > MAX_BLOCKS {
+                        if let Some(i) = self.blocks.iter().enumerate().min_by_key(|(_, b)| b.used).map(|(i, _)| i) {
+                            self.blocks.remove(i);
+                        }
+                    }
+                    self.queried = None;
+                    changed = true;
+                    self.generation += 1;
                 }
-                self.tree = Some(tree);
-                changed = true;
-                self.generation += 1;
+                Msg::Failed(why) => {
+                    self.failed = Some(why);
+                    self.blocks.clear();
+                    self.unsent.clear();
+                    self.inflight.clear();
+                    self.folds = None;
+                    changed = true;
+                    self.generation += 1;
+                }
+            }
+        }
+        // the window looked at something the spans do not cover: ask for it
+        let want = self.want.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let (Some(w), Some(_)) = (want, self.lang) {
+            if !self.covered(&w) && self.failed.is_none() {
+                let ask = w.start.saturating_sub(PAD)..w.end.saturating_add(PAD);
+                self.view = ask.clone();
+                if self.parsed && self.queried.as_ref() != Some(&ask) {
+                    self.queried = Some(ask.clone());
+                    hlproc::query(self.id, ask);
+                }
             }
         }
         changed
     }
 
+    fn newest_parsed(&self) -> u64 {
+        // jobs are answered in order: the oldest in flight is newer than the newest answered
+        self.inflight.first().map(|(s, _)| s.saturating_sub(1)).unwrap_or(self.seq)
+    }
+
+    /// Have the spans arrived for this language at all?
     pub fn has_tree(&self) -> bool {
-        self.tree.is_some()
+        self.parsed && self.failed.is_none()
     }
 
-    pub fn tree(&self) -> Option<&Tree> {
-        self.tree.as_ref()
-    }
-
-    /// Captures in `bytes`, in document order.
-    pub fn spans(&self, rope: &Rope, bytes: Range<usize>) -> Vec<Span> {
-        match (self.lang, &self.tree) {
-            (Some(l), Some(t)) => spans(l, t, rope, bytes),
-            _ => vec![],
+    /// Folds from the helper that match the text now, once.
+    pub fn take_folds(&mut self) -> Option<Vec<Fold>> {
+        if self.folds_new && self.folds_in_sync() {
+            self.folds_new = false;
+            return self.folds.clone();
         }
+        None
+    }
+
+    pub fn folds_in_sync(&self) -> bool {
+        self.folds.is_some() && self.folds_seq == self.seq && self.unsent.is_empty() && !self.reset
+    }
+
+    /// For worker threads (the minimap): blocking span queries against this document's tree.
+    pub fn query_handle(&self) -> Option<SpanQuery> {
+        (self.lang.is_some() && self.has_tree()).then_some(SpanQuery { id: self.id })
+    }
+
+    /// Captures in `bytes`, in document order, from what has arrived (never waits). A range the
+    /// spans do not reach is asked for; until it comes the part that is known is returned.
+    pub fn spans(&self, rope: &Rope, bytes: Range<usize>) -> Vec<Span> {
+        if self.lang.is_none() || !self.has_tree() {
+            // (the first parse is on its way: the view it should colour)
+            *self.want.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
+            return vec![];
+        }
+        let end = bytes.end.min(rope.len_bytes());
+        let r = bytes.start.min(end)..end;
+        *self.want.lock().unwrap_or_else(|e| e.into_inner()) = Some(r.clone());
+        let mut out: Vec<Span> = vec![];
+        for b in &self.blocks {
+            if b.range.end <= r.start || b.range.start >= r.end {
+                continue;
+            }
+            out.extend(b.spans.iter().filter(|s| s.end > r.start && s.start < r.end).copied());
+            if b.range.start <= r.start && r.end <= b.range.end {
+                break; // one block covers it all
+            }
+        }
+        out.sort_by_key(|s| (s.start, s.end));
+        out.dedup();
+        out
     }
 }
 
@@ -331,7 +401,7 @@ pub fn spans(lang: Lang, tree: &Tree, rope: &Rope, bytes: Range<usize>) -> Vec<S
     out
 }
 
-/// Parse a whole text now (tests, tools): the tree.
+/// Parse a whole text in this process (tests only: the editor never does).
 pub fn parse_now(lang: Lang, rope: &Rope) -> Option<Tree> {
     let mut p = Parser::new();
     p.set_language(&data(lang).language).ok()?;
@@ -353,7 +423,9 @@ pub fn classes_for_line(rope: &Rope, spans: &[Span], line: usize, cols: Range<us
         return out;
     }
     let ls = rope.line_to_char(line);
-    let (a, b) = (rope.char_to_byte(ls + cols.start), rope.char_to_byte((ls + cols.end).min(rope.len_chars())));
+    let nc = rope.len_chars();
+    let (a, b) = (rope.char_to_byte((ls + cols.start).min(nc)), rope.char_to_byte((ls + cols.end).min(nc)));
+    let nb = rope.len_bytes();
     // spans are ordered by start; those that began before this line can still cover it
     for s in spans {
         if s.start >= b {
@@ -362,8 +434,8 @@ pub fn classes_for_line(rope: &Rope, spans: &[Span], line: usize, cols: Range<us
         if s.end <= a {
             continue;
         }
-        let from = rope.byte_to_char(s.start.max(a)) - ls;
-        let to = rope.byte_to_char(s.end.min(b)) - ls;
+        let from = rope.byte_to_char(s.start.max(a).min(nb)).saturating_sub(ls);
+        let to = rope.byte_to_char(s.end.min(b).min(nb)).saturating_sub(ls);
         for c in from.max(cols.start)..to.min(cols.end) {
             out[c - cols.start] = s.class;
         }

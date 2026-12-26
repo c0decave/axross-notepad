@@ -1,5 +1,5 @@
 //! axross-notepad's editor core: no GUI, no globals, everything testable.
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![allow(clippy::collapsible_if)]
 #![cfg_attr(test, allow(clippy::single_range_in_vec_init))]
 
@@ -11,6 +11,7 @@ pub mod fif;
 pub mod fold;
 pub mod glob;
 pub mod highlight;
+pub mod hlproc;
 pub mod lang;
 pub mod large;
 pub mod loader;

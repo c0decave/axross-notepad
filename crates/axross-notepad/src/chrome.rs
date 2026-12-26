@@ -559,7 +559,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                 let small = |s: String| RichText::new(s).size(12.5).color(p.ink2);
                 match app.tabs.get(app.active).map(|t| &t.body) {
                     Some(Body::Text(t)) => {
-                        let s = t.doc.sels.last().copied().unwrap_or_default();
+                        let s = t.doc.primary();
                         let (l, c) = t.doc.line_col(s.head);
                         let mut pos = format!("Ln {}, Col {}", l + 1, c + 1);
                         if t.doc.sels.len() > 1 {
@@ -573,6 +573,9 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                                 .size(12.5)
                                 .color(p.muted),
                         );
+                        if let Some(why) = t.hl.failed() {
+                            ui.label(RichText::new(format!("Plain text: {why}")).size(12.5).color(p.bad));
+                        }
                         if let Some(j) = &t.save {
                             let _ = j;
                             ui.add(
@@ -852,7 +855,7 @@ pub fn find_bar(app: &mut App, ui: &mut Ui) {
         // incremental: jump to the first match from the start of the selection
         if app.find.error.is_none() && !app.find.opts.pattern.is_empty() {
             if let Some(Body::Text(t)) = app.tabs.get_mut(app.active).map(|t| &mut t.body) {
-                if let Some(s) = t.doc.sels.last_mut() {
+                if let Some(s) = Some(t.doc.primary_mut()) {
                     s.head = s.start();
                     s.anchor = s.head;
                 }

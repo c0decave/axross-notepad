@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use axross_notepad_core::highlight::{self, Highlighter};
+use axross_notepad_core::highlight::Highlighter;
 use axross_notepad_core::lang::Class;
 use axross_notepad_core::minimap::{self, CHUNK_LINES, LINE_PX, Strip, WIDTH};
 use axross_notepad_core::ropey::Rope;
@@ -129,8 +129,7 @@ impl MiniMap {
         self.chunks.retain(|i, _| *i + 6 >= first_c && *i <= last_c + 6);
         if !want.is_empty() && self.job.is_none() && lines > 0 {
             let rope = rope.clone();
-            let tree = hl.tree().cloned();
-            let lang = hl.lang();
+            let handle = hl.query_handle();
             let colors = class_colors(dark);
             self.job = Some(Bg::spawn(ui.ctx(), "minimap", move |cancel| {
                 let mut out: Built = vec![];
@@ -142,10 +141,7 @@ impl MiniMap {
                     let last = (first + CHUNK_LINES * step).min(rope.len_lines());
                     let b0 = rope.line_to_byte(first.min(rope.len_lines()));
                     let b1 = if last >= rope.len_lines() { rope.len_bytes() } else { rope.line_to_byte(last) };
-                    let spans = match (lang, &tree) {
-                        (Some(l), Some(t)) => highlight::spans(l, t, &rope, b0..b1),
-                        _ => vec![],
-                    };
+                    let spans = handle.as_ref().and_then(|h| h.get(b0..b1, cancel)).unwrap_or_default();
                     let color = |c: Class| colors[c as usize];
                     out.push((idx, minimap::render(&rope, &spans, idx, step, tab, &color), key));
                 }

@@ -81,6 +81,10 @@ fn window_icon() -> Option<Arc<egui::IconData>> {
 }
 
 fn main() -> eframe::Result<()> {
+    // the syntax highlighting helper process (core/src/hlproc.rs): this same program, no window
+    if std::env::args().nth(1).as_deref() == Some("--highlight-helper") {
+        axross_notepad_core::hlproc::helper_main();
+    }
     diag::early();
     let marker = detach::take_marker();
     let args: Vec<String> = std::env::args().skip(1).collect();

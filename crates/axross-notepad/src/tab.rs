@@ -192,12 +192,19 @@ impl TextTab {
             }
         }
         let key = (self.hl.generation, self.doc.version);
-        if self.fold_job.is_none() && self.folds_key != Some(key) && self.doc.line_count() <= 2_000_000 {
-            // (a text still being typed waits a moment: the next frame asks again)
+        if self.hl.lang().is_some() && self.hl.failed().is_none() {
+            // the helper process computes the folds from the tree, with the spans
+            if let Some(f) = self.hl.take_folds() {
+                self.folds = f;
+            }
+            if self.hl.folds_in_sync() {
+                self.folds_key = Some(key);
+            }
+        } else if self.fold_job.is_none() && self.folds_key != Some(key) && self.doc.line_count() <= 2_000_000 {
+            // (no tree: by indentation; a text still being typed waits a moment: the next frame asks again)
             let rope = self.doc.rope.clone();
-            let tree = self.hl.tree().cloned();
             self.fold_job = Some(Bg::spawn(ctx, "folds", move |cancel| {
-                (key, axross_notepad_core::fold::compute(&rope, tree.as_ref(), tab_width, cancel))
+                (key, axross_notepad_core::fold::compute(&rope, None, tab_width, cancel))
             }));
         }
         let lines: Vec<usize> =
@@ -413,7 +420,7 @@ pub fn selection_state(doc: &Document) -> Vec<(usize, usize)> {
 
 pub fn restore_selection(doc: &mut Document, s: &[(usize, usize)]) {
     if !s.is_empty() {
-        doc.sels = s.iter().map(|&(anchor, head)| Sel { anchor, head }).collect();
+        doc.set_sels(s.iter().map(|&(anchor, head)| Sel { anchor, head }).collect());
         doc.normalize();
     }
 }
