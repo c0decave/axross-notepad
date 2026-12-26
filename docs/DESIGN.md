@@ -495,7 +495,7 @@ build.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Own text widget: IME, bidi, complex scripts, accessibility | wrong caret with combining/RTL text; screen readers see nothing | cell grid handles wide/combining; IME commit supported (pre-edit not yet); egui's accesskit tree is empty for the canvas: add a text-field role later; flagged as the biggest UX debt versus a native widget |
+| Own text widget: IME, bidi, complex scripts, accessibility | wrong caret with combining/RTL text; screen readers see nothing | cell grid handles wide/combining; IME commit supported (pre-edit not yet); the editor builds an AccessKit text-input node (label, line, position; tested in the harness), but the platform adapter (eframe's `accesskit` feature: about 66 more crates, among them zbus, atspi and windows) has not passed the supply-chain gate, so **no screen reader sees it in v1** (known gap, the biggest UX debt versus a native widget; enable the feature once those crates are reviewed) |
 | tree-sitter grammar quality and query drift (a crate update breaks a query) | colours missing for a language | `every_language_has_a_grammar_and_a_working_query` and a spans test per language in CI; pinned versions via the lock |
 | C compilation of ~50 grammars | build time, binary size (about 1-2 MB per grammar), disk | opt-in cargo features per language group if the binary grows past a budget; release uses thin LTO and strip |
 | Huge-file view is read-only | users expect to edit a 3 GB log | "Edit (load into memory)" up to 2 GB; piece table is the planned answer |
