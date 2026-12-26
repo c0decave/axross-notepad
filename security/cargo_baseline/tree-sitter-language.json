@@ -1,0 +1,57 @@
+{
+ "name": "tree-sitter-language",
+ "versions": {
+  "0.1.9": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "build.rs": "6d00d018c0917c1561428210e5cf17e87425efd0c989c29fae2c190c0d9b8ad2"
+    },
+    "files": 22,
+    "links": "tree-sitter-language",
+    "manifest": "103d35828ac8a1b95236caedc6b5b73a25b68aa5f102d02ef3bf26f4d84d7aa5",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "wasm": 13
+    },
+    "proc_macro": false,
+    "sha256": "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a",
+    "vcs": {
+     "git": {
+      "sha1": "10eb5ac119eec9cb4267a8e035066473983f5f3a"
+     },
+     "path_in_vcs": "crates/language"
+    }
+   },
+   "crates_io": {
+    "checksum": "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a",
+    "crate_size": 5297,
+    "created_at": "2026-10-08T17:44:16.730781Z",
+    "description": "The tree-sitter Language type, used by the library and by language implementations",
+    "lib_links": "tree-sitter-language",
+    "license": "MIT",
+    "repository": "https://github.com/tree-sitter/tree-sitter",
+    "rust_version": "1.90",
+    "trustpub": {
+     "provider": "github",
+     "repository": "tree-sitter/tree-sitter",
+     "run_id": "37816493605",
+     "sha": "10eb5ac119eec9cb4267a8e035066473983f5f3a"
+    }
+   },
+   "name": "tree-sitter-language",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "tree-sitter-language 0.1.9 (trusted publishing from tree-sitter/tree-sitter): LanguageFn type; build.rs only emits wasm metadata for wasm targets; MIT"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.1.9"
+  }
+ }
+}

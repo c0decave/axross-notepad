@@ -1,0 +1,3 @@
+crates/axross-notepad/src/diag.rs -text
+crates/axross-notepad/src/desktop_entry.rs -text
+scripts/kit/kit_sync.py -text

@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = ["crates/axross-notepad-core", "crates/axross-notepad"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.95"
+repository = "https://github.com/c0decave/axross-notepad"
+authors = ["c0decave"]
+
+# Every dependency goes through the supply-chain gate (docs/DESIGN.md section 12,
+# security/supply-chain-cargo.toml): reviewed per version, at least 14 days
+# old, no git sources. Versions are exact-minimum; Cargo.lock pins them.
+[workspace.dependencies]
+axross-notepad-core = { path = "crates/axross-notepad-core", version = "0.1.0" }
+ropey = { version = "1.6.1", default-features = false }
+regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode"] }
+encoding_rs = "0.8.44"
+tree-sitter = "0.27.2"
+libc = "0.2.191"
+memchr = "2.8.3"
+log = "0.4.35"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.157"
+
+[profile.dev]
+# (disk is tight on the build machine: no debug info; dependencies a bit optimised so the editor is usable in tests)
+debug = false
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

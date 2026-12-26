@@ -1,0 +1,52 @@
+{
+ "name": "ropey",
+ "versions": {
+  "1.6.1": {
+   "accepted_findings": [
+    "yara|capability_process_spawn|tests/clone_rope_to_thread.rs|c66d4b9563df8c78"
+   ],
+   "archive": {
+    "build_scripts": {},
+    "files": 49,
+    "links": "",
+    "manifest": "7ec2d568463b7cfcd286670f89cca41ab6e874d55536a3c46a4506299c818367",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "93411e420bcd1a75ddd1dc3caf18c23155eda2c090631a85af21ba19e97093b5",
+    "vcs": {
+     "git": {
+      "sha1": "d41ee247f2f097c7f9c8e4730b7dd884734f1ee5"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "93411e420bcd1a75ddd1dc3caf18c23155eda2c090631a85af21ba19e97093b5",
+    "crate_size": 119463,
+    "created_at": "2023-10-18T20:42:46.551888Z",
+    "description": "A fast and robust text rope for Rust",
+    "license": "MIT",
+    "published_by": "cessen",
+    "repository": "https://github.com/cessen/ropey"
+   },
+   "name": "ropey",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "pure Rust text rope (cessen), no build script, no unsafe-FFI, no network/fs/process use in the source (grep), YARA capability_process_spawn is a text match only (no std::process in the crate); MIT"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [
+     "yara|capability_process_spawn|tests/clone_rope_to_thread.rs|c66d4b9563df8c78"
+    ],
+    "yara": [
+     "capability_process_spawn:capability_process_spawn tests/clone_rope_to_thread.rs"
+    ]
+   },
+   "version": "1.6.1"
+  }
+ }
+}

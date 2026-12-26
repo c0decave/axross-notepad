@@ -1,0 +1,53 @@
+{
+ "name": "aho-corasick",
+ "versions": {
+  "1.1.5": {
+   "accepted_findings": [
+    "yara|lolbas_net|.github/workflows/ci.yml|2d9409bedd406551"
+   ],
+   "archive": {
+    "build_scripts": {},
+    "files": 48,
+    "links": "",
+    "manifest": "566e5a9eb156cb4724d028c8a67c7c04e8c6f36e4a0581a9911c11120e74d1c5",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba",
+    "vcs": {
+     "git": {
+      "sha1": "5178060ce73d91938f8582d0360e3be031380440"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba",
+    "crate_size": 184315,
+    "created_at": "2026-08-03T11:44:11.111398Z",
+    "description": "Fast multiple substring searching.",
+    "license": "Unlicense OR MIT",
+    "published_by": "BurntSushi",
+    "repository": "https://github.com/BurntSushi/aho-corasick",
+    "rust_version": "1.60.0"
+   },
+   "name": "aho-corasick",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "BurntSushi's regex family: no build script, no network/process/fs use (grep of std::process, std::net, Command in src), YARA capability_process_spawn is a text hit in docs/comments only; MIT OR Apache-2.0"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [
+     "yara|lolbas_net|.github/workflows/ci.yml|2d9409bedd406551"
+    ],
+    "yara": [
+     "capability_network_lolbas:lolbas_net .github/workflows/ci.yml"
+    ]
+   },
+   "version": "1.1.5"
+  }
+ }
+}

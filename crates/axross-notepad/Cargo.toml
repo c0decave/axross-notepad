@@ -1,0 +1,28 @@
+[package]
+name = "axross-notepad"
+description = "axross-notepad: a pretty, fast text editor (egui, own rope core, tree-sitter)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords = ["editor", "text-editor", "egui", "tree-sitter"]
+categories = ["text-editors", "gui"]
+
+[[bin]]
+name = "axross-notepad"
+path = "src/main.rs"
+
+[dependencies]
+axross-notepad-core.workspace = true
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+egui = "0.37.0"
+libc.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+egui_kittest = "0.37.0"
+png = "0.18.1"

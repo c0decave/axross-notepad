@@ -1,0 +1,66 @@
+{
+ "name": "regex-automata",
+ "versions": {
+  "0.4.19": {
+   "accepted_findings": [
+    "rs-include-bytes|tests/fuzz/dense.rs|3d9d5082d6926d29",
+    "rs-include-bytes|tests/fuzz/sparse.rs|3d9d5082d6926d29",
+    "rs-include-bytes|tests/gen/dense/multi_pattern_v2.rs|3c8e3048a26132f1",
+    "rs-include-bytes|tests/gen/dense/multi_pattern_v2.rs|7eb0b534c31f7494",
+    "rs-include-bytes|tests/gen/dense/multi_pattern_v2.rs|c10617a6d7468cab",
+    "rs-include-bytes|tests/gen/sparse/multi_pattern_v2.rs|5c3445fd246ee08e",
+    "rs-include-bytes|tests/gen/sparse/multi_pattern_v2.rs|a62bda77c40254df",
+    "rs-include-bytes|tests/gen/sparse/multi_pattern_v2.rs|ad90934e7238d2f8",
+    "rs-include-bytes|tests/gen/sparse/multi_pattern_v2.rs|ba5aa95581e698d0",
+    "rs-include-bytes|tests/lib.rs|ae13b357760b77ce",
+    "yara|capability_process_spawn|src/util/lazy.rs|116ff2eed0bb6d2a",
+    "yara|capability_process_spawn|src/util/pool.rs|6aaebecd38d4b4ea"
+   ],
+   "archive": {
+    "build_scripts": {},
+    "files": 107,
+    "links": "",
+    "manifest": "9bc6631203c13dc2d860fa1628d2fe976d8ad02e6c072b21b5a6911d3c9bc104",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158",
+    "vcs": {
+     "git": {
+      "sha1": "4226f214c56e584304520adb9080bcc4c792390e"
+     },
+     "path_in_vcs": "regex-automata"
+    }
+   },
+   "crates_io": {
+    "checksum": "41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158",
+    "crate_size": 630798,
+    "created_at": "2026-11-18T02:53:07.296344Z",
+    "description": "Automata construction and matching using regular expressions.",
+    "license": "MIT OR Apache-2.0",
+    "published_by": "BurntSushi",
+    "repository": "https://github.com/rust-lang/regex",
+    "rust_version": "1.65"
+   },
+   "name": "regex-automata",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "BurntSushi's regex family: no build script, no network/process/fs use (grep of std::process, std::net, Command in src), YARA capability_process_spawn is a text hit in docs/comments only; MIT OR Apache-2.0"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [
+     "yara|capability_process_spawn|src/util/lazy.rs|116ff2eed0bb6d2a",
+     "yara|capability_process_spawn|src/util/pool.rs|6aaebecd38d4b4ea"
+    ],
+    "yara": [
+     "capability_process_spawn:capability_process_spawn src/util/lazy.rs",
+     "capability_process_spawn:capability_process_spawn src/util/pool.rs"
+    ]
+   },
+   "version": "0.4.19"
+  }
+ }
+}

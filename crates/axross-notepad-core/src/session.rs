@@ -1,0 +1,261 @@
+//! Session restore and settings: where the open tabs, their cursors and the
+//! text of unsaved buffers live on disk. Everything is written to a temporary
+//! file and renamed, so a crash leaves the old state intact; backups of
+//! unsaved text are readable by the user only.
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use ropey::Rope;
+use serde::{Deserialize, Serialize};
+
+use crate::encoding::{Encoding, LineEnding};
+use crate::lang::Lang;
+use crate::loader::Stamp;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct TabState {
+    pub id: u64,
+    pub path: Option<PathBuf>,
+    /// Name of an untitled buffer ("new 3").
+    pub title: String,
+    /// Selections as (anchor, head) char indices.
+    pub sels: Vec<(usize, usize)>,
+    pub scroll_line: f64,
+    pub scroll_col: f64,
+    pub lang: Option<Lang>,
+    pub encoding: Option<Encoding>,
+    pub eol: Option<LineEnding>,
+    /// The text differs from the file (or the buffer was never saved): `backup` holds it.
+    pub dirty: bool,
+    pub stamp: Option<Stamp>,
+    pub pinned: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
+pub struct SessionData {
+    pub version: u32,
+    pub tabs: Vec<TabState>,
+    pub active: usize,
+    pub next_id: u64,
+    pub next_untitled: u32,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Default)]
+pub enum Theme {
+    #[default]
+    Dark,
+    Light,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Settings {
+    pub theme: Theme,
+    pub font_size: f32,
+    pub tab_width: u8,
+    pub use_tabs: bool,
+    pub auto_indent: bool,
+    pub show_whitespace: bool,
+    pub line_numbers: bool,
+    pub highlight_current_line: bool,
+    pub restore_session: bool,
+    /// Files above this many bytes open in the large-file viewer.
+    pub large_file_bytes: u64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: Theme::Dark,
+            font_size: 14.0,
+            tab_width: 4,
+            use_tabs: false,
+            auto_indent: true,
+            show_whitespace: false,
+            line_numbers: true,
+            highlight_current_line: true,
+            restore_session: true,
+            large_file_bytes: 128 << 20,
+        }
+    }
+}
+
+pub struct Store {
+    pub dir: PathBuf,
+    pub config: PathBuf,
+}
+
+impl Store {
+    pub fn at(dir: &Path) -> Store {
+        Store { dir: dir.join("state"), config: dir.join("config") }
+    }
+
+    /// `$XDG_STATE_HOME` / `$XDG_CONFIG_HOME` (or `~/.local/state`, `~/.config`) of axross-notepad.
+    pub fn user() -> Store {
+        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let abs = |v: &str, d: PathBuf| std::env::var_os(v).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or(d);
+        Store {
+            dir: abs("XDG_STATE_HOME", home.join(".local/state")).join("axross-notepad"),
+            config: abs("XDG_CONFIG_HOME", home.join(".config")).join("axross-notepad"),
+        }
+    }
+
+    fn backups(&self) -> PathBuf {
+        self.dir.join("backups")
+    }
+
+    fn write_atomic(path: &Path, f: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> io::Result<()> {
+        if let Some(d) = path.parent() {
+            fs::create_dir_all(d)?;
+        }
+        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        let r = (|| {
+            let mut opts = fs::OpenOptions::new();
+            opts.write(true).create(true).truncate(true);
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+            let file = opts.open(&tmp)?;
+            let mut w = io::BufWriter::new(file);
+            f(&mut w)?;
+            w.flush()?;
+            w.get_ref().sync_all()?;
+            drop(w);
+            fs::rename(&tmp, path)
+        })();
+        if r.is_err() {
+            let _ = fs::remove_file(&tmp);
+        }
+        r
+    }
+
+    pub fn save_session(&self, s: &SessionData) -> io::Result<()> {
+        let json = serde_json::to_vec_pretty(s).map_err(io::Error::other)?;
+        Self::write_atomic(&self.dir.join("session.json"), |w| w.write_all(&json))
+    }
+
+    /// The saved session; a damaged file is moved aside (`session.json.bad`) and `None` returned.
+    pub fn load_session(&self) -> Option<SessionData> {
+        let p = self.dir.join("session.json");
+        let bytes = fs::read(&p).ok()?;
+        match serde_json::from_slice::<SessionData>(&bytes) {
+            Ok(s) if s.version == 1 => Some(s),
+            _ => {
+                let _ = fs::rename(&p, self.dir.join("session.json.bad"));
+                None
+            }
+        }
+    }
+
+    pub fn save_settings(&self, s: &Settings) -> io::Result<()> {
+        let json = serde_json::to_vec_pretty(s).map_err(io::Error::other)?;
+        Self::write_atomic(&self.config.join("settings.json"), |w| w.write_all(&json))
+    }
+
+    pub fn load_settings(&self) -> Settings {
+        fs::read(self.config.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn write_backup(&self, id: u64, rope: &Rope) -> io::Result<()> {
+        Self::write_atomic(&self.backups().join(format!("{id}.txt")), |w| {
+            for c in rope.chunks() {
+                w.write_all(c.as_bytes())?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn read_backup(&self, id: u64) -> Option<Rope> {
+        let f = fs::File::open(self.backups().join(format!("{id}.txt"))).ok()?;
+        Rope::from_reader(io::BufReader::new(f)).ok()
+    }
+
+    pub fn remove_backup(&self, id: u64) {
+        let _ = fs::remove_file(self.backups().join(format!("{id}.txt")));
+    }
+
+    /// Delete backups of tabs that no longer exist.
+    pub fn gc_backups(&self, keep: &[u64]) {
+        let Ok(rd) = fs::read_dir(self.backups()) else { return };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let id = name.strip_suffix(".txt").and_then(|n| n.parse::<u64>().ok());
+            if id.is_none_or(|i| !keep.contains(&i)) && !name.contains(".tmp") {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store(n: &str) -> Store {
+        let d = std::env::temp_dir().join(format!("axn-sess-{n}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        Store::at(&d)
+    }
+
+    #[test]
+    fn session_and_backup_roundtrip() {
+        let st = store("rt");
+        let s = SessionData {
+            version: 1,
+            tabs: vec![TabState {
+                id: 7,
+                path: Some("/tmp/a.rs".into()),
+                title: String::new(),
+                sels: vec![(3, 5)],
+                scroll_line: 12.5,
+                scroll_col: 0.0,
+                lang: Some(Lang::Rust),
+                encoding: Some(Encoding::UTF8_BOM),
+                eol: Some(LineEnding::CrLf),
+                dirty: true,
+                stamp: Some(Stamp { mtime_ns: 5, len: 9 }),
+                pinned: false,
+            }],
+            active: 0,
+            next_id: 8,
+            next_untitled: 2,
+        };
+        st.save_session(&s).unwrap();
+        assert_eq!(st.load_session().unwrap(), s);
+        st.write_backup(7, &Rope::from_str("unsaved \u{20ac}\ntext")).unwrap();
+        assert_eq!(st.read_backup(7).unwrap().to_string(), "unsaved \u{20ac}\ntext");
+        st.write_backup(9, &Rope::from_str("old")).unwrap();
+        st.gc_backups(&[7]);
+        assert!(st.read_backup(9).is_none() && st.read_backup(7).is_some());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let m = fs::metadata(st.dir.join("backups/7.txt")).unwrap().permissions().mode();
+            assert_eq!(m & 0o077, 0, "backups are private");
+        }
+        let _ = fs::remove_dir_all(st.dir.parent().unwrap());
+    }
+
+    #[test]
+    fn a_damaged_session_is_set_aside() {
+        let st = store("bad");
+        fs::create_dir_all(&st.dir).unwrap();
+        fs::write(st.dir.join("session.json"), "{ nope").unwrap();
+        assert!(st.load_session().is_none());
+        assert!(st.dir.join("session.json.bad").exists());
+        let _ = fs::remove_dir_all(st.dir.parent().unwrap());
+    }
+
+    #[test]
+    fn settings_default_to_dark_and_survive_missing_fields() {
+        let st = store("set");
+        assert_eq!(st.load_settings().theme, Theme::Dark);
+        fs::create_dir_all(&st.config).unwrap();
+        fs::write(st.config.join("settings.json"), r#"{"theme":"Light"}"#).unwrap();
+        let s = st.load_settings();
+        assert_eq!(s.theme, Theme::Light);
+        assert_eq!(s.tab_width, 4);
+        let _ = fs::remove_dir_all(st.dir.parent().unwrap());
+    }
+}

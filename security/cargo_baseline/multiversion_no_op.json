@@ -1,0 +1,46 @@
+{
+ "name": "multiversion_no_op",
+ "versions": {
+  "1.0.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {},
+    "files": 9,
+    "links": "",
+    "manifest": "bb6978f0d14b6b49384c352bf76854e367bec0eb458de3fca1a1af23395b5827",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": true,
+    "sha256": "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d",
+    "vcs": {
+     "git": {
+      "sha1": "5463f2d9272305f21eed5111eaf221a195abf2f4"
+     }
+    }
+   },
+   "crates_io": {
+    "checksum": "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d",
+    "crate_size": 6077,
+    "created_at": "2026-07-30T13:20:49.233526Z",
+    "description": "Provides a pass-through function attribute called multiversion for optimizing build times",
+    "license": "Apache-2.0 OR MIT",
+    "published_by": "hsivonen",
+    "repository": "https://github.com/hsivonen/multiversion_no_op",
+    "rust_version": "1.56"
+   },
+   "name": "multiversion_no_op",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "small pure Rust crate, no build script, no network/process/fs use (grep); licence MIT/Apache; transitive of ropey/tree-sitter/encoding_rs"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "1.0.0"
+  }
+ }
+}

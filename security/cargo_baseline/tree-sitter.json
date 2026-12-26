@@ -1,0 +1,67 @@
+{
+ "name": "tree-sitter",
+ "versions": {
+  "0.27.2": {
+   "accepted_findings": [
+    "rs-fs-write|binding_rust/build.rs|e779b03c22a2dc02",
+    "rs-url|binding_rust/bindings.rs|dfe9a46c483be4b4"
+   ],
+   "archive": {
+    "build_scripts": {
+     "binding_rust/bindings.rs": "727b23c8ad6c1c3ef7088eb66afc05cd5fe8c5c5d454460d8cc710725cab5e2b",
+     "binding_rust/build.rs": "43ca3c9ae1aa23c926c598b62f317edd7d731282e32f071f3cea88d24f450469",
+     "binding_rust/ffi.rs": "35b96d70015c200774d8514392590aa1faa956c7eb9c9872de97f710cd1f1b9a",
+     "binding_rust/lib.rs": "1837935ea37e0d8bde7c4e6daab9e6020047b7d7af40fbc55eceb6c982403b7a",
+     "binding_rust/util.rs": "cf56bd9f2f54b89457392339572ac2301389ef270aeefe4e114366c483503120",
+     "binding_rust/wasm_allocator.rs": "e07a802b9492c7bc88ae217e06ce68293b44b8eac39f5283d144d3e3e695a38a",
+     "binding_rust/wasm_language.rs": "bea6a77e1b0be4e8834ee6392a278e1b75de045957abd227fca8a450d45fa7c1"
+    },
+    "files": 95,
+    "links": "tree-sitter",
+    "manifest": "2904ad8a551e866338c23ddbbefba35040fd735362d6e1cf5a51d191bd1d31a0",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "include": 1,
+     "src": 74
+    },
+    "proc_macro": false,
+    "sha256": "37b2bed8f39a73439f3b0b7ed8f452be5d2911b5e9da69d352ef113bb7448fb8",
+    "vcs": {
+     "git": {
+      "sha1": "3fb7be49145acfb07e33b61ed5689e2b6771b2e9"
+     },
+     "path_in_vcs": "lib"
+    }
+   },
+   "crates_io": {
+    "checksum": "37b2bed8f39a73439f3b0b7ed8f452be5d2911b5e9da69d352ef113bb7448fb8",
+    "crate_size": 230209,
+    "created_at": "2026-11-07T11:05:05.881472Z",
+    "description": "Rust bindings to the Tree-sitter parsing library",
+    "lib_links": "tree-sitter",
+    "license": "MIT",
+    "repository": "https://github.com/tree-sitter/tree-sitter",
+    "rust_version": "1.90",
+    "trustpub": {
+     "provider": "github",
+     "repository": "tree-sitter/tree-sitter",
+     "run_id": "42364922227",
+     "sha": "3fb7be49145acfb07e33b61ed5689e2b6771b2e9"
+    }
+   },
+   "name": "tree-sitter",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "tree-sitter core 0.27.2 (trusted publishing from github.com/tree-sitter/tree-sitter): build.rs compiles src/lib.c with cc and copies wasm-stdlib imports.txt, wasm feature off, no network/process/fs use in the C or Rust sources (grep for system/popen/dlopen/socket/getenv/fopen/Command); MIT"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.27.2"
+  }
+ }
+}

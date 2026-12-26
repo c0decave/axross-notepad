@@ -1,0 +1,56 @@
+{
+ "name": "regex-syntax",
+ "versions": {
+  "0.8.12": {
+   "accepted_findings": [
+    "yara|capability_process_spawn|src/ast/mod.rs|e3390ade7e503213",
+    "yara|capability_process_spawn|src/hir/mod.rs|988182d8c577481d"
+   ],
+   "archive": {
+    "build_scripts": {},
+    "files": 42,
+    "links": "",
+    "manifest": "da3617b3e2556e06e72513471a63b642d5ae2f726f13287463235ab2a712ba10",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6",
+    "vcs": {
+     "git": {
+      "sha1": "4226f214c56e584304520adb9080bcc4c792390e"
+     },
+     "path_in_vcs": "regex-syntax"
+    }
+   },
+   "crates_io": {
+    "checksum": "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6",
+    "crate_size": 359630,
+    "created_at": "2026-11-18T02:52:58.698549Z",
+    "description": "A regular expression parser.",
+    "license": "MIT OR Apache-2.0",
+    "published_by": "BurntSushi",
+    "repository": "https://github.com/rust-lang/regex",
+    "rust_version": "1.65"
+   },
+   "name": "regex-syntax",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "BurntSushi's regex family: no build script, no network/process/fs use (grep of std::process, std::net, Command in src), YARA capability_process_spawn is a text hit in docs/comments only; MIT OR Apache-2.0"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [
+     "yara|capability_process_spawn|src/ast/mod.rs|e3390ade7e503213",
+     "yara|capability_process_spawn|src/hir/mod.rs|988182d8c577481d"
+    ],
+    "yara": [
+     "capability_process_spawn:capability_process_spawn src/ast/mod.rs",
+     "capability_process_spawn:capability_process_spawn src/hir/mod.rs"
+    ]
+   },
+   "version": "0.8.12"
+  }
+ }
+}

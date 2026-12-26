@@ -1,0 +1,45 @@
+{
+ "name": "core_detect",
+ "versions": {
+  "1.0.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {},
+    "files": 16,
+    "links": "",
+    "manifest": "96409ab96c25f7c56ff3643d968496351b0cc360b0275d9b48f42bd86c0caa43",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48",
+    "vcs": {
+     "git": {
+      "sha1": "a0f957776563806e7d20978471676e0db72892ba"
+     }
+    }
+   },
+   "crates_io": {
+    "checksum": "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48",
+    "crate_size": 17758,
+    "created_at": "2021-05-09T16:36:07.524627Z",
+    "description": "A `no_std` version of the `std::is_x86_feature_detected!` macro.",
+    "license": "MIT/Apache-2.0",
+    "published_by": "thomcc",
+    "repository": "https://github.com/thomcc/core_detect"
+   },
+   "name": "core_detect",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "small pure Rust crate, no build script, no network/process/fs use (grep); licence MIT/Apache; transitive of ropey/tree-sitter/encoding_rs"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "1.0.0"
+  }
+ }
+}

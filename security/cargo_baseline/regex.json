@@ -1,0 +1,49 @@
+{
+ "name": "regex",
+ "versions": {
+  "1.13.2": {
+   "accepted_findings": [
+    "rs-include-bytes|tests/lib.rs|f399a4bd85bb7cb6"
+   ],
+   "archive": {
+    "build_scripts": {},
+    "files": 58,
+    "links": "",
+    "manifest": "fdae75cc324bea728a6249803ec3352a9c6668ba7daf6684520b25a5776c72e6",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857",
+    "vcs": {
+     "git": {
+      "sha1": "4226f214c56e584304520adb9080bcc4c792390e"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857",
+    "crate_size": 162594,
+    "created_at": "2026-11-18T02:53:15.314583Z",
+    "description": "An implementation of regular expressions for Rust. This implementation uses\nfinite automata and guarantees linear time matching on all inputs.\n",
+    "license": "MIT OR Apache-2.0",
+    "published_by": "BurntSushi",
+    "repository": "https://github.com/rust-lang/regex",
+    "rust_version": "1.65"
+   },
+   "name": "regex",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "BurntSushi's regex family: no build script, no network/process/fs use (grep of std::process, std::net, Command in src), YARA capability_process_spawn is a text hit in docs/comments only; MIT OR Apache-2.0"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "1.13.2"
+  }
+ }
+}

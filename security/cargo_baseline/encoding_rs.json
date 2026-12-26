@@ -1,0 +1,49 @@
+{
+ "name": "encoding_rs",
+ "versions": {
+  "0.8.44": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "build.rs": "10340f257415e3adf390f894347b8bf7e0a992098200450b8e3ecd818e6550de"
+    },
+    "files": 32,
+    "links": "",
+    "manifest": "01df0934319ce4235734e1cdbe0607b2ac8ec599e5f4e899496016412a846871",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5",
+    "vcs": {
+     "git": {
+      "sha1": "8e8556af3cf976392b993a9dbe07456a5ef58469"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5",
+    "crate_size": 554960,
+    "created_at": "2026-10-30T14:56:20.787583Z",
+    "description": "A Gecko-oriented implementation of the Encoding Standard",
+    "license": "(Apache-2.0 OR MIT) AND BSD-3-Clause",
+    "published_by": "hsivonen",
+    "repository": "https://github.com/hsivonen/encoding_rs",
+    "rust_version": "1.88"
+   },
+   "name": "encoding_rs",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26)",
+    "date": "2026-12-26",
+    "note": "Mozilla's encoding_rs (hsivonen): build.rs only prints a rustc cfg by rustc version (rustversion), unsafe is SIMD/ascii fast paths, no network/process/fs use (grep); (Apache-2.0 OR MIT) AND BSD-3-Clause"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.8.44"
+  }
+ }
+}
