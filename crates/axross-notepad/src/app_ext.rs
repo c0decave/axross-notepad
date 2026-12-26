@@ -230,7 +230,10 @@ impl App {
             let safety = fif::Safety { root, backup_dir: Some(dir.clone()) };
             self.results.fif.journal = Some(dir.clone());
             self.results.fif.undo_changed = 0;
-            self.say(format!("Old versions of the changed files are kept in {}: \"Undo replace\" puts them back", dir.display()));
+            self.say(format!(
+                "Old versions of the changed files are kept in {}: \"Undo replace\" puts them back",
+                dir.display()
+            ));
             match fif::start_replace(disk, opts, template, safety, wake) {
                 Ok(j) => self.results.fif.replace_job = Some(j),
                 Err(e) => self.results.fif.error = Some(e),

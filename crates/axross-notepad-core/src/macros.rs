@@ -126,9 +126,11 @@ pub fn growth_bound(doc: &Document, c: &Command) -> usize {
                 1 + doc.line_len(l)
             })
             .fold(0usize, |a, n| a.saturating_add(n.min(1 + 4096))),
-        Command::DuplicateLine => {
-            doc.sels.iter().map(|s| (doc.line_col(s.start()).0..=doc.line_col(s.end()).0).map(|l| doc.line_len(l) + 1).sum::<usize>()).fold(0usize, usize::saturating_add)
-        }
+        Command::DuplicateLine => doc
+            .sels
+            .iter()
+            .map(|s| (doc.line_col(s.start()).0..=doc.line_col(s.end()).0).map(|l| doc.line_len(l) + 1).sum::<usize>())
+            .fold(0usize, usize::saturating_add),
         Command::Tab | Command::Outdent => {
             doc.sels.iter().map(|s| lines_of(s).saturating_mul(32)).fold(0usize, usize::saturating_add)
         }

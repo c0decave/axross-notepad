@@ -480,7 +480,10 @@ impl Results {
                 }
                 if f.undo_changed > 0
                     && ui
-                        .add(egui::Button::new(format!("Restore the {} edited since, too", f.undo_changed)).fill(p.paper3))
+                        .add(
+                            egui::Button::new(format!("Restore the {} edited since, too", f.undo_changed))
+                                .fill(p.paper3),
+                        )
                         .on_hover_text("These files were changed after the replace: this overwrites those changes")
                         .clicked()
                 {

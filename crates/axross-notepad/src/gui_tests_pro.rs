@@ -199,13 +199,17 @@ fn undo_replace_restores_the_files_and_asks_before_overwriting_later_edits() {
     // b.txt is edited after the replace
     std::fs::write(root.join("sub/b.txt"), "my own text\r\n").unwrap();
     h.state_mut().undo_replace_files(false);
-    until(&mut h, "undo", 60, FRAME, |a| a.results.fif.undo_job.is_none() && a.results.fif.summary.starts_with("Undone"));
+    until(&mut h, "undo", 60, FRAME, |a| {
+        a.results.fif.undo_job.is_none() && a.results.fif.summary.starts_with("Undone")
+    });
     assert_eq!(std::fs::read_to_string(root.join("a.rs")).unwrap(), "fn needle() {}\nlet x = needle;\n");
     assert_eq!(std::fs::read(root.join("sub/b.txt")).unwrap(), b"my own text\r\n", "left alone");
     assert_eq!(h.state().results.fif.undo_changed, 1, "{}", h.state().results.fif.summary);
     // the user confirms: the edited one goes back too
     h.state_mut().undo_replace_files(true);
-    until(&mut h, "undo2", 60, FRAME, |a| a.results.fif.undo_job.is_none() && a.results.fif.summary.starts_with("Undone"));
+    until(&mut h, "undo2", 60, FRAME, |a| {
+        a.results.fif.undo_job.is_none() && a.results.fif.summary.starts_with("Undone")
+    });
     assert_eq!(std::fs::read(root.join("sub/b.txt")).unwrap(), b"a needle here\r\nnothing\r\n");
 }
 

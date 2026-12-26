@@ -131,12 +131,7 @@ fn from_raw(v: &[u32]) -> Option<PathBuf> {
 
 impl Request {
     fn encode(&self) -> Vec<u8> {
-        let open: Vec<WirePath> = self
-            .open
-            .iter()
-            .take(MAX_PATHS)
-            .map(|p| WirePath::of(p))
-            .collect();
+        let open: Vec<WirePath> = self.open.iter().take(MAX_PATHS).map(|p| WirePath::of(p)).collect();
         let skipped = self.skipped + self.open.len().saturating_sub(MAX_PATHS);
         let mut v = serde_json::to_vec(&Wire { open, skipped }).unwrap_or_default();
         v.push(b'\n');
