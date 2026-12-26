@@ -156,10 +156,44 @@ impl Anchors {
     }
 }
 
+/// Make a list of edits safe to apply: clipped to a text of `len` chars, sorted, no empty no-ops,
+/// and overlapping ranges merged (the replacement texts are joined, the same text only once).
+pub fn sanitize_edits(edits: Vec<(Range<usize>, String)>, len: usize) -> Vec<(Range<usize>, String)> {
+    let mut v: Vec<(Range<usize>, String)> = edits
+        .into_iter()
+        .map(|(r, t)| {
+            let e = r.end.min(len);
+            (r.start.min(e)..e, t)
+        })
+        .filter(|(r, t)| !(r.is_empty() && t.is_empty()))
+        .collect();
+    v.sort_by_key(|(r, _)| (r.start, r.end));
+    let mut out: Vec<(Range<usize>, String)> = Vec::with_capacity(v.len());
+    for (r, t) in v {
+        match out.last_mut() {
+            Some((lr, lt)) if r.start < lr.end => {
+                lr.end = lr.end.max(r.end);
+                if lt.is_empty() {
+                    *lt = t;
+                } else if !t.is_empty() && *lt != t {
+                    lt.push_str(&t);
+                }
+            }
+            _ => out.push((r, t)),
+        }
+    }
+    debug_assert!(out.windows(2).all(|w| w[0].0.end <= w[1].0.start));
+    out
+}
+
 pub struct Document {
     pub rope: Rope,
     pub anchors: Anchors,
+    /// Always sorted, inside the text and not overlapping (every command makes sure: see
+    /// [`Document::normalize`]); assign through [`Document::set_sels`].
     pub sels: Vec<Sel>,
+    /// Which of `sels` is the one the view follows and Ctrl+D continues from.
+    pub active: usize,
     /// The column up/down keep (chars), until a horizontal move.
     pub goal_col: Option<usize>,
     pub indent: Indent,
@@ -185,6 +219,7 @@ impl Document {
             rope,
             anchors: Anchors::default(),
             sels: vec![Sel::caret(0)],
+            active: 0,
             goal_col: None,
             indent: Indent::Spaces(4),
             auto_indent: true,
@@ -241,7 +276,7 @@ impl Document {
 
     /// The text of a line without its `\n`.
     pub fn line_text(&self, line: usize) -> String {
-        let l = self.rope.line(line);
+        let l = self.rope.line(line.min(self.rope.len_lines() - 1));
         let mut s = l.to_string();
         if s.ends_with('\n') {
             s.pop();
@@ -251,7 +286,7 @@ impl Document {
 
     /// Length of a line in chars, without its `\n`.
     pub fn line_len(&self, line: usize) -> usize {
-        let l = self.rope.line(line);
+        let l = self.rope.line(line.min(self.rope.len_lines() - 1));
         let n = l.len_chars();
         if n > 0 && l.char(n - 1) == '\n' { n - 1 } else { n }
     }
@@ -268,26 +303,34 @@ impl Document {
     }
 
     pub fn slice_string(&self, r: Range<usize>) -> String {
-        self.rope.slice(r).to_string()
+        let e = r.end.min(self.len_chars());
+        self.rope.slice(r.start.min(e)..e).to_string()
     }
 
     // ---------------------------------------------------------------- core edit
 
-    /// Replace each `(range, text)` (ascending, not overlapping; char indices
-    /// of the text as it is now) in one undo step. Each selection then becomes a
-    /// caret after its inserted text, unless `new_sels` says otherwise.
+    /// Replace each `(range, text)` (char indices of the text as it is now) in one undo step.
+    /// The edits may come in any order and may overlap: they are sorted, clipped to the text and
+    /// overlapping ones are merged first, so no combination of cursors can address text twice.
+    /// Each selection then becomes a caret after its inserted text, unless `new_sels` says otherwise.
     pub fn apply(&mut self, edits: Vec<(Range<usize>, String)>, kind: Kind, new_sels: Option<Vec<Sel>>) {
-        if self.slice.is_some() || edits.iter().all(|(r, t)| r.is_empty() && t.is_empty()) {
+        if self.slice.is_some() {
             return;
         }
+        let edits = sanitize_edits(edits, self.len_chars());
+        if edits.is_empty() {
+            return;
+        }
+        self.ensure_normal();
         let before = self.sels.clone();
         let mut changes = Vec::with_capacity(edits.len());
         // ascending positions of the carets after the edits
         let mut carets = Vec::with_capacity(edits.len());
         let mut shift: isize = 0;
         for (r, t) in &edits {
-            carets.push((r.start as isize + shift) as usize + t.chars().count());
-            shift += t.chars().count() as isize - (r.end - r.start) as isize;
+            let tl = t.chars().count();
+            carets.push((r.start as isize + shift) as usize + tl);
+            shift += tl as isize - (r.end - r.start) as isize;
             changes.push(Change { at: r.start, removed: self.rope.slice(r.clone()).to_string(), inserted: t.clone() });
         }
         // back to front: the earlier coordinates stay valid
@@ -296,7 +339,8 @@ impl Document {
         }
         // forward: the Change coordinates (original text) are what undo needs reversed
         let after = new_sels.unwrap_or_else(|| carets.into_iter().map(Sel::caret).collect());
-        self.sels = after.clone();
+        self.sels = after;
+        self.active = self.sels.len().saturating_sub(1);
         self.normalize();
         let after = self.sels.clone();
         self.goal_col = None;
@@ -398,18 +442,22 @@ impl Document {
     }
 
     fn apply_change(&mut self, c: &Change) {
-        let removed_chars = c.removed.chars().count();
-        let (line, col_b) = self.byte_point(c.at);
-        let start_byte = self.rope.char_to_byte(c.at);
+        // (never trusted: a position past the text must not reach ropey, which panics on it)
+        let len = self.rope.len_chars();
+        let at = c.at.min(len);
+        let removed_chars = c.removed.chars().count().min(len - at);
+        debug_assert!(at == c.at && removed_chars == c.removed.chars().count(), "change outside the text");
+        let (line, col_b) = self.byte_point(at);
+        let start_byte = self.rope.char_to_byte(at);
         let old_end = advance((line, col_b), &c.removed);
         let new_end = advance((line, col_b), &c.inserted);
         if removed_chars > 0 {
-            self.rope.remove(c.at..c.at + removed_chars);
+            self.rope.remove(at..at + removed_chars);
         }
         if !c.inserted.is_empty() {
-            self.rope.insert(c.at, &c.inserted);
+            self.rope.insert(at, &c.inserted);
         }
-        self.anchors.shift(c.at, removed_chars, c.inserted.chars().count());
+        self.anchors.shift(at, removed_chars, c.inserted.chars().count());
         self.version += 1;
         self.ts_edits.push(TsEdit {
             start_byte,
@@ -423,12 +471,13 @@ impl Document {
 
     /// (line, byte column) of a char index.
     fn byte_point(&self, char_idx: usize) -> (usize, usize) {
+        let char_idx = char_idx.min(self.rope.len_chars());
         let line = self.rope.char_to_line(char_idx);
-        let ls = self.rope.line_to_char(line);
-        (line, self.rope.slice(ls..char_idx).len_bytes())
+        (line, self.rope.char_to_byte(char_idx) - self.rope.line_to_byte(line))
     }
 
-    /// Sort, clip and merge overlapping selections.
+    /// Sort, clip and merge overlapping selections (an empty one touching another goes into it).
+    /// `active` follows its selection through the merge.
     pub fn normalize(&mut self) {
         let n = self.len_chars();
         for s in &mut self.sels {
@@ -438,6 +487,7 @@ impl Document {
         if self.sels.is_empty() {
             self.sels.push(Sel::caret(0));
         }
+        let act = self.sels.get(self.active).copied().unwrap_or_else(|| *self.sels.last().unwrap());
         self.sels.sort_by_key(|s| (s.start(), s.end()));
         let mut out: Vec<Sel> = Vec::with_capacity(self.sels.len());
         for s in self.sels.drain(..) {
@@ -449,19 +499,51 @@ impl Document {
                 _ => out.push(s),
             }
         }
+        self.active = out
+            .iter()
+            .position(|s| *s == act)
+            .or_else(|| out.iter().position(|s| s.start() <= act.head && act.head <= s.end()))
+            .unwrap_or(out.len() - 1);
         self.sels = out;
     }
 
-    /// Like `normalize`, for a drag: the selection being dragged stays the last one.
-    pub fn normalize_keep_last(&mut self) {
-        let last = self.sels.last().copied();
-        self.normalize();
-        if let Some(l) = last
-            && let Some(i) = self.sels.iter().position(|s| s.start() <= l.head && l.head <= s.end())
-        {
-            let s = self.sels.remove(i);
-            self.sels.push(s);
+    /// Is `sels` sorted, inside the text and free of overlaps?
+    pub fn is_normal(&self) -> bool {
+        let n = self.len_chars();
+        !self.sels.is_empty()
+            && self.active < self.sels.len()
+            && self.sels.iter().all(|s| s.end() <= n)
+            && self.sels.windows(2).all(|w| {
+                w[0].start() <= w[1].start()
+                    && (w[0].end() < w[1].start()
+                        || (w[0].end() == w[1].start() && !w[0].is_empty() && !w[1].is_empty()))
+            })
+    }
+
+    fn ensure_normal(&mut self) {
+        if !self.is_normal() {
+            self.normalize();
         }
+    }
+
+    /// Replace the selections (the last one becomes the active one).
+    pub fn set_sels(&mut self, sels: Vec<Sel>) {
+        self.sels = sels;
+        self.active = self.sels.len().saturating_sub(1);
+        self.normalize();
+    }
+
+    /// The selection the view follows.
+    pub fn primary(&self) -> Sel {
+        self.sels.get(self.active).or(self.sels.last()).copied().unwrap_or_default()
+    }
+
+    pub fn primary_mut(&mut self) -> &mut Sel {
+        if self.sels.is_empty() {
+            self.sels.push(Sel::caret(0));
+        }
+        let i = self.active.min(self.sels.len() - 1);
+        &mut self.sels[i]
     }
 
     // ---------------------------------------------------------------- undo / redo
@@ -542,9 +624,11 @@ impl Document {
         let g = sl.group;
         if sl.undoing {
             self.sels = g.before.clone();
+            self.active = self.sels.len().saturating_sub(1);
             self.redo.push(g);
         } else {
             self.sels = g.after.clone();
+            self.active = self.sels.len().saturating_sub(1);
             self.history_bytes += g.bytes();
             self.undo.push(g);
         }
@@ -564,6 +648,7 @@ impl Document {
         }
         self.unapply_step(&g.changes);
         self.sels = g.before.clone();
+        self.active = self.sels.len().saturating_sub(1);
         self.normalize();
         self.goal_col = None;
         self.redo.push(g);
@@ -580,6 +665,7 @@ impl Document {
             self.reapply_step(step);
         }
         self.sels = g.after.clone();
+        self.active = self.sels.len().saturating_sub(1);
         self.normalize();
         self.goal_col = None;
         self.history_bytes += g.bytes();
@@ -619,6 +705,7 @@ impl Document {
     // ---------------------------------------------------------------- editing commands
 
     pub fn insert_text(&mut self, text: &str) {
+        self.ensure_normal();
         if text.is_empty() {
             return;
         }
@@ -636,6 +723,7 @@ impl Document {
     }
 
     pub fn newline(&mut self) {
+        self.ensure_normal();
         let edits = self
             .sels
             .iter()
@@ -653,6 +741,7 @@ impl Document {
     }
 
     pub fn backspace(&mut self) {
+        self.ensure_normal();
         let edits: Vec<_> = self
             .sels
             .iter()
@@ -680,6 +769,7 @@ impl Document {
     }
 
     pub fn delete_forward(&mut self) {
+        self.ensure_normal();
         let n = self.len_chars();
         let edits: Vec<_> = self
             .sels
@@ -698,6 +788,7 @@ impl Document {
     }
 
     pub fn delete_word_back(&mut self) {
+        self.ensure_normal();
         let edits: Vec<_> = self
             .sels
             .iter()
@@ -707,6 +798,7 @@ impl Document {
     }
 
     pub fn delete_word_forward(&mut self) {
+        self.ensure_normal();
         let edits: Vec<_> = self
             .sels
             .iter()
@@ -717,6 +809,7 @@ impl Document {
 
     /// Tab: insert one indent unit (at a caret) or indent the selected lines.
     pub fn tab(&mut self, outdent: bool) {
+        self.ensure_normal();
         let multi_line =
             self.sels.iter().any(|s| !s.is_empty() && self.line_col(s.start()).0 != self.line_col(s.end()).0);
         if outdent || multi_line {
@@ -740,6 +833,7 @@ impl Document {
     }
 
     pub fn indent_lines(&mut self, outdent: bool) {
+        self.ensure_normal();
         let mut lines: Vec<usize> = vec![];
         for s in &self.sels {
             let (a, _) = self.line_col(s.start());
@@ -805,6 +899,7 @@ impl Document {
 
     /// Comment or uncomment the selected lines with the line-comment marker `c` (`//`, `#`).
     pub fn toggle_comment(&mut self, c: &str) {
+        self.ensure_normal();
         let mut lines: Vec<usize> = vec![];
         for s in &self.sels {
             let (a, _) = self.line_col(s.start());
@@ -837,6 +932,7 @@ impl Document {
     }
 
     pub fn duplicate_line(&mut self) {
+        self.ensure_normal();
         let mut edits = vec![];
         let mut seen = vec![];
         for s in &self.sels {
@@ -874,6 +970,7 @@ impl Document {
     }
 
     pub fn delete_line(&mut self) {
+        self.ensure_normal();
         let mut ranges: Vec<Range<usize>> = vec![];
         for s in &self.sels {
             let (a, _) = self.line_col(s.start());
@@ -896,6 +993,7 @@ impl Document {
 
     /// Move the selected lines up (`-1`) or down (`1`).
     pub fn move_lines(&mut self, dir: i32) {
+        self.ensure_normal();
         if self.sels.len() != 1 {
             return;
         }
@@ -979,6 +1077,7 @@ impl Document {
     }
 
     pub fn move_sels(&mut self, m: Motion, extend: bool, page: usize) {
+        self.ensure_normal();
         let keep_goal = matches!(m, Motion::Up | Motion::Down | Motion::PageUp | Motion::PageDown);
         let goal = self.goal_col;
         let mut new_goal = goal;
@@ -1027,6 +1126,7 @@ impl Document {
 
     pub fn select_all(&mut self) {
         self.sels = vec![Sel { anchor: 0, head: self.len_chars() }];
+        self.active = 0;
         self.goal_col = None;
     }
 
@@ -1039,6 +1139,7 @@ impl Document {
 
     /// Cut or copy without a selection works on the whole line.
     pub fn expand_empty_to_lines(&mut self) -> bool {
+        self.ensure_normal();
         if self.sels.iter().any(|s| !s.is_empty()) {
             return false;
         }
@@ -1107,21 +1208,23 @@ impl Document {
         self.anchors.marks = r;
     }
 
-    /// Add a caret one line above or below the last one, in the same column.
+    /// Add a caret one line above the topmost (`dir < 0`) or below the lowest selection, in the same column.
     pub fn add_caret_vertical(&mut self, dir: i32) {
-        let Some(last) = self.sels.last().copied() else { return };
-        let (line, col) = self.line_col(last.head);
+        self.ensure_normal();
+        let base = if dir < 0 { self.sels.first() } else { self.sels.last() };
+        let Some(base) = base.copied() else { return };
+        let (line, col) = self.line_col(base.head);
         let col = self.goal_col.unwrap_or(col);
         let target = if dir < 0 { line.checked_sub(1) } else { (line + 1 < self.line_count()).then_some(line + 1) };
         let Some(t) = target else { return };
         let at = self.pos(t, col);
-        self.sels.push(Sel::caret(at));
-        self.normalize_keep_last();
+        self.add_selection(at..at);
         self.goal_col = Some(col);
     }
 
     /// Make every empty selection the word it is in or next to. True when any changed.
     pub fn select_words_at_carets(&mut self) -> bool {
+        self.ensure_normal();
         let mut changed = false;
         for i in 0..self.sels.len() {
             let s = self.sels[i];
@@ -1139,7 +1242,8 @@ impl Document {
     /// Add a selection (the new last one, the one the view follows).
     pub fn add_selection(&mut self, r: Range<usize>) {
         self.sels.push(Sel { anchor: r.start, head: r.end });
-        self.normalize_keep_last();
+        self.active = self.sels.len() - 1;
+        self.normalize();
     }
 }
 

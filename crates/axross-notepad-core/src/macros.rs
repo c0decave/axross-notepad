@@ -117,13 +117,15 @@ pub struct Run {
     pass_version: u64,
     /// The caret line at the start of the pass (for `ToEnd`).
     pass_line: usize,
+    /// Passes allowed for `ToEnd`: a macro that adds lines as fast as it moves down must still end.
+    max_passes: usize,
     pub finished: bool,
     pub stopped_by_app_command: Option<Command>,
 }
 
 impl Run {
     pub fn new(doc: &Document, commands: Vec<Command>, repeat: Repeat) -> Run {
-        let line = doc.sels.last().map(|s| doc.line_col(s.head).0).unwrap_or(0);
+        let line = Some(doc.primary()).map(|s| doc.line_col(s.head).0).unwrap_or(0);
         Run {
             commands,
             repeat,
@@ -132,6 +134,7 @@ impl Run {
             marker: doc.begin_batch(),
             pass_version: doc.version,
             pass_line: line,
+            max_passes: doc.line_count() * 4 + 16,
             finished: false,
             stopped_by_app_command: None,
         }
@@ -168,7 +171,7 @@ impl Run {
                         return true;
                     }
                     Repeat::ToEnd => {
-                        let head = doc.sels.last().map(|s| s.head).unwrap_or(0);
+                        let head = Some(doc.primary()).map(|s| s.head).unwrap_or(0);
                         let line = doc.line_col(head).0;
                         let last = doc.line_count() - 1;
                         // the empty line after a final line break is not a line of the text
@@ -176,7 +179,7 @@ impl Run {
                         if phantom
                             || line < self.pass_line
                             || (line == self.pass_line && (line == last || doc.version == self.pass_version))
-                            || self.passes > doc.line_count() + 8
+                            || self.passes > self.max_passes
                         {
                             self.finish(doc);
                             return true;
@@ -193,7 +196,10 @@ impl Run {
                 self.pos += 1;
                 return false;
             }
-            exec(doc, &c, 30);
+            // (an Undo or Redo of the macro must not reach below the steps this run made)
+            if !matches!(c, Command::Undo | Command::Redo) || doc.history_depth() > self.marker {
+                exec(doc, &c, 30);
+            }
             self.pos += 1;
             since_check += 1;
             if since_check >= 64 {

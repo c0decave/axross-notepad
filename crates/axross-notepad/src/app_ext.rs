@@ -83,7 +83,7 @@ impl App {
         self.results.fif.focus = true;
         let sel = match self.tabs.get(self.active).map(|t| &t.body) {
             Some(Body::Text(t)) => {
-                let s = t.doc.sels.last().copied().unwrap_or_default();
+                let s = t.doc.primary();
                 (!s.is_empty() && s.end() - s.start() < 200)
                     .then(|| t.doc.slice_string(s.range()))
                     .filter(|s| !s.contains('\n'))
@@ -357,7 +357,7 @@ impl App {
                 if let Some(Body::Text(t)) = self.tabs.iter_mut().find(|t| t.id == id).map(|t| &mut t.body) {
                     if t.doc.version == version && !ranges.is_empty() {
                         let n = ranges.len();
-                        t.doc.sels = ranges.into_iter().map(|r| Sel { anchor: r.start, head: r.end }).collect();
+                        t.doc.set_sels(ranges.into_iter().map(|r| Sel { anchor: r.start, head: r.end }).collect());
                         t.view.reveal = true;
                         let msg = if total > n {
                             format!("{n} of {total} occurrences selected")
@@ -613,7 +613,7 @@ impl App {
 
     pub fn toggle_bookmark(&mut self) {
         if let Some(t) = self.text() {
-            let l = t.doc.sels.last().map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
+            let l = Some(t.doc.primary()).map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
             t.doc.toggle_bookmark(l);
         }
     }
@@ -621,7 +621,7 @@ impl App {
     pub fn goto_bookmark(&mut self, forward: bool) {
         let mut msg = None;
         if let Some(t) = self.text() {
-            let l = t.doc.sels.last().map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
+            let l = Some(t.doc.primary()).map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
             match t.doc.next_bookmark(l, forward) {
                 Some(n) => jump_in(t, n, 0, 0),
                 None => msg = Some("No bookmarks in this file"),
@@ -643,7 +643,7 @@ impl App {
     fn occurrence_options(&mut self) -> Option<Options> {
         let t = self.text()?;
         t.doc.select_words_at_carets();
-        let s = t.doc.sels.last().copied()?;
+        let s = Some(t.doc.primary())?;
         if s.is_empty() || s.end() - s.start() > 10_000 {
             return None;
         }
@@ -654,7 +654,7 @@ impl App {
     pub fn add_next_occurrence(&mut self) {
         self.record(Command::AddNextOccurrence);
         let Some(t) = self.text() else { return };
-        let Some(last) = t.doc.sels.last().copied() else { return };
+        let Some(last) = Some(t.doc.primary()) else { return };
         if last.is_empty() {
             t.doc.select_words_at_carets();
             return;
@@ -663,7 +663,7 @@ impl App {
         let Ok(re) = o.compile() else { return };
         let ctx = self.ctx.clone();
         if let Some(Body::Text(t)) = self.tabs.get(self.active).map(|t| &t.body) {
-            let from = t.doc.sels.last().map(|s| s.end()).unwrap_or(0);
+            let from = Some(t.doc.primary()).map(|s| s.end()).unwrap_or(0);
             self.add_mode = true;
             self.find.step = Some(crate::find::spawn_step(&ctx, t.doc.rope.clone(), re, from, true));
         }
@@ -675,7 +675,7 @@ impl App {
         let Ok(re) = o.compile() else { return };
         let Some(Tab { id, body: Body::Text(t), .. }) = self.tabs.get(self.active) else { return };
         let (id, version, rope) = (*id, t.doc.version, t.doc.rope.clone());
-        let keep = t.doc.sels.last().map(|s| s.range());
+        let keep = Some(t.doc.primary()).map(|s| s.range());
         self.occ_job = Some(Bg::spawn(&self.ctx, "occurrences", move |cancel| {
             let (mut v, total) = search::find_all(&rope, &re, 0..rope.len_chars(), 100_000, cancel);
             // the one that was selected stays the last (the caret the view follows)
@@ -725,7 +725,7 @@ impl App {
 
     pub fn toggle_fold_here(&mut self) {
         if let Some(t) = self.text() {
-            let l = t.doc.sels.last().map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
+            let l = Some(t.doc.primary()).map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
             // the innermost fold that starts on this line or contains it
             let f = t.folds.iter().rev().find(|f| f.start <= l && l <= f.hide_to).map(|f| f.start);
             if let Some(s) = f {
@@ -818,7 +818,7 @@ impl App {
             if let Some(cmd) = job.run.stopped_by_app_command.clone() {
                 let ok = match (&cmd, &re) {
                     (Command::FindNext, Some(re)) => {
-                        let s = t.doc.sels.last().copied().unwrap_or_default();
+                        let s = t.doc.primary();
                         match search::find_next_limited(
                             &t.doc.rope,
                             re,
@@ -838,7 +838,7 @@ impl App {
                         }
                     }
                     (Command::FindPrev, Some(re)) => {
-                        let s = t.doc.sels.last().copied().unwrap_or_default();
+                        let s = t.doc.primary();
                         match search::find_prev(&t.doc.rope, re, s.start(), &NO_CANCEL) {
                             Some(r) => {
                                 t.doc.sels = vec![Sel { anchor: r.start, head: r.end }];
@@ -848,7 +848,7 @@ impl App {
                         }
                     }
                     (Command::ReplaceCurrent, Some(re)) => {
-                        let s = t.doc.sels.last().copied().unwrap_or_default();
+                        let s = t.doc.primary();
                         let template = self.find.replace.clone();
                         if !s.is_empty() {
                             let text = t.doc.slice_string(s.range());
@@ -861,7 +861,7 @@ impl App {
                         Some(true)
                     }
                     (Command::AddNextOccurrence, _) => {
-                        let Some(last) = t.doc.sels.last().copied() else { break };
+                        let Some(last) = Some(t.doc.primary()) else { break };
                         if last.is_empty() {
                             t.doc.select_words_at_carets();
                             Some(true)

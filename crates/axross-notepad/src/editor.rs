@@ -411,7 +411,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         t.unfold_caret = true;
     }
     if t.unfold_caret && t.folds_current() {
-        if let Some(s) = t.doc.sels.last().copied() {
+        if let Some(s) = Some(t.doc.primary()) {
             let l = t.doc.line_col(s.head).0;
             t.reveal_line(l);
         }
@@ -663,7 +663,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
 }
 
 fn reveal(t: &mut TextTab, m: &Metrics, g: &Geo, tab: usize) {
-    let Some(s) = t.doc.sels.last().copied() else { return };
+    let Some(s) = Some(t.doc.primary()) else { return };
     let (l, c) = t.doc.line_col(s.head);
     let lines = t.doc.line_count();
     let page = ((g.text.height() / m.lh) as usize).max(1);
@@ -730,7 +730,8 @@ fn mouse(ui: &mut Ui, resp: &egui::Response, t: &mut TextTab, m: &Metrics, g: &G
             // a column selection: from here to wherever the pointer goes
             t.view.block = Some((corner, corner));
             t.view.block_drag = true;
-            t.doc.sels = column_sels(&t.doc, corner, corner, tab);
+            let cs = column_sels(&t.doc, corner, corner, tab);
+            t.doc.set_sels(cs);
             t.view.block_sels = t.doc.sels.clone();
             t.doc.goal_col = None;
             t.view.dragging = true;
@@ -747,11 +748,10 @@ fn mouse(ui: &mut Ui, resp: &egui::Response, t: &mut TextTab, m: &Metrics, g: &G
             let w = doc.word_at(at);
             doc.sels = vec![Sel { anchor: w.start, head: w.end }];
         } else if shift {
-            let a = doc.sels.last().map(|s| s.anchor).unwrap_or(at);
+            let a = Some(doc.primary()).map(|s| s.anchor).unwrap_or(at);
             doc.sels = vec![Sel { anchor: a, head: at }];
         } else if ctrl {
-            doc.sels.push(Sel::caret(at));
-            doc.normalize();
+            doc.add_selection(at..at);
         } else {
             doc.sels = vec![Sel::caret(at)];
         }
@@ -773,15 +773,16 @@ fn mouse(ui: &mut Ui, resp: &egui::Response, t: &mut TextTab, m: &Metrics, g: &G
                 let vx = ((pos.x - g.text.left() + t.view.left_px) / m.cw).round().max(0.0) as usize;
                 let head = (corner.0, vx);
                 t.view.block = Some((a, head));
-                t.doc.sels = column_sels(&t.doc, a, head, tab);
+                let cs = column_sels(&t.doc, a, head, tab);
+                t.doc.set_sels(cs);
                 t.view.block_sels = t.doc.sels.clone();
             }
             return;
         }
-        if let Some(s) = t.doc.sels.last_mut() {
+        if let Some(s) = Some(t.doc.primary_mut()) {
             s.head = at;
         }
-        t.doc.normalize_keep_last();
+        t.doc.normalize();
     } else if !down {
         t.view.dragging = false;
         t.view.block_drag = false;
@@ -866,7 +867,7 @@ fn block_key(t: &mut TextTab, key: Key, tab: usize) {
     let (a, mut head) = if live {
         t.view.block.unwrap()
     } else {
-        let h = doc.sels.last().map(|s| s.head).unwrap_or(0);
+        let h = Some(doc.primary()).map(|s| s.head).unwrap_or(0);
         let (l, c) = doc.line_col(h);
         let corner = (l, vcol_of(line_chars(doc, l), tab, c));
         (corner, corner)
@@ -884,7 +885,8 @@ fn block_key(t: &mut TextTab, key: Key, tab: usize) {
         _ => {}
     }
     t.view.block = Some((a, head));
-    t.doc.sels = column_sels(&t.doc, a, head, tab);
+    let cs = column_sels(&t.doc, a, head, tab);
+    t.doc.set_sels(cs);
     t.view.block_sels = t.doc.sels.clone();
     t.doc.goal_col = None;
 }
@@ -942,7 +944,7 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                     run!(Command::Move { motion: mo, extend: md.shift });
                     keyed = true;
                     // a caret never rests inside a fold: go on to the line after it (or back to its start)
-                    let l = t.doc.sels.last().map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
+                    let l = Some(t.doc.primary()).map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
                     if t.hidden.is_hidden(l) {
                         let down = matches!(mo, Motion::Down | Motion::PageDown | Motion::Right | Motion::DocEnd);
                         let target = if down {
@@ -952,7 +954,7 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                         };
                         let col = t.doc.goal_col.unwrap_or(0);
                         let at = t.doc.pos(target, col);
-                        if let Some(s) = t.doc.sels.last_mut() {
+                        if let Some(s) = Some(t.doc.primary_mut()) {
                             s.head = at;
                             if !md.shift {
                                 s.anchor = at;
@@ -995,8 +997,8 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                     Key::Escape => {
                         let d = &mut t.doc;
                         if d.sels.len() > 1 {
-                            let l = *d.sels.last().unwrap();
-                            d.sels = vec![l];
+                            let l = d.primary();
+                            d.set_sels(vec![l]);
                         } else if let Some(s) = d.sels.first_mut() {
                             s.anchor = s.head;
                         }

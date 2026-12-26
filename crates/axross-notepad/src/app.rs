@@ -758,7 +758,7 @@ impl App {
         self.find.focus = true;
         let sel = match self.tabs.get(self.active).map(|t| &t.body) {
             Some(Body::Text(t)) => {
-                let s = t.doc.sels.last().copied().unwrap_or_default();
+                let s = t.doc.primary();
                 (!s.is_empty() && s.end() - s.start() < 200)
                     .then(|| t.doc.slice_string(s.range()))
                     .filter(|s| !s.contains('\n'))
@@ -778,7 +778,7 @@ impl App {
         let ctx = self.ctx.clone();
         match self.tabs.get_mut(self.active).map(|t| &mut t.body) {
             Some(Body::Text(t)) => {
-                let s = t.doc.sels.last().copied().unwrap_or_default();
+                let s = t.doc.primary();
                 let from = if forward { s.end() } else { s.start() };
                 self.find.step = Some(find::spawn_step(&ctx, t.doc.rope.clone(), re, from, forward));
                 self.find.status = "searching...".into();
@@ -814,7 +814,11 @@ impl App {
                         let mut note = if wrapped { "wrapped around".to_string() } else { String::new() };
                         if let Some(Body::Text(t)) = self.tabs.get_mut(self.active).map(|t| &mut t.body) {
                             if add {
-                                if t.doc.sels.iter().any(|s| s.range() == range) {
+                                if t.doc
+                                    .sels
+                                    .iter()
+                                    .any(|s| s.range() == range || (s.start() < range.end && range.start < s.end()))
+                                {
                                     note = "no other occurrence".into();
                                 } else {
                                     t.doc.add_selection(range);
@@ -940,7 +944,7 @@ impl App {
         let expand = self.find.opts.regex;
         let template = self.find.replace.clone();
         if let Some(Body::Text(t)) = self.tabs.get_mut(self.active).map(|t| &mut t.body) {
-            let s = t.doc.sels.last().copied().unwrap_or_default();
+            let s = t.doc.primary();
             if !s.is_empty() {
                 let text = t.doc.slice_string(s.range());
                 let whole = re.find(&text).is_some_and(|m| m.start() == 0 && m.end() == text.len());
@@ -1200,7 +1204,7 @@ impl App {
                     s: &settings,
                     dark,
                     matches: if find_open { &visible } else { &[] },
-                    active_match: t.doc.sels.last().map(|s| s.range()),
+                    active_match: Some(t.doc.primary()).map(|s| s.range()),
                     keyboard_elsewhere,
                 };
                 let mut o = match split_cfg {
@@ -1219,7 +1223,7 @@ impl App {
                                 s: &settings,
                                 dark,
                                 matches: &[],
-                                active_match: ot.doc.sels.last().map(|s| s.range()),
+                                active_match: Some(ot.doc.primary()).map(|s| s.range()),
                                 keyboard_elsewhere,
                             };
                             o2 = ui
