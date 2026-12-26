@@ -2,46 +2,66 @@
 
 Short version: [../README.md](../README.md). Design: [DESIGN.md](DESIGN.md).
 
-## What works today (phase 1)
+## What works today
 
 | Area | Features |
 |---|---|
 | Tabs | new, open, close (asks when modified), middle-click close, Ctrl+Tab, dirty dot, path tooltip |
-| Editing | typing, auto-indent, Tab/Shift+Tab (also on lines), duplicate/delete/move line, toggle comment, word moves and deletes, undo/redo (typing runs merge), Ctrl+click for more cursors, clipboard, drag and double/triple click selection, zoom (Ctrl+wheel, Ctrl +/-/0) |
-| Highlighting | tree-sitter, incremental, viewport first; 18 grammars; language by name, `#!` line, or the status bar |
+| Editing | typing, auto-indent, Tab/Shift+Tab (also on lines), duplicate/delete/move line, toggle comment, word moves and deletes, undo/redo (typing runs merge; big composite steps undo in slices), clipboard, drag and double/triple click selection, zoom |
+| Cursors | Ctrl+click, Ctrl+D (add next occurrence), Ctrl+Shift+L (all occurrences), Ctrl+Alt+Up/Down (cursor above/below), column selection with Alt+drag or Alt+Shift+arrows/Home/End; typing, paste (one line per cursor) and deletes work on all |
+| Highlighting | tree-sitter, incremental, viewport first; 52 grammars; language by name, `#!` line, or the status bar |
+| Folding | fold ranges from the syntax tree (indentation without a grammar), chevrons in the gutter, a chip with the hidden line count, Alt+0 fold all, Alt+Shift+0 unfold all; folds follow edits and are saved in the session |
+| Minimap | a picture of the whole text from the syntax colours, built from cached chunks on a worker; click or drag to scroll; View > Minimap |
+| Split view | the same text twice, or two texts, side by side or stacked; `Ctrl+\`; optional synchronised scrolling |
+| Bookmarks and marks | Ctrl+F2 toggle, F2 / Shift+F2 next/previous, list in the results panel; Ctrl+M marks all matches (second highlight colour), Ctrl+Shift+M clears; all follow edits and are saved in the session |
+| Find in the file | Ctrl+F / Ctrl+H, F3 / Shift+F3, regex with `$1`/`${name}`, case, whole word, live count, visible matches, Mark all, cancel |
+| Find in files | Ctrl+Shift+F: folder (picker), `Files` and `Skip` globs (`*.rs, *.{c,h}`, `src/**`), hidden files, max file size, regex/case/word; results grouped by file with live counters; binary and oversized files skipped and counted; open buffers searched as you see them; click a hit to open it |
+| Replace in files | the new text shown beside every hit, checkbox per file and per hit, two-click confirmation; files on disk are rewritten atomically with their own encoding and line endings (refused if they changed since the search or have mixed line endings); open files are changed in their buffer as one undo step |
+| Macros | Ctrl+Shift+R record, Ctrl+Shift+P play; run N times, run to the end of the file, save by name (`macros.json`), run from the Macro menu; recorded as editor commands, replayed a few milliseconds a frame as one undo step |
+| Compare | Compare menu: with the file on disk, another tab, or a file; side by side, changed lines and characters marked, change strip, Alt+Down / Alt+Up, copy a change either way, save a side |
 | Encodings | UTF-8, UTF-8 BOM, UTF-16 LE/BE (BOM), Windows-1252, ISO-8859-1; detection; "Save as" and "Reopen with" in the status bar |
 | Line endings | LF, CRLF, CR; mixed files are marked `LF*`; convert from the status bar |
-| Find/replace | Ctrl+F / Ctrl+H, F3 / Shift+F3, regex with `$1`/`${name}`, case, whole word, live count, visible matches, cancel |
 | Huge files | read-only view from 128 MB (setting) with line index, find, go to line; "Edit" loads it in the background |
-| Session | tabs, cursors, scroll, unsaved text restored; atomic writes; external changes noticed |
-| Look | dark (default) and light, WCAG-AA syntax colours, flat status bar, window icon, app id |
+| Session | tabs, cursors, scroll, bookmarks, marks, folds, unsaved text restored; atomic writes; external changes noticed |
+| Look | dark (default) and light, WCAG-AA syntax colours, flat status bar, window icon, app id; F1 shows the shortcut list |
 
-## Planned
+## Not built (yet)
 
-Phase 2: find in files with a results panel, bookmarks and marks, replace in files.
-Phase 3: column selection, macros, split view, code folding, minimap, compare two files, undo tree, more grammars.
-Later: plugins, completion, spell check, hex view, SFTP. Details: [DESIGN.md](DESIGN.md) sections 11-15 and 20.
+The undo **tree** (history stays linear; DESIGN.md section 5 says why), language injections, search history and "search in
+selection", `.gitignore` in find in files, plugins, completion, spell check, hex view, SFTP.
 
 ## Shortcuts
+
+The same list is in the app: **F1** or Help > Keyboard shortcuts. Notepad++'s keys are used where it has them.
 
 | Keys | Action |
 |---|---|
 | Ctrl+N / O / S / Shift+S / W | new, open, save, save as, close tab |
-| Ctrl+F / H / G, F3 | find, replace, go to line (`line` or `line:col`), next match |
+| Ctrl+Tab / Ctrl+Shift+Tab | next, previous tab |
+| Ctrl+F / H / G, F3 / Shift+F3 | find, replace, go to line (`line` or `line:col`), next / previous match |
+| Ctrl+Shift+F | find (and replace) in files |
 | Ctrl+Z / Y (Ctrl+Shift+Z) | undo, redo |
-| Ctrl+D, Ctrl+Shift+K | duplicate line, delete line |
-| Alt+Up / Down | move line(s) |
+| Ctrl+Shift+D, Ctrl+Shift+K | duplicate line, delete line (Ctrl+D is "add next occurrence") |
+| Ctrl+Shift+Up / Down, Alt+Up / Down | move line(s) |
 | Ctrl+/ | toggle line comment |
 | Tab / Shift+Tab | indent / outdent |
-| Ctrl+click | add a cursor; Esc keeps one |
+| Ctrl+click, Ctrl+D, Ctrl+Shift+L, Ctrl+Alt+Up / Down | add a cursor, add next occurrence, select all occurrences, cursor above / below |
+| Alt+drag, Alt+Shift+arrows | column selection; Esc keeps one cursor |
+| Ctrl+F2, F2, Shift+F2, Ctrl+Shift+F2 | toggle bookmark, next, previous, clear all |
+| Ctrl+M, Ctrl+Shift+M | mark all matches, clear marks |
+| Alt+0, Alt+Shift+0 | fold all, unfold all |
+| `Ctrl+\` | split view on / off |
+| Ctrl+Shift+R, Ctrl+Shift+P | record a macro, play it back (Esc stops a run) |
+| Alt+Down / Alt+Up | next / previous change in a comparison |
 | Ctrl+wheel, Ctrl +/-/0 | text size |
+| F1 | the shortcut list |
 
 ## Where things are
 
 | What | Where |
 |---|---|
 | Session, backups | `$XDG_STATE_HOME/axross-notepad/` (`~/.local/state/axross-notepad/`): `session.json`, `backups/` |
-| Settings | `$XDG_CONFIG_HOME/axross-notepad/settings.json` |
+| Settings, saved macros | `$XDG_CONFIG_HOME/axross-notepad/settings.json`, `macros.json` |
 | Log, crash.log, dumps | the diag folder (`logs/` below the state folder); `kill -USR1 <pid>` dumps every thread |
 | A detached start's output | `detached.log` in the state folder |
 
@@ -51,7 +71,9 @@ Later: plugins, completion, spell check, hex view, SFTP. Details: [DESIGN.md](DE
 cargo build --release
 cargo test --workspace           # unit, property and GUI (egui_kittest) tests
 cargo test -p axross-notepad large_file -- --ignored --nocapture   # 1 GB no-freeze test (AXN_LARGE_GB=2 for more)
-AXN_SCREENSHOTS=docs/screenshots cargo test -p axross-notepad screenshots -- --ignored   # software-rendered pictures
+cargo test -p axross-notepad find_in_files_over -- --ignored --nocapture   # 50 000 files / 2 GB (AXN_FIF_FILES, AXN_FIF_GB)
+AXN_SCREENSHOTS=docs/screenshots cargo test -p axross-notepad screenshots -- --ignored       # software-rendered pictures
+AXN_SCREENSHOTS=docs/screenshots cargo test -p axross-notepad screenshots_pro -- --ignored   # find in files, compare, minimap, cursors
 ```
 
 ## Supply chain and privacy

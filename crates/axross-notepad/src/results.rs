@@ -242,11 +242,13 @@ pub struct Results {
     pub open: bool,
     pub tab: ResTab,
     pub fif: Fif,
+    /// Height of the panel in points (dragged at its top edge).
+    pub height: f32,
 }
 
 impl Default for Results {
     fn default() -> Results {
-        Results { open: false, tab: ResTab::Files, fif: Fif::default() }
+        Results { open: false, tab: ResTab::Files, fif: Fif::default(), height: 330.0 }
     }
 }
 

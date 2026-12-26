@@ -53,7 +53,6 @@ pub struct DiffOut {
     pub font_delta: f32,
 }
 
-const GUTTER: f32 = 56.0;
 const MID: f32 = 34.0;
 const STRIP: f32 = 14.0;
 const LIMIT: Duration = Duration::from_secs(8);
@@ -319,7 +318,6 @@ pub fn show(ui: &mut Ui, d: &mut DiffTab, dark: bool, s: &Settings) -> DiffOut {
     let lsp = side_spans(&d.left, (la, lb));
     let rsp = side_spans(&d.right, (ra, rb));
     let digits = df.left_lines.max(df.right_lines).to_string().len().max(3) as f32;
-    let _ = GUTTER;
     let gw = digits * m.cw + 16.0;
     let v0 = (d.left_px / m.cw).floor() as usize;
     let v1 = v0 + (((pane_w - gw) / m.cw).ceil() as usize) + 2;

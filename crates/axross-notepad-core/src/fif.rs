@@ -131,12 +131,11 @@ pub fn start(
     // the walker
     {
         let (c, k, root, hidden) = (counters.clone(), cancel.clone(), opts.root.clone(), opts.hidden);
-        let buffers = buffers.clone();
         handles.push(
             std::thread::Builder::new()
                 .name("axn-fif-walk".into())
                 .spawn(move || {
-                    walk(&root, hidden, &include, &exclude, &buffers, &ptx, &c, &k);
+                    walk(&root, hidden, &include, &exclude, &ptx, &c, &k);
                     c.walk_done.store(true, Ordering::Relaxed);
                 })
                 .map_err(|e| e.to_string())?,
@@ -195,7 +194,6 @@ fn walk(
     hidden: bool,
     include: &GlobList,
     exclude: &GlobList,
-    buffers: &HashMap<PathBuf, Rope>,
     out: &SyncSender<PathBuf>,
     c: &Counters,
     cancel: &AtomicBool,
@@ -239,7 +237,6 @@ fn walk(
                     continue;
                 }
                 let p = e.path();
-                let _ = buffers; // (open buffers are looked up by the searcher)
                 if out.send(p).is_err() {
                     return;
                 }

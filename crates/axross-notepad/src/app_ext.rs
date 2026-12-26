@@ -502,10 +502,10 @@ impl App {
         };
         let cur = self.tab().and_then(|t| t.path.as_ref()).map(|p| p.display().to_string());
         let mut acts = vec![];
+        let height = self.results.height.clamp(130.0, 640.0);
+        let mut drag = 0.0;
         egui::Panel::bottom("results")
-            .resizable(true)
-            .default_size(330.0)
-            .size_range(130.0..=640.0)
+            .exact_size(height)
             .show_separator_line(false)
             .frame(
                 egui::Frame::new()
@@ -514,8 +514,23 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(12, 8)),
             )
             .show(ui, |ui| {
+                // the grip: a strip on the top edge
+                let r = ui.max_rect();
+                let grip = egui::Rect::from_min_max(
+                    egui::pos2(r.left() - 12.0, r.top() - 8.0),
+                    egui::pos2(r.right() + 12.0, r.top() - 3.0),
+                );
+                let g = ui.interact(grip, ui.make_persistent_id("results-grip"), egui::Sense::drag());
+                if g.hovered() || g.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                    ui.painter().rect_filled(grip, 0.0, p.accent.gamma_multiply(0.5));
+                }
+                if g.dragged() {
+                    drag = g.drag_delta().y;
+                }
                 acts = self.results.show(ui, dark, &bms, &marks, cur.as_deref());
             });
+        self.results.height = (height - drag).clamp(130.0, 640.0);
         for a in acts {
             match a {
                 Action::Open(path, l, c, n) => self.open_at(&path, l, c, n),

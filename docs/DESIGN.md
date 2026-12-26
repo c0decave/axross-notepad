@@ -3,8 +3,10 @@
 A text editor at Notepad++ level: pretty, dark by default, never freezes. Rust, egui (eframe) for the
 window, our own editor core, tree-sitter for syntax.
 
-Status: phase 1 (core editing, plus find/replace in the current file) is built and tested.
-Phases 2 (search power) and 3 (pro editing) are designed here and not built yet.
+Status: phases 1 (core editing, find/replace in the file), 2 (search power: find and replace in files,
+bookmarks, marks) and 3 (pro editing: column selection, add-next-occurrence, macros, split view, folding,
+minimap, compare, 52 grammars) are built and tested. Sections 11 to 15 say how each was built and where it
+differs from the first design; section 17 has the time-budget tests with their measured timings.
 
 ## 1. Goals and rules
 
@@ -21,8 +23,10 @@ Out of scope for v1 (listed in the task): plugins, completion, spell check, hex 
 ## 2. Crates and threads
 
 ```text
-axross-notepad-core   (no GUI)   doc, encoding, loader, large, search, lang, highlight, session
-axross-notepad        (egui)     app, tab, editor (the text widget), chrome, find, picker, theme, diag, detach
+axross-notepad-core   (no GUI)   doc, cols, encoding, loader, large, search, glob, fif (find/replace in files),
+                                 fold, macros, minimap (strips), diff, lang, highlight, session
+axross-notepad        (egui)     app (+ app_ext), tab, editor (the text widget), chrome, find, results (panel),
+                                 minimap_view, diff_view, picker, theme, diag, detach
 ```
 
 Threads:
@@ -38,6 +42,10 @@ Threads:
 | `axn-large-lines` (per huge file) | reads the lines the window shows | mutex slot + repaint |
 | `axn-persist` | session and unsaved-buffer files | same |
 | `axn-stat` | looks whether open files changed on disk (3 s) | same |
+| `axn-fif-walk`, `axn-fif-N` (up to 4), `axn-fif-end` | find in files: lists the files; reads and searches them; marks the job done | `mpsc` channel of one `FileHits` per file + repaint |
+| `axn-replace-files`, `axn-replace-open` | replace in files on disk; the edits for a file that is open | channel / `Bg<T>` |
+| `axn-folds`, `axn-minimap`, `axn-diff` | fold ranges from the tree, minimap strips, the line diff | `Bg<T>` |
+| `axn-occurrences`, `axn-mark-all`, `axn-compare-load` | select all occurrences, mark all matches, read the second file of a compare | `Bg<T>` |
 | `axn-list` | directory listing for the file dialog | same |
 | diag | log, crash.log, `kill -USR1` dump, stall watchdog (axross-shared kit) | - |
 
@@ -71,9 +79,14 @@ editing command is written for N selections from the start (typing, Enter with a
 indent stops, delete, word delete, Tab, indent/outdent lines, duplicate/delete/move line, comment toggle,
 paste: one line per cursor when the counts match). One path applies them all, `Document::apply(edits)`:
 edits are given ascending in the old coordinates, applied back to front, and each selection's new caret is
-computed with a running shift. The GUI already has Ctrl+click for a second cursor; phase 3 adds Ctrl+Alt+Up/Down,
-"add next occurrence" and column (block) selection, which is just "one selection per line, same columns" on
-this model (columns are visual, tab-aware: `editor::vcol_of`).
+computed with a running shift. Built on it in phase 3: Ctrl+click and Ctrl+Alt+Up/Down add carets, **Ctrl+D** adds the next occurrence of the
+selected text (the first press selects the word; the search is a background step, wrapping, and says "no other
+occurrence"), **Ctrl+Shift+L** selects all occurrences (capped at 100 000), and **column (block) selection** is
+"one selection per line over the same visual columns" (`cols::column_sels`; columns are visual and tab-aware):
+Alt+drag, or Alt+Shift+arrows/Home/End. The block is live only while the document's selections are the ones it
+made, so any other selection change ends it. A line shorter than the block gets a caret at its end (it still takes
+typing). Note: Notepad++ has Ctrl+D = duplicate line; as asked, Ctrl+D is add-next-occurrence here and duplicate
+line is Ctrl+Shift+D.
 
 ## 5. Undo
 
@@ -84,8 +97,19 @@ budgeted (256 MB of removed/inserted text, oldest dropped). The save point is `c
 `is_dirty` is exact through undo and redo, and a new edit after undoing past the save point can never look
 clean. Saving is async, so the save point is recorded as `history_depth()` when the snapshot is taken.
 
-Phase 3 upgrades the stack to an **undo tree** (branch kept when you edit after undo, a "history" panel with
-timestamps). `Group` is already the node type; only `redo: Vec` becomes children.
+**Not built: the undo tree** (branches kept when you edit after undo, a history panel). It is not cheap here: undo,
+redo, the save point, the typing merge and the memory budget all assume one line of groups, and the sliced
+composites below would need a node id scheme too. The history stays linear (an edit after undo drops the redo
+side); `Group` is still the node type, so the upgrade stays local to `doc.rs`.
+
+**Composite groups.** A macro run and a sliced replace-all are many small steps that must undo as one:
+`begin_batch` / `end_batch(marker)` merge the groups made since the marker into one `Group` whose later steps are
+kept in `tail` (each step's coordinates follow the one before; undo walks them backwards, redo forwards). A big
+composite is also **undone and redone in slices** (`undo_sliced` / `redo_sliced` / `continue_slice`, 8 ms a frame,
+the text is locked meanwhile), so taking back half a million replacements never stalls a frame.
+
+**Anchors.** `Document::anchors` holds bookmarks (a line's start), marks (ranges) and folded lines (a line's
+start); every change passes through `apply_change`, which shifts them, so they follow edits, undo and redo.
 
 Random-edit property test: any sequence of edits undoes back to the start text and redoes to the end text.
 
@@ -138,7 +162,22 @@ Languages in phase 1 (the 15 asked for, 18 grammars because TypeScript has TS an
 JavaScript, TypeScript, TSX, C, C++, Java, Go, Shell/Bash, JSON, YAML, TOML, Markdown, HTML, CSS, SQL, XML.
 Every one is covered by a test that its query compiles against the grammar and produces spans.
 
-### Roadmap to ~50 languages
+### Languages added in phase 3 (52 in all)
+
+34 more grammars, each licence read on crates.io (all MIT except Elixir 0.3.5 and INI 1.4.0, Apache-2.0; none
+younger than 14 days: PHP 0.25.2, not 0.25.3, and Scala 0.26.14, not 0.26.15, were pinned back). Added: C#, CMake,
+Dart, Diff, Elixir, ERB/EJS, Erlang, Fortran, Haskell, INI, Lua, Makefile, Nix, Objective-C, OCaml, PHP,
+PowerShell, Protocol Buffers, R, Ruby, Scala, Swift, Zig, Julia, D, GLSL, Nginx, Gleam, Odin, Elm, Jsonnet, Typst,
+VHDL, Pascal. Five of them (Julia, D, GLSL, Nginx and Pascal) do not export their highlight query as a constant;
+`queries/*.scm` holds a verbatim copy of the crate's `queries/highlights.scm` with a NOTICE (source, version,
+licence). Every one is covered by `the_other_languages_highlight_something_too` (parse + spans) and by the
+query-compiles test. Left out on purpose: **GraphQL** (the published crate has no query), **Solidity** (its query
+does not compile against the runtime), **Perl** and **Clojure** (they pull a second tree-sitter runtime),
+**Kotlin, HCL, Groovy, LaTeX, Common Lisp, reStructuredText** (no highlight query in the crate), **Dockerfile,
+BibTeX, Vim, SCSS, Fish** (old runtime API), **asm** (a build dependency that downloads tools), **jq**
+(GPL-3.0-or-later).
+
+### Roadmap to ~50 languages (the first list)
 
 Adding a language = a dependency line, one `Lang` variant, an extension list, a test sample; each crate goes
 through the gate first. Candidates, all MIT unless noted, licence read from crates.io on 2026-12-26 (re-checked
@@ -224,24 +263,48 @@ case, whole word (`\b(?:...)\b`), literal (escaped) or regex, always multi-line 
   thread against the version it started from, then applies them as **one undo step** on the GUI thread only if
   the version is unchanged (else it says so and does nothing).
 
-Phase 2 (designed):
+Phase 2 (built):
 
-- **Find in files**: a walker thread (std only; folder, include/exclude globs, size limit, skip binary by NUL in
-  the first 8 KB, skip `.git` and symlink loops, optional `.gitignore`) feeds paths to a pool of
-  `min(4, cores - 1)` searcher threads over a bounded channel (backpressure). Each searcher reads the file
-  (`LargeFile::find`-style block reads, so a 4 GB log is fine), emits `Hit{path, line, col, preview}` in batches of
-  at most 200 per message. The results panel appends as batches arrive, groups by file, shows a live counter and
-  Cancel (one `AtomicBool` checked per block and per file); a re-search cancels the previous job. Open,
-  unsaved buffers are searched from their rope (so results match what you see), not from disk. Replace in files
-  shows a preview list first and applies per file with the same encoding/EOL machinery as save.
-- **Marks and bookmarks**: a bookmark = a line anchor kept in a sorted `Vec<usize>` per tab and shifted through
-  `TsEdit`-like edit records so it follows edits; gutter dot, F2/Shift+F2 next/previous, "list bookmarks" in the
-  results panel. "Mark all" from search paints a second highlight class and keeps the match ranges as
-  anchors; "clear marks". Both are saved in the session.
-- **Results panel**: one dockable bottom panel with tabs (Find in files, Bookmarks, Marks); a row is
-  `file:line:col  preview`, Enter or double click opens the file at the match.
+- **Find in files** (`fif.rs`, no GUI types). `walk` is one thread (std only): a stack of folders, each folder's
+  entries filtered by the include and exclude globs (`glob.rs`: `*`, `**`, `?`, `[a-z]`, `{a,b}`, case-insensitive;
+  a pattern without `/` is tested against the name, one with `/` against the path below the folder), hidden names
+  skipped unless asked, **symlinked folders never followed** (no loops), symlinked files read. Paths go through a
+  bounded channel (512, backpressure) to `min(4, cores - 1)` searcher threads. A searcher first reads 8 KB: a NUL in
+  a file that is not UTF-16 means binary, counted and skipped; above the size cap (default 32 MB, a field in the
+  panel) the file is counted as large and skipped (a 4 GB log belongs in the large-file view). Then it reads the
+  file whole. Plain UTF-8 with LF breaks and no BOM (the common case) is searched in the buffer it was read into,
+  with no copy; anything else goes through the loader's decoder (detection, BOM, UTF-16, Windows-1252 fallback,
+  CRLF/CR normalised), so line numbers and offsets are those of the editor. One `FileHits` (up to 5000 hits, with
+  line, column, byte range and a preview cut around the match) is sent per file that has a hit; the panel takes at
+  most 200 a frame. Counters (files seen/searched, binary, large, hits, bytes) are atomics. Cancel is one flag
+  checked per folder and per file; dropping the job cancels it. **Open buffers are searched from their rope**, not
+  from the disk, and carry the document version they were searched at.
+- **Replace in files**: the panel shows the replacement beside every hit (old text struck through, new text in
+  green; for a regex the captures are expanded on the preview line), a checkbox per file and per hit, and a button
+  that needs two clicks ("Click again: replace 6 in 3 files"). Files that are **not open** go to a worker
+  (`start_replace`): each file's stamp (mtime, length) must be the one searched, each chosen hit is matched again
+  at its offset (`replacement_edits`), a file with mixed line endings is refused (it would change bytes), and the
+  text is written back with its own encoding and EOL through the loader's temp-file-fsync-rename. A changed file
+  is "not touched". Files that **are open** get their edits through the document: computed on a worker against
+  the rope snapshot, then applied by the sliced edit job below as one undo step; if the buffer changed since the
+  search the file is skipped. Per-file outcomes show in the list; a summary line closes the run.
+- **Sliced apply** (`EditJob`): edits are applied from the end of the text to the start (so the coordinates of the
+  ones still waiting stay valid) in chunks of 2000, for at most 8 ms a frame, then merged into one undo step. Used
+  by replace-all (500 000 matches take a few seconds and no frame above 65 ms) and by replace in open files. The
+  status bar shows the progress; the text is locked while it runs.
+- `search::find_all` is one pass over the windows (each copied once); before, it searched once per match, which was
+  quadratic for many matches. `find_next_limited` stops after a number of windows, so a macro's search keeps its
+  time slice.
+- **Marks and bookmarks**: anchors in `Document::anchors` (section 5). Ctrl+F2 toggles, F2 / Shift+F2 move (wrapping),
+  Ctrl+Shift+F2 clears, a dot in the gutter (click the gutter's left column to toggle), the Bookmarks tab lists all
+  bookmarks of all open files. "Mark all" (Ctrl+M, the find bar's button, or the selected text) paints every match in a
+  second colour (cap 200 000) and keeps the ranges as anchors; Ctrl+Shift+M clears; the Marks tab lists them.
+  Bookmarks, marks and folded lines are saved in the session.
+- **Results panel** (`results.rs`): one bottom panel, resizable, with three tabs. A hit row is
+  `line:col  text`; a click or double click opens the file (or switches to its tab) and selects the match; the list is
+  virtualised (`show_rows`), so 100 000 hits cost the same as ten.
 
-## 12. Macros
+## 12. Macros (built)
 
 A macro is a recorded list of **editor commands**, not key codes: `enum Command { Insert(String), Newline,
 Backspace, DeleteForward, DeleteWord(back/fwd), Tab(outdent), Move(Motion, extend), SelectAll, DuplicateLine,
@@ -252,7 +315,18 @@ slices of at most 8 ms per frame so a macro run 10 000 times never stalls a fram
 (`macros.json`, named, optional shortcut), listed in a Macro menu; the current recording shows a red dot in the
 status bar. Recording stores `Insert` text, not scancodes, so keyboard layouts do not matter.
 
-## 13. Split view
+As built: `macros.rs` (core) has `Command`, `exec`, `Recorder` (typed text in a row becomes one `Insert`), `Run` and
+`Macro`. The editor's key handler builds a `Command` for every key and runs it through `exec`, so what is recorded is
+what ran. Ctrl+Shift+R records, Ctrl+Shift+P plays once; "Run multiple times..." and "Run to the end of the file" are
+in the Macro menu; "Save the recorded macro..." names it (`macros.json` in the config folder), saved macros run from
+the menu. `Run::step(budget)` runs commands for 8 ms a frame; the whole run is one undo step (`begin_batch`).
+**To the end of the file** means: repeat until a pass leaves the caret on the same line (the macro does not move
+down) or on the last line, ignoring the empty line after a final line break; a failing search ends any run. Search
+commands (find next/previous, replace, add next occurrence) need the window's search state, so `Run` hands them
+back and the application does them with `find_next_limited` (a few windows a slice). Esc or the status bar's Stop
+cancels a run (what ran stays, as one undo step).
+
+## 13. Split view (built)
 
 One `Document` per tab (in the tab), any number of `View`s (scroll, `left_px`, `max_vcols`, focus, span cache).
 Today a `TextTab` has one `View`; the split adds `views: [View; 2]` and `split: None | Vertical | Horizontal`,
@@ -262,7 +336,13 @@ moving `sels` into the `View`). Two different files = two tabs shown side by sid
 `(tab_a, tab_b)`. Drag the divider, Ctrl+K Ctrl+... style shortcuts, "close split". Highlighting is per document,
 so both panes share one parse.
 
-## 14. Folding and minimap
+As built: `App::split` (other tab or the same text, side by side or stacked, ratio, sync). The second pane of the
+same text swaps `view` and `view2` of the tab around the ordinary `text_editor` call (so the widget has one code
+path), another text is taken out of its tab for the frame and put back. View > Split right (Ctrl+\), Split down,
+"Show another file beside", Synchronised scrolling (whichever pane moved drags the other by the same number of
+rows). The divider drags. Closing the other tab ends the split.
+
+## 14. Folding and minimap (built)
 
 - **Folding source**: tree-sitter. For each language a small set of node kinds that fold (`block`,
   `function_item`, `class_body`, `object`, `array`, `element`, ... in a per-language table next to the query);
@@ -278,7 +358,24 @@ so both panes share one parse.
   never drawn at once; the visible chunks only are uploaded. The viewport rectangle is drag-able; click jumps.
   Above 200 k lines it switches to sampling (every n-th line). Off in the huge-file view.
 
-## 15. Diff (compare two files)
+As built, folding: `fold.rs`. One generic rule instead of a table per language: every named tree node that begins on
+one line and ends on a later one is a fold; for each start line the outermost wins; when the node's last line holds
+only closers (`}`, `)`, `]`, `end`, `fi`, ...) that line stays visible (`Fold { start, hide_to }` hides
+`start+1..=hide_to`). Without a tree (plain text) or with a tree that gives nothing: indentation folds, one pass with
+a stack. The worker (`axn-folds`) recomputes the ranges whenever the text or the tree is newer. The folded state is
+`anchors.folded` (line starts), turned into a `Hidden` map (sorted ranges with `next`/`prev`/`rows_between`) each
+frame, so the view, the scroll arithmetic, mouse hit tests and the caret all work in visible rows. A caret that lands
+in a fold opens it (once the ranges are current, so an edit cannot lose the fold); Fold all moves carets out of the
+folds. Gutter: a bookmark column, the numbers, a chevron on every fold start (click toggles); a folded line shows a
+chip with the number of hidden lines (click opens). Alt+0 folds all, Alt+Shift+0 unfolds all.
+
+As built, minimap: strips of 128 lines x 100 px (one pixel per character cell, 2 px per line, the upper pixel row
+full, the lower softer) rendered by `minimap::render` on a worker from the rope and the tree's spans, uploaded as
+textures, cached by (chunk, text version, parse generation); only the chunks in and around the window are kept; the
+stale texture is shown until the new one arrives. The box shows the window's part of the text; click or drag
+scrolls. Setting `minimap` (View menu). For a text taller than the panel the strip scrolls proportionally.
+
+## 15. Diff (compare two files) (built)
 
 `similar` (Apache-2.0, by Armin Ronacher; gate first, 3.2.1 or newer than 14 days): line diff with the Myers
 algorithm and a deadline (`DiffOptions::deadline`), then inline (word/char) diff only inside changed hunks. Both
@@ -288,6 +385,17 @@ aligned panes (the same editor widget, filler rows where the other side has line
 changed-line backgrounds (green/red from the palette's `ok_soft`/`bad_soft`), inline highlights, a thin overview
 strip with the hunks, Next/Previous change, and "copy this change to the other side". Comparing an open tab with
 its file on disk and with a saved backup uses the same view. A worker recomputes the diff after edits (debounced).
+
+As built: `diff.rs` (core) on `similar` 3.2.1 (Myers, 8 s limit; the crate has no cancel hook, so a dropped job runs
+to its limit and is discarded). The compare tab **owns copies** of both texts (snapshots of the tabs, or a file read
+by the loader on a worker), so the diff is stable while the tabs go on; "Save left / Save right" write a side to its
+file (atomic, with its encoding and EOL; an open tab then reloads through the external-change poll). Rows: Equal,
+Left only, Right only, Changed (the two lines are paired; the characters that differ are marked with a char diff
+capped at 1500 chars). Hunks are the runs of non-equal rows. The arrows between the panes copy a hunk to the other
+side (`copy_lines_edit`, one undo step, Ctrl+Z in the compare tab undoes the last one); Alt+Down / Alt+Up (and the
+toolbar) step through the changes, wrapping; the strip at the right shows every change and scrolls. Compare menu:
+with the file on disk, with another tab, with a file. Text of both sides is syntax coloured. More than 2 million
+lines is refused with a message.
 
 ## 16. Theming
 
@@ -311,10 +419,25 @@ icon, `app_id` and `.desktop` follow the dock-icon rules (`io.github.c0decave.ax
 | save | on a worker; progress; temp file + rename | `open_edit_save_roundtrip...` |
 | file dialog listing | worker | by construction (`Picker` only polls) |
 | diag watchdog | the axross diag kit reports a GUI thread stuck for seconds (log, crash.log, USR1 dump) | kit tests |
+| find in files, 50 000 files / 2 GB | frames under 250 ms | `find_in_files_over_a_huge_tree_never_freezes` (ignored; generated under the temp folder, removed) |
+| find and replace in 3 000 files / 90 MB | frames under 250 ms | `find_and_replace_in_a_big_tree_never_freezes` |
+| replace-all with 500 000 matches, then undo | frames under 250 ms (sliced apply, sliced undo) | `replace_all_with_half_a_million_matches_is_sliced` |
+| minimap while scrolling a million lines; compare of two 300 000-line texts | frames under 250 ms | `minimap_and_compare_on_large_texts_never_freeze` |
+| macro to the end of a 135 000-line file; undo and redo of the run | frames under 250 ms | `macro_replay_over_100k_lines_never_freezes` |
+
+Measured on the build machine (4 cores shared with other jobs, debug profile, page cache warm; timings vary by a
+factor of two with the load and will be better in release): find in 50 000 files / 2.0 GB took 5.7 s with a worst
+frame of 30 ms (516 hits, cancel in microseconds; before the copy-free path for plain UTF-8 it took 44 s); 3 000 files /
+90 MB: 0.2 s, worst frame under 1 ms, replace in 273 files 0.6 to 0.7 s; 500 000 replacements 5 to 10 s with a worst
+frame of 65 to 145 ms, their undo 3 to 9 s with a worst frame of 30 to 85 ms; a million lines opened with a worst frame
+of 5 to 25 ms, minimap scrolling 16 to 25 ms; diff of 2 x 300 000 lines 0.5 to 0.9 s, worst frame 80 to 105 ms; macro over
+135 544 lines 12 s, worst frame 146 to 159 ms, undo 2.5 s and redo 1.4 to 2.7 s with worst frames of 38 to 46 ms. The
+1 GB file: indexed in 0.3 s (worst frame 3 ms), scrolling 2 ms, search near the end 0.16 s, "Edit" loads it in 14.5 s
+(worst frame 11 ms), typing in it 2 ms.
 
 Known edges (documented, not hidden): Select-all + copy of a gigabyte is refused above 64 M chars; replacing a
-huge selection copies it into the undo group once; replace-all with millions of matches applies its edits on the
-GUI thread in one go (about 1 s per million). Phase 2 time-slices the apply.
+huge selection copies it into the undo group once; a single huge replacement (one edit
+that removes or inserts hundreds of megabytes) is still one step. Replace-all, a macro run and their undo are sliced.
 
 ## 18. Dependencies and licences
 
@@ -334,7 +457,11 @@ Direct, as of phase 1. All passed the gate (below).
 | log, libc | 0.4.35 / 0.2.191 | MIT OR Apache-2.0 | diag kit, detach |
 | egui_kittest (dev) | 0.37.0 | MIT OR Apache-2.0 | GUI tests |
 
-Planned: `similar` (Apache-2.0) for diff; more grammar crates (list in section 7). Not used on purpose: a native
+Added in phase 3: `similar` 3.2.1 (Apache-2.0, Armin Ronacher, GitHub trusted publishing; 3.3.0 was 14 days old
+on the day, so the lock stays on 3.2.1; its optional `bstr` is in the lock, not compiled) and the 34 grammar crates of
+section 7 (all through the gate: `build.rs` read, C sources and Rust sources grepped for process, network,
+environment and file-system use, YARA/GuardDog results read; the only YARA hits were a thread spawn in `similar`'s
+test helper and a text match in a `grammar.js`). The gate now reads `363 crates, 0 problems - PASSED`. Not used on purpose: a native
 file-dialog crate (own `picker.rs`), `memmap2`, `chardetng` (own detection, section 9), `ignore`/`globset` (own
 small glob matcher for find in files, to keep the set lean; reconsider if `.gitignore` semantics prove hard).
 
@@ -359,7 +486,7 @@ build.
 | tree-sitter grammar quality and query drift (a crate update breaks a query) | colours missing for a language | `every_language_has_a_grammar_and_a_working_query` and a spans test per language in CI; pinned versions via the lock |
 | C compilation of ~50 grammars | build time, binary size (about 1-2 MB per grammar), disk | opt-in cargo features per language group if the binary grows past a budget; release uses thin LTO and strip |
 | Huge-file view is read-only | users expect to edit a 3 GB log | "Edit (load into memory)" up to 2 GB; piece table is the planned answer |
-| Replace-all and clipboard on gigantic selections touch the GUI thread | a stall in extreme cases | caps and messages today; time-sliced apply in phase 2 |
+| Clipboard on gigantic selections touches the GUI thread | a stall in extreme cases | caps and messages (64 M chars); replace-all, macro runs and their undo are sliced now |
 | Save through temp+rename changes inode, ownership, hard links, ACLs | surprises on special files | permission bits copied; symlinks written through; in-place write fallback when the folder is not writable; hard links and ownership documented as not kept |
 | Mixed line endings are normalised on save | silent byte changes | shown in the status bar and a notice; the user can pick the style |
 | Unsaved text on disk | privacy | private folder, mode 0600, removed with the tab, never logged |
@@ -370,10 +497,10 @@ build.
 ## 20. Roadmap
 
 1. **Phase 1 (done):** core editing, find/replace in the file, tests, screenshots.
-2. **Phase 2, search power:** find in files with the results panel, bookmarks and marks, replace in files, time-sliced
-   replace-all, search history, "search in selection".
-3. **Phase 3, pro editing:** column selection and add-next-occurrence, macros, split view, folding, minimap, diff,
-   undo tree, the remaining grammars (about 30), injections.
+2. **Phase 2 (done):** find in files with the results panel, bookmarks and marks, replace in files, time-sliced
+   replace-all. Left: search history, "search in selection", `.gitignore` support in find in files.
+3. **Phase 3 (done):** column selection and add-next-occurrence, macros, split view, folding, minimap, diff, 34 more
+   grammars. Left: the undo tree (section 5), language injections, minimap click-and-hold preview, per-pane carets.
 4. **Before any release:** the complete independent review, the full dependency audit, binaries and every release
    channel, README and long README, packaging (.desktop, icons, AppImage/deb/rpm), `ci.yml` pushed (needs the
    host's approval).

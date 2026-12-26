@@ -507,13 +507,13 @@ mod tests {
         // marks on "sku", two bookmarks, two folds
         {
             let t = text_mut(s, 0);
-            let at = t.doc.pos(9, 8);
+            let at = t.doc.pos(8, 8);
             t.doc.sels = vec![axross_notepad_core::doc::Sel { anchor: at, head: at + 3 }];
         }
         s.app.mark_all();
         s.until("marks", 20, |a| matches!(&a.tabs[0].body, Body::Text(t) if !t.doc.anchors.marks.is_empty()));
         let t = text_mut(s, 0);
-        for l in [60, 83] {
+        for l in [43, 66] {
             t.doc.toggle_bookmark(l);
         }
         for l in [55, 72, 102] {

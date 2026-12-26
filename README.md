@@ -3,26 +3,36 @@
 A pretty, fast text editor in Rust: tabs, syntax highlighting, huge files, dark by default.
 Own editor core (rope buffer, tree-sitter), egui for the window.
 
-> Status: first preview (phase 1: core editing + find/replace). Not released yet.
+> Status: preview (core editing, search power and pro editing are built and tested). Not released yet.
 
 ![axross-notepad, dark](docs/screenshots/dark.png)
 
-| Light | Huge file |
+| Find (and replace) in files | Compare two files |
 |---|---|
-| ![light](docs/screenshots/light.png) | ![large](docs/screenshots/large.png) |
+| ![find in files](docs/screenshots/find-in-files-dark.png) | ![compare](docs/screenshots/diff-dark.png) |
+
+| Minimap, folding, bookmarks, marks | Many cursors and column selection |
+|---|---|
+| ![minimap](docs/screenshots/minimap-dark.png) | ![cursors](docs/screenshots/multicursor-dark.png) |
+
+| Light | Split view | Huge file |
+|---|---|---|
+| ![light](docs/screenshots/light.png) | ![split](docs/screenshots/split-light.png) | ![large](docs/screenshots/large.png) |
+
+(Every picture also exists in the other theme: `docs/screenshots/*-light.png`, `*-dark.png`.)
 
 ## Why
 
 - **Dark by default**, plus a light theme; the same Hallmark look as the other axross tools.
-- **Never freezes**: loading, saving, searching and parsing run on workers; every frame has a time-budget test.
+- **Never freezes**: loading, saving, searching, parsing, folding, the minimap and the diff run on workers; replace-all, macro runs and their undo are applied a few milliseconds a frame. Every frame has a time-budget test (50 000 files / 2 GB, a million lines, half a million replacements).
+- **Find and replace in files**: folder picker, include/exclude globs, regex/case/word, binary and size skipping, live results grouped by file, a checkbox per file and per hit with a preview of the new text, atomic writes, and open files change through their own undo step.
+- **Pro editing**: Ctrl+D (next occurrence), select all occurrences, column selection (Alt+drag), cursors above/below, macros (record, replay N times or to the end of the file, save by name), split view (same file twice or two files, synced scroll), code folding, a minimap you can click and drag, bookmarks and marks that follow your edits.
+- **Compare two files**: side by side, changed lines and characters marked, next/previous change, copy a change to the other side.
 - **Huge files**: a 1 GB log opens at once (read-only view with a line index), scrolls and searches in milliseconds; "Edit" loads it in the background.
-- **Syntax highlighting** with tree-sitter: 18 grammars today (Rust, Python, JS/TS/TSX, C/C++, Java, Go, Shell, JSON, YAML, TOML, Markdown, HTML, CSS, SQL, XML), about 50 planned.
-- **Tabs and session restore**: open files, cursors, scroll and *unsaved text* come back after a restart.
+- **Syntax highlighting** with tree-sitter: 52 grammars (Rust, Python, JS/TS/TSX, C/C++, C#, Java, Go, Swift, Scala, Ruby, PHP, Lua, Haskell, OCaml, Elixir, Zig, Dart, Shell, PowerShell, JSON, YAML, TOML, INI, Markdown, HTML, CSS, SQL, XML and more).
+- **Tabs and session restore**: open files, cursors, scroll, bookmarks, folds and *unsaved text* come back after a restart.
 - **Encodings and line endings**: UTF-8 (+BOM), UTF-16 LE/BE, Windows-1252, ISO-8859-1; LF/CRLF/CR; shown, converted, never lossy.
-- **Find and replace** with regex and capture groups (`${1}`), whole word, case; one undo step for replace-all.
-- **Multi-cursor core**: every edit works on N cursors (Ctrl+click adds one); full undo/redo history.
-- **Safe saves**: temp file, fsync, rename; unsaved buffers kept in a private folder (0600).
-- **Lean and audited**: every crate through the axross supply-chain gate; diagnostics (log, crash.log, `kill -USR1` dump, stall watchdog).
+- **Lean and audited**: every crate through the axross supply-chain gate; diagnostics (log, crash.log, `kill -USR1` dump, stall watchdog); F1 lists every shortcut.
 
 ## Quickstart
 
