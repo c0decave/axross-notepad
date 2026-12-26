@@ -721,14 +721,19 @@ pub fn find_bar(app: &mut App, ui: &mut Ui) {
     egui::Panel::bottom("find")
         .show_separator_line(false)
         .frame(
-            egui::Frame::new().fill(p.paper2).stroke(Stroke::new(1.0, p.rule)).inner_margin(Margin::symmetric(12, 8)),
+            egui::Frame::new().fill(p.paper2).stroke(Stroke::new(1.0, p.rule)).inner_margin(Margin::symmetric(12, 5)),
         )
         .show(ui, |ui| {
+            // a compact bar: the text is what matters
+            ui.spacing_mut().interact_size.y = 26.0;
+            ui.spacing_mut().item_spacing.y = 4.0;
+            ui.spacing_mut().button_padding = vec2(10.0, 3.0);
             ui.horizontal(|ui| {
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut app.find.opts.pattern)
                         .hint_text("Find")
                         .desired_width(300.0)
+                        .align(Align2::LEFT_CENTER)
                         .font(egui::TextStyle::Monospace),
                 );
                 if app.find.focus {
@@ -754,7 +759,7 @@ pub fn find_bar(app: &mut App, ui: &mut Ui) {
                         p.ink2
                     }))
                     .fill(if on { p.accent } else { p.paper3 })
-                    .min_size(vec2(30.0, 28.0));
+                    .min_size(vec2(30.0, 26.0));
                     if ui.add(b).on_hover_text(tip).clicked() {
                         match flag {
                             0 => app.find.opts.case_sensitive ^= true,
@@ -808,6 +813,7 @@ pub fn find_bar(app: &mut App, ui: &mut Ui) {
                         egui::TextEdit::singleline(&mut app.find.replace)
                             .hint_text("Replace with ($1, ${name} with regex)")
                             .desired_width(300.0)
+                            .align(Align2::LEFT_CENTER)
                             .font(egui::TextStyle::Monospace),
                     );
                     if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {

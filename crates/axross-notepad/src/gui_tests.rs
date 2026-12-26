@@ -14,21 +14,21 @@ use egui_kittest::kittest::Queryable;
 use crate::app::App;
 use crate::tab::Body;
 
-struct Env {
-    dir: PathBuf,
+pub(crate) struct Env {
+    pub(crate) dir: PathBuf,
 }
 
 impl Env {
-    fn new(name: &str) -> Env {
+    pub(crate) fn new(name: &str) -> Env {
         let dir = std::env::temp_dir().join(format!("axn-gui-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Env { dir }
     }
-    fn store(&self) -> Store {
+    pub(crate) fn store(&self) -> Store {
         Store::at(&self.dir.join("store"))
     }
-    fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
+    pub(crate) fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
         let p = self.dir.join(name);
         std::fs::write(&p, bytes).unwrap();
         p
@@ -41,9 +41,9 @@ impl Drop for Env {
     }
 }
 
-type H<'a> = Harness<'a, App>;
+pub(crate) type H<'a> = Harness<'a, App>;
 
-fn harness<'a>(env: &Env, restore: bool) -> H<'a> {
+pub(crate) fn harness<'a>(env: &Env, restore: bool) -> H<'a> {
     let mut app = None;
     let store = env.store();
     let h = Harness::builder().with_size(egui::vec2(1100.0, 700.0)).build_ui_state(|ui, app: &mut App| app.draw(ui), {
@@ -58,14 +58,14 @@ fn harness<'a>(env: &Env, restore: bool) -> H<'a> {
     h
 }
 
-fn step(h: &mut H) -> Duration {
+pub(crate) fn step(h: &mut H) -> Duration {
     let t = Instant::now();
     h.step();
     t.elapsed()
 }
 
 /// Step until `done`, asserting that no frame takes longer than `budget`.
-fn until(h: &mut H, what: &str, secs: u64, budget: Duration, done: impl Fn(&App) -> bool) -> Duration {
+pub(crate) fn until(h: &mut H, what: &str, secs: u64, budget: Duration, done: impl Fn(&App) -> bool) -> Duration {
     let start = Instant::now();
     let mut worst = Duration::ZERO;
     while !done(h.state()) {
@@ -78,19 +78,19 @@ fn until(h: &mut H, what: &str, secs: u64, budget: Duration, done: impl Fn(&App)
     worst
 }
 
-fn text(h: &H) -> String {
+pub(crate) fn text(h: &H) -> String {
     match &h.state().tabs[h.state().active].body {
         Body::Text(t) => t.doc.text(),
         _ => panic!("not a text tab"),
     }
 }
 
-fn type_text(h: &mut H, s: &str) {
+pub(crate) fn type_text(h: &mut H, s: &str) {
     h.event(Event::Text(s.into()));
     h.step();
 }
 
-const FRAME: Duration = Duration::from_millis(250);
+pub(crate) const FRAME: Duration = Duration::from_millis(250);
 
 #[test]
 fn typing_editing_and_undo() {
@@ -282,7 +282,7 @@ fn invalid_utf8_opens_without_changing_a_byte() {
 
 // ---------------------------------------------------------------- no freezing
 
-fn gen_lines(path: &Path, bytes: u64) {
+pub(crate) fn gen_lines(path: &Path, bytes: u64) {
     use std::io::Write;
     let mut w = std::io::BufWriter::with_capacity(8 << 20, std::fs::File::create(path).unwrap());
     let mut n = 0u64;

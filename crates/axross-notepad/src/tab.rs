@@ -104,6 +104,8 @@ pub struct TextTab {
     pub folds: Vec<Fold>,
     /// (highlighter generation, text version) the folds were computed for.
     pub folds_key: Option<(u64, u64)>,
+    /// A caret that landed in a fold opens it, once the fold ranges are current.
+    pub unfold_caret: bool,
     pub fold_job: Option<Bg<((u64, u64), Vec<Fold>)>>,
     pub hidden: Hidden,
     pub mini: crate::minimap_view::MiniMap,
@@ -137,6 +139,7 @@ impl TextTab {
             view2: View { want_focus: false, ..View::default() },
             folds: vec![],
             folds_key: None,
+            unfold_caret: false,
             fold_job: None,
             hidden: Hidden::default(),
             mini: Default::default(),
@@ -192,6 +195,11 @@ impl TextTab {
         self.hidden = Hidden::new(&self.folds, &lines);
     }
 
+    /// Do the fold ranges describe the text as it is now?
+    pub fn folds_current(&self) -> bool {
+        self.folds_key == Some((self.hl.generation, self.doc.version))
+    }
+
     /// Fold or unfold the fold that starts at `line`.
     pub fn toggle_fold(&mut self, line: usize) {
         let p = self.doc.rope.line_to_char(line.min(self.doc.line_count() - 1));
@@ -219,12 +227,18 @@ impl TextTab {
         v.sort_unstable();
         v.dedup();
         self.doc.anchors.folded = v;
+        self.update_hidden_only();
+        // a caret inside what is folded now goes to the line that stays
         let n = self.doc.len_chars();
-        for s in &mut self.doc.sels {
-            s.anchor = s.anchor.min(n);
-            s.head = s.head.min(n);
+        for i in 0..self.doc.sels.len() {
+            let s = self.doc.sels[i];
+            let l = self.doc.rope.char_to_line(s.head.min(n));
+            if let Some(owner) = self.hidden.owner(l) {
+                let at = self.doc.rope.line_to_char(owner) + self.doc.line_len(owner);
+                self.doc.sels[i] = Sel::caret(at);
+            }
         }
-        self.view.reveal = true;
+        self.doc.normalize();
     }
 
     pub fn unfold_all(&mut self) {

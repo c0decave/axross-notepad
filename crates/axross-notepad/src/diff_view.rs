@@ -217,44 +217,45 @@ pub fn show(ui: &mut Ui, d: &mut DiffTab, dark: bool, s: &Settings) -> DiffOut {
     let syn = theme::syntax(dark);
     let busy = d.poll(ui.ctx());
     // ---- toolbar
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.spacing_mut().button_padding = vec2(10.0, 3.0);
-        ui.spacing_mut().interact_size.y = 26.0;
-        let n = d.change_count();
-        if ui.add_enabled(n > 0, egui::Button::new("Previous change")).on_hover_text("Alt+Up").clicked() {
-            d.step(false);
-        }
-        if ui.add_enabled(n > 0, egui::Button::new("Next change")).on_hover_text("Alt+Down").clicked() {
-            d.step(true);
-        }
-        let label = match (&d.diff, busy) {
-            (None, _) => "comparing...".to_string(),
-            (Some(_), true) => format!("{n} changes, comparing again..."),
-            (Some(_), false) if n == 0 => "the two texts are the same".to_string(),
-            (Some(_), false) => match d.current {
-                Some(c) => format!("change {} of {n}", c + 1),
-                None => format!("{n} changes"),
-            },
-        };
-        ui.label(RichText::new(label).color(p.muted).size(12.5));
-        if let Some(e) = &d.error {
-            ui.label(RichText::new(e).color(p.bad).size(12.5));
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            for (right, side) in [(true, &d.right), (false, &d.left)] {
-                let can = side.path.is_some() && side.doc.is_dirty() && side.save.is_none();
-                if ui
-                    .add_enabled(can, egui::Button::new(if right { "Save right" } else { "Save left" }))
-                    .on_disabled_hover_text("nothing to save, or the side has no file")
-                    .clicked()
-                {
-                    out.save = Some(right);
-                }
+    egui::Frame::new().inner_margin(egui::Margin::symmetric(10, 4)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().button_padding = vec2(10.0, 3.0);
+            ui.spacing_mut().interact_size.y = 26.0;
+            let n = d.change_count();
+            if ui.add_enabled(n > 0, egui::Button::new("Previous change")).on_hover_text("Alt+Up").clicked() {
+                d.step(false);
             }
+            if ui.add_enabled(n > 0, egui::Button::new("Next change")).on_hover_text("Alt+Down").clicked() {
+                d.step(true);
+            }
+            let label = match (&d.diff, busy) {
+                (None, _) => "comparing...".to_string(),
+                (Some(_), true) => format!("{n} changes, comparing again..."),
+                (Some(_), false) if n == 0 => "the two texts are the same".to_string(),
+                (Some(_), false) => match d.current {
+                    Some(c) => format!("change {} of {n}", c + 1),
+                    None => format!("{n} changes"),
+                },
+            };
+            ui.label(RichText::new(label).color(p.muted).size(12.5));
+            if let Some(e) = &d.error {
+                ui.label(RichText::new(e).color(p.bad).size(12.5));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                for (right, side) in [(true, &d.right), (false, &d.left)] {
+                    let can = side.path.is_some() && side.doc.is_dirty() && side.save.is_none();
+                    if ui
+                        .add_enabled(can, egui::Button::new(if right { "Save right" } else { "Save left" }))
+                        .on_disabled_hover_text("nothing to save, or the side has no file")
+                        .clicked()
+                    {
+                        out.save = Some(right);
+                    }
+                }
+            });
         });
     });
-    ui.add_space(2.0);
     let size = ui.available_size_before_wrap();
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let m = metrics(ui, s.font_size);

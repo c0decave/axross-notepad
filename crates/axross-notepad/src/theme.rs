@@ -165,7 +165,7 @@ pub const SYN_LIGHT: Syntax = Syntax {
     match_bg: hex(0xd9eec3),
     match_active_bg: hex(0xf6d98f),
     selection: hex(0xcfe3f7),
-    mark_bg: hex(0xe6d6f5),
+    mark_bg: hex(0xdcc7f2),
     bookmark: hex(0x0465af),
     diff_add_strong: hex(0xa6dfb3),
     diff_del_strong: hex(0xf4b4ad),

@@ -26,6 +26,8 @@ mod editor;
 mod find;
 #[cfg(test)]
 mod gui_tests;
+#[cfg(test)]
+mod gui_tests_pro;
 mod minimap_view;
 mod picker;
 mod results;

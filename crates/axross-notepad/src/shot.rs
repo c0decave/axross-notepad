@@ -192,6 +192,7 @@ mod tests {
     pub const PY: &str = include_str!("../../../docs/samples/report.py");
     pub const TOML: &str = include_str!("../../../docs/samples/Cargo.toml.txt");
     pub const MD: &str = include_str!("../../../docs/samples/notes.md");
+    pub const INVENTORY: &str = include_str!("../../../docs/samples/inventory.rs");
 
     pub struct Shot {
         pub ctx: egui::Context,
@@ -391,5 +392,220 @@ mod tests {
             stale.is_empty(),
             "screenshots not current, render them again (AXN_SCREENSHOTS=docs/screenshots): {stale:?}"
         );
+    }
+
+    use crate::tab::Body;
+
+    fn wait_text_loaded(s: &mut Shot) {
+        s.until("files loaded", 20, |a| a.tabs.iter().all(|t| matches!(t.body, Body::Text(_))));
+        settle(s);
+        let n = s.app.tabs.len();
+        for i in 0..n {
+            s.until("highlight", 20, |a| matches!(&a.tabs[i].body, Body::Text(t) if t.hl.has_tree()));
+        }
+    }
+
+    /// A little project folder for the find-in-files picture.
+    fn project(s: &Shot) -> std::path::PathBuf {
+        let root = s.dir.join("warehouse");
+        for (rel, text) in [
+            ("src/inventory.rs", INVENTORY.to_string()),
+            ("src/buffer.rs", RUST.to_string()),
+            ("scripts/report.py", format!("{PY}\n# TODO: write the totals as CSV, too\n")),
+            ("docs/notes.md", format!("{MD}\n- TODO: describe the stock movements\n- TODO: a diagram\n")),
+            ("docs/roadmap.md", "# Roadmap\n\n1. Reservations (TODO: design first)\n2. Barcode scanner input\n3. TODO: export to the accounting tool\n".to_string()),
+            ("Cargo.toml", format!("{TOML}\n# TODO: enable the lto profile\n")),
+        ] {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, text).unwrap();
+        }
+        root
+    }
+
+    fn open_inventory(s: &mut Shot) -> std::path::PathBuf {
+        let root = project(s);
+        s.app.open_path(&root.join("src/inventory.rs"));
+        root
+    }
+
+    fn text_mut(s: &mut Shot, i: usize) -> &mut crate::tab::TextTab {
+        match &mut s.app.tabs[i].body {
+            Body::Text(t) => t,
+            _ => panic!("not a text tab"),
+        }
+    }
+
+    fn scene_find_in_files(s: &mut Shot) {
+        let root = open_inventory(s);
+        wait_text_loaded(s);
+        s.app.results.open = true;
+        {
+            let f = &mut s.app.results.fif;
+            f.opts.pattern = "TODO".into();
+            f.folder = root.display().to_string();
+            f.replace = "DONE".into();
+            f.exclude = "target".into();
+        }
+        s.app.start_fif();
+        s.until("search done", 20, |a| a.results.fif.elapsed.is_some());
+        // one hit unchecked, to show the checkboxes
+        if let Some(g) = s.app.results.fif.groups.iter_mut().find(|g| g.path.ends_with("roadmap.md")) {
+            g.checked[0] = false;
+        }
+        let t = text_mut(s, 0);
+        let at = t.doc.pos(88, 7);
+        t.doc.sels = vec![axross_notepad_core::doc::Sel::caret(at)];
+        t.view.top = 70.0;
+        t.view.reveal = false;
+    }
+
+    fn scene_diff(s: &mut Shot) {
+        let root = open_inventory(s);
+        wait_text_loaded(s);
+        let v2 = INVENTORY
+            .replace("pub fn ship(", "pub fn dispatch(")
+            .replace("    // TODO: reservations (stock that is promised but not yet shipped)\n", "")
+            .replace("/// Goods went out; never more than there is.", "/// Goods went out (never more than there is); the movement is logged.")
+            .replace("wanted: u32, have: u32 }", "wanted: u32, have: u32, short_by: u32 }")
+            .replace("    pub fn movements(&self) -> &[Movement] {\n        &self.log\n    }\n", "    pub fn movements(&self) -> &[Movement] {\n        &self.log\n    }\n\n    pub fn clear_log(&mut self) {\n        self.log.clear();\n    }\n");
+        let p2 = root.join("src/inventory_v2.rs");
+        std::fs::write(&p2, v2).unwrap();
+        s.app.open_path(&p2);
+        wait_text_loaded(s);
+        s.app.active = 0;
+        s.app.compare_with_tab(1);
+        s.until("diff", 20, |a| matches!(&a.tabs[a.active].body, Body::Diff(d) if d.diff.is_some()));
+        if let Body::Diff(d) = &mut s.app.tabs[s.app.active].body {
+            d.top = 52.0;
+            d.step(true);
+            d.top = 62.0;
+        }
+    }
+
+    fn scene_split(s: &mut Shot) {
+        let root = open_inventory(s);
+        s.app.open_path(&root.join("src/buffer.rs"));
+        wait_text_loaded(s);
+        s.app.active = 0;
+        let other = s.app.tabs[1].id;
+        s.app.split_with(other, true);
+        let t = text_mut(s, 0);
+        t.view.top = 24.0;
+        t.view.reveal = false;
+        let at = t.doc.pos(30, 12);
+        t.doc.sels = vec![axross_notepad_core::doc::Sel::caret(at)];
+        let t = text_mut(s, 1);
+        t.view.top = 4.0;
+        t.view.reveal = false;
+    }
+
+    fn scene_minimap(s: &mut Shot) {
+        open_inventory(s);
+        wait_text_loaded(s);
+        s.until("folds", 20, |a| matches!(&a.tabs[0].body, Body::Text(t) if !t.folds.is_empty()));
+        // marks on "sku", two bookmarks, two folds
+        {
+            let t = text_mut(s, 0);
+            let at = t.doc.pos(9, 8);
+            t.doc.sels = vec![axross_notepad_core::doc::Sel { anchor: at, head: at + 3 }];
+        }
+        s.app.mark_all();
+        s.until("marks", 20, |a| matches!(&a.tabs[0].body, Body::Text(t) if !t.doc.anchors.marks.is_empty()));
+        let t = text_mut(s, 0);
+        for l in [60, 83] {
+            t.doc.toggle_bookmark(l);
+        }
+        for l in [55, 72, 102] {
+            t.toggle_fold(l);
+        }
+        let at = t.doc.pos(88, 8);
+        t.doc.sels = vec![axross_notepad_core::doc::Sel::caret(at)];
+        t.view.top = 40.0;
+        t.view.reveal = false;
+    }
+
+    fn scene_multicursor(s: &mut Shot, block: bool) {
+        open_inventory(s);
+        wait_text_loaded(s);
+        let t = text_mut(s, 0);
+        if block {
+            // a block over the field names of Item and the variants of Error
+            let sels = axross_notepad_core::cols::column_sels(&t.doc, (8, 8), (11, 11), 4);
+            t.doc.sels = sels;
+        } else {
+            let text = t.doc.text();
+            let re = axross_notepad_core::search::Options {
+                pattern: "sku".into(),
+                regex: false,
+                case_sensitive: true,
+                whole_word: true,
+            }
+            .compile()
+            .unwrap();
+            let (all, _) = axross_notepad_core::search::find_all(
+                &t.doc.rope,
+                &re,
+                0..t.doc.len_chars(),
+                100,
+                &std::sync::atomic::AtomicBool::new(false),
+            );
+            let _ = text;
+            t.doc.sels =
+                all.into_iter().map(|r| axross_notepad_core::doc::Sel { anchor: r.start, head: r.end }).collect();
+        }
+        t.view.top = 3.0;
+        t.view.reveal = false;
+    }
+
+    /// The pictures of phase 2 and 3: `AXN_SCREENSHOTS=DIR cargo test -p axross-notepad screenshots_pro -- --ignored`.
+    #[test]
+    #[ignore = "writes PNGs"]
+    fn screenshots_pro() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = |v: std::ffi::OsString| {
+            let p = std::path::PathBuf::from(v);
+            if p.is_absolute() { p } else { root.join(p) }
+        };
+        let write = std::env::var_os("AXN_SCREENSHOTS").map(path);
+        let check = std::env::var_os("AXN_SCREENSHOTS_CHECK").map(path);
+        if write.is_none() && check.is_none() {
+            return;
+        }
+        let only = std::env::var("AXN_SHOT_ONLY").ok();
+        let mut stale = vec![];
+        for (scene, dark_first) in
+            [("find-in-files", true), ("diff", true), ("split", false), ("minimap", true), ("multicursor", true)]
+        {
+            for dark in [dark_first, !dark_first] {
+                let name = format!("{scene}-{}", if dark { "dark" } else { "light" });
+                if only.as_deref().is_some_and(|o| !name.contains(o)) {
+                    continue;
+                }
+                let mut s = Shot::new(&name, 1280.0, 800.0, dark);
+                match scene {
+                    "find-in-files" => scene_find_in_files(&mut s),
+                    "diff" => scene_diff(&mut s),
+                    "split" => scene_split(&mut s),
+                    "minimap" => scene_minimap(&mut s),
+                    _ => scene_multicursor(&mut s, !dark),
+                }
+                for _ in 0..8 {
+                    s.frame(false, vec![]);
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                s.frame(true, vec![]);
+                if let Some(out) = &write {
+                    s.write(out, &format!("{name}.png"));
+                }
+                if let Some(dir) = &check {
+                    let off = s.canvas.differs_from(&dir.join(format!("{name}.png"))).unwrap();
+                    if off > 0.002 {
+                        stale.push(format!("{name}.png ({:.2} % of the pixels)", off * 100.0));
+                    }
+                }
+            }
+        }
+        assert!(stale.is_empty(), "screenshots not current: {stale:?}");
     }
 }

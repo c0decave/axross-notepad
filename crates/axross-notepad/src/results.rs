@@ -11,7 +11,7 @@ use axross_notepad_core::fif::{self, FileHits, Hit};
 use axross_notepad_core::loader::Stamp;
 use axross_notepad_core::regex::Regex;
 use axross_notepad_core::search::Options;
-use egui::{Align, Align2, Color32, CornerRadius, Layout, Margin, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align, Align2, Color32, CornerRadius, Layout, Rect, RichText, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::theme;
 
@@ -313,6 +313,10 @@ impl Results {
     ) -> Vec<Action> {
         let p = if dark { &theme::DARK } else { &theme::LIGHT };
         let mut acts = vec![];
+        // a compact form: the list is what the panel is for
+        ui.spacing_mut().interact_size.y = 26.0;
+        ui.spacing_mut().item_spacing.y = 4.0;
+        ui.spacing_mut().button_padding = vec2(10.0, 3.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             for (t, label) in
@@ -363,6 +367,7 @@ impl Results {
                 egui::TextEdit::singleline(&mut f.opts.pattern)
                     .hint_text("text or regex")
                     .desired_width(280.0)
+                    .align(Align2::LEFT_CENTER)
                     .font(egui::TextStyle::Monospace),
             );
             if f.focus {
@@ -395,6 +400,7 @@ impl Results {
                 egui::TextEdit::singleline(&mut f.folder)
                     .hint_text("folder to search")
                     .desired_width(360.0)
+                    .align(Align2::LEFT_CENTER)
                     .font(egui::TextStyle::Monospace),
             );
             if ui.add(egui::Button::new("Browse...").min_size(vec2(0.0, 26.0))).clicked() {
@@ -407,10 +413,16 @@ impl Results {
                 acts.push(Action::UseCurrentFolder);
             }
             ui.label(RichText::new("Files").size(12.5).color(p.muted));
-            ui.add(egui::TextEdit::singleline(&mut f.include).hint_text("*.rs, *.toml").desired_width(130.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut f.include)
+                    .hint_text("*.rs, *.toml")
+                    .align(Align2::LEFT_CENTER)
+                    .desired_width(130.0),
+            );
             ui.label(RichText::new("Skip").size(12.5).color(p.muted));
-            ui.add(egui::TextEdit::singleline(&mut f.exclude).desired_width(150.0));
+            ui.add(egui::TextEdit::singleline(&mut f.exclude).align(Align2::LEFT_CENTER).desired_width(150.0));
             ui.checkbox(&mut f.hidden, "hidden");
+            ui.add(egui::DragValue::new(&mut f.max_mb).range(1..=1024).suffix(" MB max"));
         });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -419,6 +431,7 @@ impl Results {
                 egui::TextEdit::singleline(&mut f.replace)
                     .hint_text("replacement ($1, ${name} with regex)")
                     .desired_width(280.0)
+                    .align(Align2::LEFT_CENTER)
                     .font(egui::TextStyle::Monospace),
             );
             if r.changed() {
@@ -511,22 +524,21 @@ impl Results {
                         if check(ui, Rect::from_min_size(rect.min + vec2(4.0, 0.0), vec2(20.0, row_h)), all && any, p) {
                             file_toggle = Some((gi, !all));
                         }
-                        let tri = if g.collapsed { "\u{25B8}" } else { "\u{25BE}" };
-                        ui.painter().text(
-                            pos2(rect.left() + 34.0, rect.center().y),
-                            Align2::LEFT_CENTER,
-                            tri,
-                            egui::FontId::proportional(13.0),
-                            p.muted,
-                        );
+                        let c = pos2(rect.left() + 38.0, rect.center().y);
+                        let pts = if g.collapsed {
+                            vec![c + vec2(-2.5, -4.0), c + vec2(3.0, 0.0), c + vec2(-2.5, 4.0)]
+                        } else {
+                            vec![c + vec2(-4.0, -2.5), c + vec2(4.0, -2.5), c + vec2(0.0, 3.0)]
+                        };
+                        ui.painter().add(egui::Shape::convex_polygon(pts, p.muted, Stroke::NONE));
                         let rel = short_path(&g.path, &root);
                         let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
                         let dir = rel[..rel.len() - name.len()].to_string();
                         let gal = ui.painter().layout_no_wrap(name.clone(), egui::FontId::proportional(13.5), p.ink);
                         let nw = gal.size().x;
-                        ui.painter().galley(pos2(rect.left() + 50.0, rect.center().y - gal.size().y / 2.0), gal, p.ink);
+                        ui.painter().galley(pos2(rect.left() + 52.0, rect.center().y - gal.size().y / 2.0), gal, p.ink);
                         ui.painter().text(
-                            pos2(rect.left() + 58.0 + nw, rect.center().y),
+                            pos2(rect.left() + 62.0 + nw, rect.center().y),
                             Align2::LEFT_CENTER,
                             dir,
                             egui::FontId::proportional(12.0),
@@ -718,9 +730,4 @@ fn list(
             }
         }
     });
-}
-
-#[allow(dead_code)]
-fn _margin() -> Margin {
-    Margin::symmetric(12, 6)
 }

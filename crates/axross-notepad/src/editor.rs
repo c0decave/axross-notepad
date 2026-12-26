@@ -39,6 +39,8 @@ pub struct Out {
     pub commands: Vec<Command>,
     /// The view scrolled by itself (a click in the minimap, the caret): for synced scrolling.
     pub scrolled: bool,
+    /// The widget id of the text area (the app tells it from a text field that has the keyboard).
+    pub id: Option<egui::Id>,
 }
 
 pub const GUTTER_PAD: f32 = 14.0;
@@ -380,6 +382,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     let size = ui.available_size_before_wrap();
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let id = resp.id;
+    out.id = Some(id);
     let mm_w = if cx.s.minimap && rect.width() > 360.0 { crate::minimap_view::PANEL_W } else { 0.0 };
     let g = geo(rect, &m, t.doc.line_count() as u64, cx.s.line_numbers, true, mm_w);
     ui.painter().rect_filled(rect, 0.0, ground);
@@ -393,7 +396,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         ui.memory_mut(|mem| {
             mem.set_focus_lock_filter(
                 id,
-                egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false },
+                egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true },
             )
         });
     }
@@ -407,10 +410,14 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     }
     // a caret inside a fold opens it
     if keyed || t.view.reveal {
+        t.unfold_caret = true;
+    }
+    if t.unfold_caret && t.folds_current() {
         if let Some(s) = t.doc.sels.last().copied() {
             let l = t.doc.line_col(s.head).0;
             t.reveal_line(l);
         }
+        t.unfold_caret = false;
     }
     let lines = t.doc.line_count();
     mouse(ui, &resp, t, &m, &g, tab, &mut out);
@@ -534,15 +541,18 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         let folded = fold.filter(|f| t.hidden.is_hidden(f.start + 1) && t.hidden.owner(f.start + 1) == Some(f.start));
         if let Some(f) = folded {
             let label = format!("{} lines", f.hide_to - f.start);
-            let w = (label.chars().count() + 3) as f32 * m.cw * 0.8 + 10.0;
+            let w = label.chars().count() as f32 * m.cw * 0.62 + 32.0;
             let x = g.text.left() + (line_v as f32 + 2.0) * m.cw - t.view.left_px;
             let r = Rect::from_min_size(egui::pos2(x, y + 3.0), vec2(w, m.lh - 6.0));
             if r.right() > g.text.left() && r.left() < g.text.right() {
                 painter.rect_filled(r.intersect(text_clip), CornerRadius::same(4), syn.fold_chip);
+                for k in 0..3 {
+                    painter.circle_filled(egui::pos2(r.left() + 9.0 + k as f32 * 4.5, r.center().y), 1.3, p.ink2);
+                }
                 painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    format!("\u{22EF} {label}"),
+                    egui::pos2(r.left() + 24.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    &label,
                     egui::FontId::proportional((m.row_h * 0.78).max(10.0)),
                     p.ink2,
                 );
@@ -1004,6 +1014,7 @@ pub fn large_viewer(ui: &mut Ui, t: &mut LargeTab, cx: &Ctx) -> Out {
     let m = metrics(ui, cx.s.font_size);
     let size = ui.available_size_before_wrap();
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    out.id = Some(resp.id);
     let lines = t.file.line_count();
     let g = geo(rect, &m, lines, true, false, 0.0);
     ui.painter().rect_filled(rect, 0.0, theme::editor_bg(cx.dark));

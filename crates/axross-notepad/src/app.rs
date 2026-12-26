@@ -145,6 +145,8 @@ pub struct App {
     pub compare_pick: bool,
     /// The dialog is choosing the folder for find in files.
     pub folder_pick: bool,
+    /// The widget id of the text area drawn last frame.
+    pub editor_id: Option<egui::Id>,
     pub quit: bool,
     /// Tabs to close as soon as their save is done.
     pub pending_close: Vec<u64>,
@@ -193,6 +195,7 @@ impl App {
             compare_load: None,
             compare_pick: false,
             folder_pick: false,
+            editor_id: None,
             quit: false,
             pending_close: vec![],
             desk_state: None,
@@ -1048,6 +1051,7 @@ impl App {
         let mut start_large_edit = None;
         let mut reload = None;
         let mut rec_cmds: Vec<Command> = vec![];
+        let mut editor_id = None;
         let mut save_side = None;
         let p = if dark { &theme::DARK } else { &theme::LIGHT };
         // the other text of a split is taken out of its tab while both panes are drawn
@@ -1103,8 +1107,10 @@ impl App {
                 let o = ui.scope(|ui| {
                     egui::Panel::top("large-banner")
                         .show_separator_line(false)
-                        .frame(egui::Frame::new().fill(p.cool_soft).inner_margin(egui::Margin::symmetric(14, 6)))
+                        .frame(egui::Frame::new().fill(p.cool_soft).inner_margin(egui::Margin::symmetric(14, 3)))
                         .show(ui, |ui| {
+                            ui.spacing_mut().interact_size.y = 24.0;
+                            ui.spacing_mut().button_padding = egui::vec2(10.0, 2.0);
                             ui.horizontal(|ui| {
                                 ui.label(
                                     egui::RichText::new(format!(
@@ -1133,6 +1139,7 @@ impl App {
                 });
                 font_delta = o.inner.font_delta;
                 clicked = o.inner.clicked;
+                editor_id = o.inner.id;
             }
             Body::Diff(d) => {
                 let o = crate::diff_view::show(ui, d, dark, &settings);
@@ -1256,6 +1263,7 @@ impl App {
                 };
                 font_delta = o.font_delta;
                 clicked = o.clicked;
+                editor_id = o.id;
                 message = o.message.take();
                 rec_cmds = std::mem::take(&mut o.commands);
                 if o.edited {
@@ -1271,6 +1279,7 @@ impl App {
                 if find_open && !visible.is_empty() {}
             }
         }
+        self.editor_id = editor_id;
         if let Some((j, b)) = other_taken {
             if let Some(tb) = self.tabs.get_mut(j) {
                 tb.body = b;
@@ -1381,7 +1390,8 @@ impl App {
             let i = self.active;
             self.close_tab(i, false);
         }
-        let wants_text = ctx.egui_wants_keyboard_input();
+        // a text field (the find bar, a dialog) has the keys, not the text area
+        let wants_text = ctx.memory(|m| m.focused()).is_some_and(|f| Some(f) != self.editor_id);
         if hit(cmd_shift, Key::F) {
             self.open_fif();
         } else if hit(cmd, Key::F) {

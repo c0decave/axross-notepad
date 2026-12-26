@@ -495,7 +495,7 @@ impl App {
         let mut acts = vec![];
         egui::Panel::bottom("results")
             .resizable(true)
-            .default_size(290.0)
+            .default_size(330.0)
             .size_range(130.0..=640.0)
             .show_separator_line(false)
             .frame(
@@ -944,7 +944,7 @@ impl App {
     }
 
     fn add_diff_tab(&mut self, left: Side, right: Side) {
-        let title = format!("{} \u{2194} {}", left.title, right.title);
+        let title = format!("{} vs {}", left.title, right.title);
         let id = self.next_id;
         self.next_id += 1;
         self.tabs.push(Tab {
