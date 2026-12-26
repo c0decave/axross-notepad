@@ -46,7 +46,11 @@ pub fn list(dir: &Path) -> Result<Vec<Entry>, String> {
             let meta = e.metadata().ok();
             // a symlink to a folder is a folder
             let is_dir = e.path().is_dir();
-            Entry { name: e.file_name().to_string_lossy().into_owned(), is_dir, size: meta.map(|m| m.len()).unwrap_or(0) }
+            Entry {
+                name: e.file_name().to_string_lossy().into_owned(),
+                is_dir,
+                size: meta.map(|m| m.len()).unwrap_or(0),
+            }
         })
         .collect();
     v.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
@@ -109,7 +113,11 @@ impl Picker {
             if ui.button("Home").clicked() {
                 go = std::env::var_os("HOME").map(PathBuf::from);
             }
-            let r = ui.add(egui::TextEdit::singleline(&mut self.path_text).desired_width(f32::INFINITY).font(egui::TextStyle::Monospace));
+            let r = ui.add(
+                egui::TextEdit::singleline(&mut self.path_text)
+                    .desired_width(f32::INFINITY)
+                    .font(egui::TextStyle::Monospace),
+            );
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 let q = PathBuf::from(self.path_text.trim());
                 if q.is_dir() {
@@ -130,39 +138,58 @@ impl Picker {
         let filter = self.filter.to_lowercase();
         let mut chosen_file: Option<String> = None;
         egui::Frame::new().fill(p.paper3).corner_radius(egui::CornerRadius::same(6)).inner_margin(4).show(ui, |ui| {
-            egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(300.0).auto_shrink([false, false]).show(ui, |ui| {
-                if self.listing.is_some() {
-                    ui.label(egui::RichText::new("reading the folder...").color(p.muted));
-                }
-                for e in self.entries.iter().filter(|e| (self.show_hidden || !e.name.starts_with('.')) && (filter.is_empty() || e.is_dir || e.name.to_lowercase().contains(&filter))) {
-                    let sel = self.selected.as_deref() == Some(e.name.as_str());
-                    let label = if e.is_dir { format!("{}/", e.name) } else { e.name.clone() };
-                    let size = if e.is_dir { String::new() } else { human(e.size) };
-                    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::click());
-                    if sel {
-                        ui.painter().rect_filled(rect, 4.0, p.accent_soft);
-                    } else if r.hovered() {
-                        ui.painter().rect_filled(rect, 4.0, p.paper2);
+            egui::ScrollArea::vertical().max_height(300.0).min_scrolled_height(300.0).auto_shrink([false, false]).show(
+                ui,
+                |ui| {
+                    if self.listing.is_some() {
+                        ui.label(egui::RichText::new("reading the folder...").color(p.muted));
                     }
-                    let col = if e.is_dir { p.cool } else { p.ink };
-                    ui.painter().text(rect.left_center() + egui::vec2(8.0, 0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(14.0), col);
-                    ui.painter().text(rect.right_center() - egui::vec2(8.0, 0.0), egui::Align2::RIGHT_CENTER, size, egui::FontId::proportional(12.0), p.muted);
-                    if r.clicked() {
-                        self.selected = Some(e.name.clone());
-                        self.confirm_overwrite = false;
-                        if !e.is_dir {
-                            self.name = e.name.clone();
+                    for e in self.entries.iter().filter(|e| {
+                        (self.show_hidden || !e.name.starts_with('.'))
+                            && (filter.is_empty() || e.is_dir || e.name.to_lowercase().contains(&filter))
+                    }) {
+                        let sel = self.selected.as_deref() == Some(e.name.as_str());
+                        let label = if e.is_dir { format!("{}/", e.name) } else { e.name.clone() };
+                        let size = if e.is_dir { String::new() } else { human(e.size) };
+                        let (rect, r) =
+                            ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), egui::Sense::click());
+                        if sel {
+                            ui.painter().rect_filled(rect, 4.0, p.accent_soft);
+                        } else if r.hovered() {
+                            ui.painter().rect_filled(rect, 4.0, p.paper2);
+                        }
+                        let col = if e.is_dir { p.cool } else { p.ink };
+                        ui.painter().text(
+                            rect.left_center() + egui::vec2(8.0, 0.0),
+                            egui::Align2::LEFT_CENTER,
+                            label,
+                            egui::FontId::proportional(14.0),
+                            col,
+                        );
+                        ui.painter().text(
+                            rect.right_center() - egui::vec2(8.0, 0.0),
+                            egui::Align2::RIGHT_CENTER,
+                            size,
+                            egui::FontId::proportional(12.0),
+                            p.muted,
+                        );
+                        if r.clicked() {
+                            self.selected = Some(e.name.clone());
+                            self.confirm_overwrite = false;
+                            if !e.is_dir {
+                                self.name = e.name.clone();
+                            }
+                        }
+                        if r.double_clicked() {
+                            if e.is_dir {
+                                go = Some(self.dir.join(&e.name));
+                            } else {
+                                chosen_file = Some(e.name.clone());
+                            }
                         }
                     }
-                    if r.double_clicked() {
-                        if e.is_dir {
-                            go = Some(self.dir.join(&e.name));
-                        } else {
-                            chosen_file = Some(e.name.clone());
-                        }
-                    }
-                }
-            });
+                },
+            );
         });
         if self.mode == Mode::SaveAs {
             ui.horizontal(|ui| {
@@ -187,10 +214,18 @@ impl Picker {
                 Mode::SaveAs => "Save",
             };
             let can = match self.mode {
-                Mode::Open => self.selected.as_ref().is_some_and(|n| self.entries.iter().any(|e| &e.name == n && !e.is_dir)),
+                Mode::Open => {
+                    self.selected.as_ref().is_some_and(|n| self.entries.iter().any(|e| &e.name == n && !e.is_dir))
+                }
                 Mode::SaveAs => !self.name.trim().is_empty(),
             };
-            if ui.add_enabled(can, egui::Button::new(label).fill(p.accent).stroke(egui::Stroke::NONE).min_size(egui::vec2(96.0, 32.0))).clicked() {
+            if ui
+                .add_enabled(
+                    can,
+                    egui::Button::new(label).fill(p.accent).stroke(egui::Stroke::NONE).min_size(egui::vec2(96.0, 32.0)),
+                )
+                .clicked()
+            {
                 chosen_file = Some(match self.mode {
                     Mode::Open => self.selected.clone().unwrap_or_default(),
                     Mode::SaveAs => self.name.clone(),

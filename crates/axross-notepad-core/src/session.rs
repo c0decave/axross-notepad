@@ -154,7 +154,10 @@ impl Store {
     }
 
     pub fn load_settings(&self) -> Settings {
-        fs::read(self.config.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        fs::read(self.config.join("settings.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
     }
 
     pub fn write_backup(&self, id: u64, rope: &Rope) -> io::Result<()> {

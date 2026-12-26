@@ -11,18 +11,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use regex::{Regex, RegexBuilder};
 use ropey::Rope;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Options {
     pub pattern: String,
     pub regex: bool,
     pub case_sensitive: bool,
     pub whole_word: bool,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Options { pattern: String::new(), regex: false, case_sensitive: false, whole_word: false }
-    }
 }
 
 impl Options {
@@ -164,7 +158,13 @@ pub fn find_prev(rope: &Rope, re: &Regex, before: usize, cancel: &AtomicBool) ->
 }
 
 /// All matches in `range` (chars), at most `cap` of them; the count goes on.
-pub fn find_all(rope: &Rope, re: &Regex, range: Range<usize>, cap: usize, cancel: &AtomicBool) -> (Vec<Range<usize>>, usize) {
+pub fn find_all(
+    rope: &Rope,
+    re: &Regex,
+    range: Range<usize>,
+    cap: usize,
+    cancel: &AtomicBool,
+) -> (Vec<Range<usize>>, usize) {
     let mut out = vec![];
     let mut total = 0;
     let mut at = range.start;
@@ -230,9 +230,20 @@ pub fn replacement(rope: &Rope, re: &Regex, m: &Range<usize>, template: &str, ex
 }
 
 /// Every replacement of a replace-all, as edits (ascending, for `Document::apply`).
-pub fn replace_all_edits(rope: &Rope, re: &Regex, template: &str, expand: bool, cancel: &AtomicBool) -> Vec<(Range<usize>, String)> {
+pub fn replace_all_edits(
+    rope: &Rope,
+    re: &Regex,
+    template: &str,
+    expand: bool,
+    cancel: &AtomicBool,
+) -> Vec<(Range<usize>, String)> {
     let (all, _) = find_all(rope, re, 0..rope.len_chars(), usize::MAX, cancel);
-    all.into_iter().map(|m| { let t = replacement(rope, re, &m, template, expand); (m, t) }).collect()
+    all.into_iter()
+        .map(|m| {
+            let t = replacement(rope, re, &m, template, expand);
+            (m, t)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -242,7 +253,7 @@ mod tests {
     fn opts(p: &str, regex: bool) -> Regex {
         Options { pattern: p.into(), regex, case_sensitive: false, whole_word: false }.compile().unwrap()
     }
-    const NC: AtomicBool = AtomicBool::new(false);
+    static NC: AtomicBool = AtomicBool::new(false);
 
     #[test]
     fn find_next_prev_and_unicode_offsets() {
@@ -267,7 +278,7 @@ mod tests {
         let o = Options { pattern: "cat".into(), regex: false, case_sensitive: true, whole_word: true };
         let re = o.compile().unwrap();
         let (all, n) = find_all(&r, &re, 0..14, 100, &NC);
-        assert_eq!((all, n), (vec![0..3], 1));
+        assert!(all.len() == 1 && all[0] == (0..3) && n == 1);
         assert!(Options { pattern: "(".into(), regex: true, ..Options::default() }.compile().is_err());
     }
 

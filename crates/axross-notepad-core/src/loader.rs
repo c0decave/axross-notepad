@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use ropey::{Rope, RopeBuilder};
 
-use crate::encoding::{self, Decoder, EolNormalizer, Encoding, LineEnding, apply_eol};
+use crate::encoding::{self, Decoder, Encoding, EolNormalizer, LineEnding, apply_eol};
 
 /// What a file looked like when it was read or written: a change means someone else touched it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -25,7 +25,12 @@ impl Stamp {
         Ok(Stamp::from_meta(&m))
     }
     pub fn from_meta(m: &fs::Metadata) -> Stamp {
-        let t = m.modified().ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+        let t = m
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
         Stamp { mtime_ns: t, len: m.len() }
     }
 }
@@ -90,7 +95,11 @@ pub fn load(path: &Path, force: Option<Encoding>, progress: &Progress) -> io::Re
             l.stamp = Stamp::from_meta(&meta);
             Ok(l)
         }
-        Err(e) if e.kind() == io::ErrorKind::InvalidData && force.is_none() && enc.kind != encoding::EncKind::Windows1252 => {
+        Err(e)
+            if e.kind() == io::ErrorKind::InvalidData
+                && force.is_none()
+                && enc.kind != encoding::EncKind::Windows1252 =>
+        {
             // not what the start of the file promised: bytes that are no text in it
             progress.done.store(0, Ordering::Relaxed);
             let mut l = read_all(path, Encoding::WIN1252, progress)?;
@@ -168,7 +177,10 @@ pub fn save(rope: &Rope, path: &Path, enc: Encoding, eol: LineEnding, progress: 
             }
             bytes.clear();
             encoding::encode_chunk(enc, &apply_eol(chunk, eol), &mut bytes).map_err(|c| {
-                io::Error::new(io::ErrorKind::InvalidData, format!("the character {c:?} cannot be saved as {}", enc.label()))
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("the character {c:?} cannot be saved as {}", enc.label()),
+                )
             })?;
             w.write_all(&bytes)?;
             progress.done.fetch_add(chunk.len() as u64, Ordering::Relaxed);

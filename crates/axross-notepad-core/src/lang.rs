@@ -32,8 +32,10 @@ pub enum Lang {
 use Lang::*;
 
 impl Lang {
-    pub const ALL: [Lang; 18] =
-        [Rust, Python, JavaScript, TypeScript, Tsx, C, Cpp, Java, Go, Bash, Json, Yaml, Toml, Markdown, Html, Css, Sql, Xml];
+    pub const ALL: [Lang; 18] = [
+        Rust, Python, JavaScript, TypeScript, Tsx, C, Cpp, Java, Go, Bash, Json, Yaml, Toml, Markdown, Html, Css, Sql,
+        Xml,
+    ];
 
     pub fn name(&self) -> &'static str {
         match self {
@@ -96,7 +98,11 @@ impl Lang {
         let l = line.trim_start_matches('\u{feff}');
         if let Some(rest) = l.strip_prefix("#!") {
             let rest = rest.trim();
-            let prog = rest.split_whitespace().last().filter(|_| rest.contains("env")).unwrap_or(rest.split_whitespace().next()?);
+            let prog = rest
+                .split_whitespace()
+                .last()
+                .filter(|_| rest.contains("env"))
+                .unwrap_or(rest.split_whitespace().next()?);
             let prog = prog.rsplit('/').next()?;
             return match prog {
                 p if p.starts_with("python") => Some(Python),
@@ -144,7 +150,9 @@ impl Lang {
             Rust => tree_sitter_rust::HIGHLIGHTS_QUERY.into(),
             Python => tree_sitter_python::HIGHLIGHTS_QUERY.into(),
             JavaScript => tree_sitter_javascript::HIGHLIGHT_QUERY.into(),
-            TypeScript | Tsx => format!("{}\n{}", tree_sitter_javascript::HIGHLIGHT_QUERY, tree_sitter_typescript::HIGHLIGHTS_QUERY),
+            TypeScript | Tsx => {
+                format!("{}\n{}", tree_sitter_javascript::HIGHLIGHT_QUERY, tree_sitter_typescript::HIGHLIGHTS_QUERY)
+            }
             C => tree_sitter_c::HIGHLIGHT_QUERY.into(),
             Cpp => format!("{}\n{}", tree_sitter_c::HIGHLIGHT_QUERY, tree_sitter_cpp::HIGHLIGHT_QUERY),
             Java => tree_sitter_java::HIGHLIGHTS_QUERY.into(),
@@ -200,7 +208,14 @@ pub enum Class {
 
 impl Class {
     pub fn from_capture(name: &str) -> Option<Class> {
-        if name.starts_with('_') || name.starts_with("local") || name.starts_with("spell") || name == "none" || name == "embedded" || name == "conceal" || name.starts_with("injection") {
+        if name.starts_with('_')
+            || name.starts_with("local")
+            || name.starts_with("spell")
+            || name == "none"
+            || name == "embedded"
+            || name == "conceal"
+            || name.starts_with("injection")
+        {
             return None;
         }
         let head = name.split('.').next().unwrap_or(name);
@@ -209,15 +224,23 @@ impl Class {
             "markup.heading" | "text.title" | "markup.heading.1" => Class::Title,
             "markup.italic" | "text.emphasis" => Class::Emphasis,
             "markup.strong" | "text.strong" => Class::Strong,
-            "markup.link" | "markup.link.url" | "text.uri" | "text.reference" | "markup.link.label" | "string.special.url" => Class::Link,
+            "markup.link" | "markup.link.url" | "text.uri" | "text.reference" | "markup.link.label"
+            | "string.special.url" => Class::Link,
             "markup.raw" | "text.literal" | "markup.raw.block" => Class::String,
             "variable.builtin" | "variable.parameter.builtin" => Class::Constant,
             "function.builtin" | "function.macro" | "function.special" => Class::Function,
             "constant.builtin" => Class::Constant,
             "punctuation.special" => Class::Operator,
             _ => match head {
-                "keyword" | "conditional" | "repeat" | "include" | "exception" | "storageclass" | "preproc" | "define" => Class::Keyword,
-                "function" | "method" | "constructor" => if name == "constructor" { Class::Type } else { Class::Function },
+                "keyword" | "conditional" | "repeat" | "include" | "exception" | "storageclass" | "preproc"
+                | "define" => Class::Keyword,
+                "function" | "method" | "constructor" => {
+                    if name == "constructor" {
+                        Class::Type
+                    } else {
+                        Class::Function
+                    }
+                }
                 "type" | "module" | "namespace" => Class::Type,
                 "string" | "character" => Class::String,
                 "number" | "float" | "boolean" => Class::Number,
@@ -225,7 +248,13 @@ impl Class {
                 "constant" => Class::Constant,
                 "operator" => Class::Operator,
                 "property" | "field" => Class::Property,
-                "variable" => if name == "variable" { return None } else { Class::Variable },
+                "variable" => {
+                    if name == "variable" {
+                        return None;
+                    } else {
+                        Class::Variable
+                    }
+                }
                 "parameter" => Class::Variable,
                 "punctuation" | "delimiter" => Class::Punctuation,
                 "tag" => Class::Tag,

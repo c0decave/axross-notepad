@@ -35,7 +35,6 @@ pub struct Loading {
     pub progress: Arc<Progress>,
     pub job: Bg<io::Result<Loaded>>,
     pub restore: Option<TabState>,
-    pub reload: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -229,11 +228,11 @@ impl Drop for Fetcher {
 }
 
 /// Start reading `path` on a thread.
-pub fn start_load(ctx: &egui::Context, path: &Path, force: Option<Encoding>, restore: Option<TabState>, reload: bool) -> Loading {
+pub fn start_load(ctx: &egui::Context, path: &Path, force: Option<Encoding>, restore: Option<TabState>) -> Loading {
     let progress = Arc::new(Progress::default());
     let (p, pr) = (path.to_path_buf(), progress.clone());
     let job = Bg::spawn(ctx, "load", move |_| loader::load(&p, force, &pr));
-    Loading { progress, job, restore, reload }
+    Loading { progress, job, restore }
 }
 
 impl Drop for Loading {

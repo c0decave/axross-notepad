@@ -9,7 +9,9 @@ use axross_notepad_core::doc::{Document, Motion, Sel};
 use axross_notepad_core::highlight::classes_for_line;
 use axross_notepad_core::lang::Class;
 use axross_notepad_core::session::Settings;
-use egui::{Align2, Color32, CornerRadius, Event, FontId, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Stroke, Ui, vec2};
+use egui::{
+    Align2, Color32, CornerRadius, Event, FontId, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Stroke, Ui, vec2,
+};
 
 use crate::tab::{LargeTab, SpanCache, TextTab};
 use crate::theme;
@@ -141,14 +143,31 @@ fn geo(rect: Rect, m: &Metrics, line_count: u64, numbers: bool) -> Geo {
         rect,
         gutter_w,
         text,
-        vbar: Rect::from_min_max(egui::pos2(rect.right() - BAR, rect.top()), egui::pos2(rect.right(), rect.bottom() - BAR)),
-        hbar: Rect::from_min_max(egui::pos2(rect.left() + gutter_w, rect.bottom() - BAR), egui::pos2(rect.right() - BAR, rect.bottom())),
+        vbar: Rect::from_min_max(
+            egui::pos2(rect.right() - BAR, rect.top()),
+            egui::pos2(rect.right(), rect.bottom() - BAR),
+        ),
+        hbar: Rect::from_min_max(
+            egui::pos2(rect.left() + gutter_w, rect.bottom() - BAR),
+            egui::pos2(rect.right() - BAR, rect.bottom()),
+        ),
         visible_lines: (text.height() / m.lh).ceil() as usize + 1,
     }
 }
 
 /// Draw a vertical and a horizontal scrollbar; returns true when `top`/`left` were changed by them.
-fn scrollbars(ui: &mut Ui, id: egui::Id, g: &Geo, p: &theme::Palette, top: &mut f64, max_top: f64, page: f64, left: &mut f32, max_left: f32, content_w: f32) -> bool {
+fn scrollbars(
+    ui: &mut Ui,
+    id: egui::Id,
+    g: &Geo,
+    p: &theme::Palette,
+    top: &mut f64,
+    max_top: f64,
+    page: f64,
+    left: &mut f32,
+    max_left: f32,
+    content_w: f32,
+) -> bool {
     let mut changed = false;
     // vertical
     let painter = ui.painter();
@@ -173,7 +192,8 @@ fn scrollbars(ui: &mut Ui, id: egui::Id, g: &Geo, p: &theme::Palette, top: &mut 
     // horizontal
     ui.painter().rect_filled(g.hbar, 0.0, p.paper2);
     if max_left > 0.0 {
-        let tw = ((g.hbar.width() * g.hbar.width() / content_w.max(1.0)).clamp(28.0, g.hbar.width())).min(g.hbar.width());
+        let tw =
+            ((g.hbar.width() * g.hbar.width() / content_w.max(1.0)).clamp(28.0, g.hbar.width())).min(g.hbar.width());
         let travel = g.hbar.width() - tw;
         let x = g.hbar.left() + (*left / max_left).clamp(0.0, 1.0) * travel;
         let thumb = Rect::from_min_size(egui::pos2(x, g.hbar.top() + 3.0), vec2(tw, BAR - 6.0));
@@ -204,7 +224,20 @@ fn wheel(ui: &Ui, rect: Rect, m: &Metrics, top: &mut f64, left: &mut f32) -> f32
     zoom
 }
 
-fn paint_cells(ui: &Ui, line_rect_y: f32, m: &Metrics, text_left: f32, left_px: f32, cl: &[Cell], classes: &[Class], first_col: usize, syn: &theme::Syntax, ink: Color32, show_ws: bool, clip: Rect) {
+fn paint_cells(
+    ui: &Ui,
+    line_rect_y: f32,
+    m: &Metrics,
+    text_left: f32,
+    left_px: f32,
+    cl: &[Cell],
+    classes: &[Class],
+    first_col: usize,
+    syn: &theme::Syntax,
+    ink: Color32,
+    show_ws: bool,
+    clip: Rect,
+) {
     let painter = ui.painter_at(clip);
     let y = line_rect_y + (m.lh - m.row_h) / 2.0;
     let x_of = |v: usize| text_left + v as f32 * m.cw - left_px;
@@ -213,7 +246,13 @@ fn paint_cells(ui: &Ui, line_rect_y: f32, m: &Metrics, text_left: f32, left_px: 
     let mut run_class = Class::Plain;
     let flush = |run: &mut String, run_v: usize, class: Class| {
         if !run.is_empty() {
-            painter.text(egui::pos2(x_of(run_v), y), Align2::LEFT_TOP, run.as_str(), m.font.clone(), syn.color(class, ink));
+            painter.text(
+                egui::pos2(x_of(run_v), y),
+                Align2::LEFT_TOP,
+                run.as_str(),
+                m.font.clone(),
+                syn.color(class, ink),
+            );
             run.clear();
         }
     };
@@ -228,7 +267,10 @@ fn paint_cells(ui: &Ui, line_rect_y: f32, m: &Metrics, text_left: f32, left_px: 
                 if c.ch == ' ' {
                     painter.circle_filled(egui::pos2(mid, y + m.row_h / 2.0), 1.1, ws);
                 } else {
-                    let (a, b) = (egui::pos2(x_of(c.v) + 3.0, y + m.row_h / 2.0), egui::pos2(x_of(c.v + c.w) - 3.0, y + m.row_h / 2.0));
+                    let (a, b) = (
+                        egui::pos2(x_of(c.v) + 3.0, y + m.row_h / 2.0),
+                        egui::pos2(x_of(c.v + c.w) - 3.0, y + m.row_h / 2.0),
+                    );
                     painter.line_segment([a, b], Stroke::new(1.0, ws));
                     painter.line_segment([b, egui::pos2(b.x - 3.0, b.y - 3.0)], Stroke::new(1.0, ws));
                     painter.line_segment([b, egui::pos2(b.x - 3.0, b.y + 3.0)], Stroke::new(1.0, ws));
@@ -247,7 +289,13 @@ fn paint_cells(ui: &Ui, line_rect_y: f32, m: &Metrics, text_left: f32, left_px: 
                 run_class = class;
             } else if !c.ch.is_control() {
                 // wide and exotic glyphs: one by one, at their own cell
-                painter.text(egui::pos2(x_of(c.v), y), Align2::LEFT_TOP, c.ch.to_string(), m.font.clone(), syn.color(class, ink));
+                painter.text(
+                    egui::pos2(x_of(c.v), y),
+                    Align2::LEFT_TOP,
+                    c.ch.to_string(),
+                    m.font.clone(),
+                    syn.color(class, ink),
+                );
             }
         }
         next_v = c.v + c.w;
@@ -276,7 +324,10 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     let focused = resp.has_focus() && !cx.keyboard_elsewhere;
     if focused {
         ui.memory_mut(|mem| {
-            mem.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false })
+            mem.set_focus_lock_filter(
+                id,
+                egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: false },
+            )
         });
     }
 
@@ -307,7 +358,10 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     let last = (first + g.visible_lines).min(lines);
     let origin_y = g.text.top() - frac * m.lh;
     // highlight spans of the visible lines (cached while nothing changes)
-    let (b0, b1) = (t.doc.rope.line_to_byte(first), if last >= lines { t.doc.rope.len_bytes() } else { t.doc.rope.line_to_byte(last) });
+    let (b0, b1) = (
+        t.doc.rope.line_to_byte(first),
+        if last >= lines { t.doc.rope.len_bytes() } else { t.doc.rope.line_to_byte(last) },
+    );
     let key = (t.hl.generation, t.doc.version, first, last);
     if t.span_cache.as_ref().map(|c| c.key) != Some(key) {
         t.span_cache = Some(SpanCache { key, spans: t.hl.spans(&t.doc.rope, b0..b1) });
@@ -323,18 +377,27 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     for l in first..last {
         let y = origin_y + (l - first) as f32 * m.lh;
         let row = Rect::from_min_max(egui::pos2(g.text.left(), y), egui::pos2(g.text.right(), y + m.lh));
-        if cx.s.highlight_current_line && head_lines.contains(&l) && sels.iter().all(|s| s.is_empty() || t.doc.line_col(s.start()).0 == t.doc.line_col(s.end()).0) {
+        if cx.s.highlight_current_line
+            && head_lines.contains(&l)
+            && sels.iter().all(|s| s.is_empty() || t.doc.line_col(s.start()).0 == t.doc.line_col(s.end()).0)
+        {
             painter.rect_filled(row.intersect(g.text), 0.0, syn.current_line);
         }
         // selections and search matches on this line
         let ls = t.doc.rope.line_to_char(l);
         let ll = t.doc.line_len(l);
-        let x_of_col = |col: usize| g.text.left() + vcol_of(line_chars(&t.doc, l), tab, col) as f32 * m.cw - t.view.left_px;
+        let x_of_col =
+            |col: usize| g.text.left() + vcol_of(line_chars(&t.doc, l), tab, col) as f32 * m.cw - t.view.left_px;
         for r in cx.matches {
             if r.end > ls && r.start <= ls + ll {
                 let (a, b) = (r.start.max(ls) - ls, (r.end.min(ls + ll)) - ls);
                 let col = if cx.active_match.as_ref() == Some(r) { syn.match_active_bg } else { syn.match_bg };
-                painter.rect_filled(Rect::from_min_max(egui::pos2(x_of_col(a), y + 1.0), egui::pos2(x_of_col(b), y + m.lh - 1.0)).intersect(text_clip), CornerRadius::same(2), col);
+                painter.rect_filled(
+                    Rect::from_min_max(egui::pos2(x_of_col(a), y + 1.0), egui::pos2(x_of_col(b), y + m.lh - 1.0))
+                        .intersect(text_clip),
+                    CornerRadius::same(2),
+                    col,
+                );
             }
         }
         for s in &sels {
@@ -346,14 +409,31 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
             if s.end() > ls + ll {
                 x1 += m.cw * 0.6; // the line break is part of it
             }
-            painter.rect_filled(Rect::from_min_max(egui::pos2(x_of_col(a), y), egui::pos2(x1, y + m.lh)).intersect(text_clip), 0.0, syn.selection);
+            painter.rect_filled(
+                Rect::from_min_max(egui::pos2(x_of_col(a), y), egui::pos2(x1, y + m.lh)).intersect(text_clip),
+                0.0,
+                syn.selection,
+            );
         }
         // the text
         let cl = cells(line_chars(&t.doc, l), tab, v0, v1);
         if let Some(c0) = cl.first() {
             let c1 = cl.last().unwrap().col + 1;
             let classes = classes_for_line(&t.doc.rope, spans, l, c0.col..c1);
-            paint_cells(ui, y, &m, g.text.left(), t.view.left_px, &cl, &classes, c0.col, syn, p.ink, cx.s.show_whitespace, text_clip);
+            paint_cells(
+                ui,
+                y,
+                &m,
+                g.text.left(),
+                t.view.left_px,
+                &cl,
+                &classes,
+                c0.col,
+                syn,
+                p.ink,
+                cx.s.show_whitespace,
+                text_clip,
+            );
         }
         max_v = max_v.max(if ll < 4000 { vcol_of(line_chars(&t.doc, l), tab, ll) } else { v1 });
         // gutter number
@@ -370,7 +450,10 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     }
     t.view.max_vcols = max_v;
     // gutter edge
-    painter.line_segment([egui::pos2(g.text.left() - 0.5, g.rect.top()), egui::pos2(g.text.left() - 0.5, g.rect.bottom() - BAR)], Stroke::new(1.0, p.rule));
+    painter.line_segment(
+        [egui::pos2(g.text.left() - 0.5, g.rect.top()), egui::pos2(g.text.left() - 0.5, g.rect.bottom() - BAR)],
+        Stroke::new(1.0, p.rule),
+    );
     // carets
     if focused || cx.keyboard_elsewhere {
         let now = ui.input(|i| i.time);
@@ -388,14 +471,22 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
                 let y = origin_y + (l - first) as f32 * m.lh;
                 let primary = i + 1 == sels.len();
                 let col = if primary { p.accent } else { p.accent.gamma_multiply(0.75) };
-                painter.rect_filled(Rect::from_min_size(egui::pos2(x - 1.0, y + 1.0), vec2(2.0, m.lh - 2.0)).intersect(text_clip), 0.0, col);
+                painter.rect_filled(
+                    Rect::from_min_size(egui::pos2(x - 1.0, y + 1.0), vec2(2.0, m.lh - 2.0)).intersect(text_clip),
+                    0.0,
+                    col,
+                );
             }
         }
     }
     // scrollbars
     let page = (g.text.height() / m.lh) as f64;
     scrollbars(ui, id, &g, p, &mut t.view.top, max_top, page, &mut t.view.left_px, max_left, content_w);
-    ui.painter().rect_filled(Rect::from_min_max(egui::pos2(g.rect.right() - BAR, g.rect.bottom() - BAR), g.rect.max), 0.0, p.paper2);
+    ui.painter().rect_filled(
+        Rect::from_min_max(egui::pos2(g.rect.right() - BAR, g.rect.bottom() - BAR), g.rect.max),
+        0.0,
+        p.paper2,
+    );
     out
 }
 
@@ -685,7 +776,12 @@ pub fn large_viewer(ui: &mut Ui, t: &mut LargeTab, cx: &Ctx) -> Out {
         }
         let y = g.text.top() - frac * m.lh + i as f32 * m.lh;
         if found_line == Some(l) {
-            painter.rect_filled(Rect::from_min_max(egui::pos2(g.text.left(), y), egui::pos2(g.text.right(), y + m.lh)).intersect(g.text), 0.0, syn.match_bg);
+            painter.rect_filled(
+                Rect::from_min_max(egui::pos2(g.text.left(), y), egui::pos2(g.text.right(), y + m.lh))
+                    .intersect(g.text),
+                0.0,
+                syn.match_bg,
+            );
         }
         painter.text(
             egui::pos2(g.rect.left() + g.gutter_w - GUTTER_PAD, y + (m.lh - m.row_h) / 2.0),
@@ -703,13 +799,25 @@ pub fn large_viewer(ui: &mut Ui, t: &mut LargeTab, cx: &Ctx) -> Out {
             None => {
                 // not read yet: a quiet bar
                 let w = 120.0 + ((l * 37) % 200) as f32;
-                painter.rect_filled(Rect::from_min_size(egui::pos2(g.text.left() + 4.0, y + m.lh * 0.3), vec2(w, m.lh * 0.4)).intersect(g.text), CornerRadius::same(3), p.paper2);
+                painter.rect_filled(
+                    Rect::from_min_size(egui::pos2(g.text.left() + 4.0, y + m.lh * 0.3), vec2(w, m.lh * 0.4))
+                        .intersect(g.text),
+                    CornerRadius::same(3),
+                    p.paper2,
+                );
             }
         }
     }
     t.max_vcols = max_v;
-    painter.line_segment([egui::pos2(g.text.left() - 0.5, g.rect.top()), egui::pos2(g.text.left() - 0.5, g.rect.bottom() - BAR)], Stroke::new(1.0, p.rule));
+    painter.line_segment(
+        [egui::pos2(g.text.left() - 0.5, g.rect.top()), egui::pos2(g.text.left() - 0.5, g.rect.bottom() - BAR)],
+        Stroke::new(1.0, p.rule),
+    );
     scrollbars(ui, resp.id, &g, p, &mut t.top, max_top, page, &mut t.left_px, max_left, content_w);
-    ui.painter().rect_filled(Rect::from_min_max(egui::pos2(g.rect.right() - BAR, g.rect.bottom() - BAR), g.rect.max), 0.0, p.paper2);
+    ui.painter().rect_filled(
+        Rect::from_min_max(egui::pos2(g.rect.right() - BAR, g.rect.bottom() - BAR), g.rect.max),
+        0.0,
+        p.paper2,
+    );
     out
 }

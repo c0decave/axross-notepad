@@ -1,5 +1,6 @@
 //! axross-notepad's editor core: no GUI, no globals, everything testable.
 #![forbid(unsafe_code)]
+#![allow(clippy::collapsible_if)]
 
 pub mod doc;
 pub mod encoding;

@@ -32,14 +32,8 @@ impl Encoding {
     pub const WIN1252: Encoding = Encoding { kind: EncKind::Windows1252, bom: false };
 
     /// The encodings the status bar offers.
-    pub const ALL: [Encoding; 6] = [
-        Encoding::UTF8,
-        Encoding::UTF8_BOM,
-        Encoding::UTF16LE,
-        Encoding::UTF16BE,
-        Encoding::WIN1252,
-        Encoding::LATIN1,
-    ];
+    pub const ALL: [Encoding; 6] =
+        [Encoding::UTF8, Encoding::UTF8_BOM, Encoding::UTF16LE, Encoding::UTF16BE, Encoding::WIN1252, Encoding::LATIN1];
 
     pub fn label(&self) -> &'static str {
         match (self.kind, self.bom) {
@@ -313,7 +307,7 @@ mod tests {
     fn roundtrip(enc: Encoding, text: &str) {
         let mut bytes = enc.bom_bytes().to_vec();
         encode_chunk(enc, text, &mut bytes).unwrap();
-        assert_eq!(detect(&bytes, true).kind == enc.kind || !enc.bom, true, "{enc:?}");
+        assert!(detect(&bytes, true).kind == enc.kind || !enc.bom, "{enc:?}");
         let mut d = Decoder::new(enc);
         let mut out = String::new();
         // feed in awkward 3-byte pieces: sequences split across calls

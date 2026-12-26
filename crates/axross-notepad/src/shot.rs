@@ -279,7 +279,10 @@ mod tests {
         m.colored_vertex(egui::pos2(10.0, 0.0), Color32::RED);
         m.colored_vertex(egui::pos2(0.0, 10.0), Color32::RED);
         m.add_triangle(0, 1, 2);
-        let cp = ClippedPrimitive { clip_rect: Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(10.0, 10.0)), primitive: Primitive::Mesh(m) };
+        let cp = ClippedPrimitive {
+            clip_rect: Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(10.0, 10.0)),
+            primitive: Primitive::Mesh(m),
+        };
         c.draw(&[cp], 1.0);
         assert_eq!(c.px[0], [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(c.px[99], [0.0, 0.0, 0.0, 1.0], "the other half stays");
@@ -295,26 +298,98 @@ mod tests {
             let p = std::path::PathBuf::from(v);
             if p.is_absolute() { p } else { root.join(p) }
         };
-        let Some(out) = std::env::var_os("AXN_SCREENSHOTS").map(path) else { return };
-        for (dark, name) in [(true, "dark"), (false, "light")] {
+        let write = std::env::var_os("AXN_SCREENSHOTS").map(path);
+        let check = std::env::var_os("AXN_SCREENSHOTS_CHECK").map(path);
+        if write.is_none() && check.is_none() {
+            return;
+        }
+        let mut stale = vec![];
+        for (dark, name) in [(true, "dark"), (false, "light"), (true, "large")] {
             let mut s = Shot::new(name, 1280.0, 800.0, dark);
-            open_samples(&mut s);
-            // a selection, a second cursor and the find bar make it look used
-            if let crate::tab::Body::Text(t) = &mut s.app.tabs[0].body {
-                let at = t.doc.pos(24, 8);
-                t.doc.sels = vec![axross_notepad_core::doc::Sel { anchor: at, head: at + 12 }];
-                t.view.top = 14.0;
-                t.view.reveal = false;
-            }
-            s.app.open_find(false);
-            s.app.find.opts.pattern = "line".into();
-            s.until("count", 10, |a| a.find.total.is_some() || true);
-            for _ in 0..6 {
-                s.frame(false, vec![]);
-                std::thread::sleep(Duration::from_millis(30));
+            if name == "large" {
+                // a 3 MB log opened as a huge file (the threshold is 1 MB here)
+                s.app.settings.large_file_bytes = 1 << 20;
+                let mut log = String::new();
+                for i in 0..40_000u32 {
+                    let lvl = ["INFO", "INFO", "DEBUG", "WARN", "INFO"][(i % 5) as usize];
+                    log.push_str(&format!(
+                        "2026-12-26T09:{:02}:{:02}.{:03}Z {lvl:<5} worker-{} handled request id={} in {} ms\n",
+                        (i / 3600) % 60,
+                        (i / 60) % 60,
+                        i % 1000,
+                        i % 8,
+                        100_000 + i * 7,
+                        3 + (i * 31) % 90
+                    ));
+                }
+                let p = s.dir.join("service.log");
+                std::fs::write(&p, log).unwrap();
+                s.app.open_path(&p);
+                s.until(
+                    "indexed",
+                    20,
+                    |a| matches!(&a.tabs[0].body, crate::tab::Body::Large(l) if l.file.index_done()),
+                );
+                if let crate::tab::Body::Large(l) = &mut s.app.tabs[0].body {
+                    l.top = 18_400.0;
+                }
+                s.app.open_find(false);
+                s.app.find.opts.pattern = "WARN".into();
+                s.app.find_step(true);
+                s.until("found", 20, |a| a.large_find.is_none());
+                for _ in 0..8 {
+                    s.frame(false, vec![]);
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+            } else {
+                open_samples(&mut s);
+                if dark {
+                    // a selection and the find bar make it look used
+                    if let crate::tab::Body::Text(t) = &mut s.app.tabs[0].body {
+                        let at = t.doc.pos(24, 8);
+                        t.doc.sels = vec![axross_notepad_core::doc::Sel { anchor: at, head: at + 12 }];
+                        t.view.top = 14.0;
+                        t.view.reveal = false;
+                    }
+                    s.app.open_find(false);
+                    s.app.find.opts.pattern = "line".into();
+                } else {
+                    // Python, three cursors, the second tab
+                    s.app.active = 1;
+                    if let crate::tab::Body::Text(t) = &mut s.app.tabs[1].body {
+                        let sels = [(19usize, 8usize), (20, 8), (21, 12)].map(|(l, c)| {
+                            let p = t.doc.pos(l, c);
+                            axross_notepad_core::doc::Sel::caret(p)
+                        });
+                        t.doc.sels = sels.to_vec();
+                        t.view.top = 0.0;
+                        t.view.reveal = false;
+                    }
+                    s.until(
+                        "highlight",
+                        20,
+                        |a| matches!(&a.tabs[1].body, crate::tab::Body::Text(t) if t.hl.has_tree()),
+                    );
+                }
+                for _ in 0..6 {
+                    s.frame(false, vec![]);
+                    std::thread::sleep(Duration::from_millis(30));
+                }
             }
             s.frame(true, vec![]);
-            s.write(&out, &format!("{name}.png"));
+            if let Some(out) = &write {
+                s.write(out, &format!("{name}.png"));
+            }
+            if let Some(dir) = &check {
+                let off = s.canvas.differs_from(&dir.join(format!("{name}.png"))).unwrap();
+                if off > 0.002 {
+                    stale.push(format!("{name}.png ({:.2} % of the pixels)", off * 100.0));
+                }
+            }
         }
+        assert!(
+            stale.is_empty(),
+            "screenshots not current, render them again (AXN_SCREENSHOTS=docs/screenshots): {stale:?}"
+        );
     }
 }

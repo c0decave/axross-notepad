@@ -192,10 +192,12 @@ pub fn editor_bg(dark: bool) -> Color32 {
 
 pub const RADIUS_PANEL: u8 = 10;
 pub const RADIUS_CONTROL: u8 = 6;
+#[allow(dead_code)]
 pub const RADIUS_CHIP: u8 = 4;
 pub const CONTROL_H: f32 = 36.0;
 
 /// The palette of the style in use.
+#[allow(dead_code)]
 pub fn of(ui: &egui::Ui) -> &'static Palette {
     if ui.visuals().dark_mode { &DARK } else { &LIGHT }
 }
@@ -204,6 +206,7 @@ pub fn section() -> TextStyle {
     TextStyle::Name("section".into())
 }
 
+#[allow(dead_code)]
 pub fn mono() -> FontId {
     FontId::new(13.0, FontFamily::Monospace)
 }
@@ -277,6 +280,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
 }
 
 /// A small label chip.
+#[allow(dead_code)]
 pub fn chip(ui: &mut egui::Ui, text: &str, fg: Color32, bg: Color32) -> egui::Response {
     egui::Frame::new()
         .fill(bg)
@@ -322,12 +326,27 @@ mod tests {
     fn code_colours_are_readable() {
         for (p, s) in [(&DARK, &SYN_DARK), (&LIGHT, &SYN_LIGHT)] {
             for (name, c) in [
-                ("keyword", s.keyword), ("function", s.function), ("type", s.type_), ("string", s.string),
-                ("number", s.number), ("comment", s.comment), ("constant", s.constant), ("operator", s.operator),
-                ("property", s.property), ("punctuation", s.punctuation), ("tag", s.tag), ("attribute", s.attribute),
-                ("escape", s.escape), ("title", s.title), ("link", s.link),
+                ("keyword", s.keyword),
+                ("function", s.function),
+                ("type", s.type_),
+                ("string", s.string),
+                ("number", s.number),
+                ("comment", s.comment),
+                ("constant", s.constant),
+                ("operator", s.operator),
+                ("property", s.property),
+                ("punctuation", s.punctuation),
+                ("tag", s.tag),
+                ("attribute", s.attribute),
+                ("escape", s.escape),
+                ("title", s.title),
+                ("link", s.link),
             ] {
-                assert!(contrast(c, editor_bg(p.paper == DARK.paper)) >= 4.5, "{name} on the editor ground: {:.2}", contrast(c, editor_bg(p.paper == DARK.paper)));
+                assert!(
+                    contrast(c, editor_bg(p.paper == DARK.paper)) >= 4.5,
+                    "{name} on the editor ground: {:.2}",
+                    contrast(c, editor_bg(p.paper == DARK.paper))
+                );
             }
             assert!(contrast(s.gutter, p.paper2) >= 3.0);
             assert!(contrast(p.ink, s.selection) >= 7.0);

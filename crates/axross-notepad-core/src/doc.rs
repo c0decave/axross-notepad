@@ -125,6 +125,7 @@ impl Document {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Document {
         Document::new(Rope::from_str(s))
     }
@@ -248,7 +249,9 @@ impl Document {
                 && g.changes.len() == last.changes.len()
                 && not_clean_here
                 && !g.changes.iter().any(|c| c.inserted.contains('\n'))
-                && !(g.kind == Kind::Typing && g.changes.iter().any(|c| c.inserted.chars().all(char::is_whitespace)) && !last.changes.iter().all(|c| c.inserted.chars().all(char::is_whitespace)));
+                && !(g.kind == Kind::Typing
+                    && g.changes.iter().any(|c| c.inserted.chars().all(char::is_whitespace))
+                    && !last.changes.iter().all(|c| c.inserted.chars().all(char::is_whitespace)));
             if mergeable && Self::contiguous(last, &g) {
                 self.history_bytes += g.bytes();
                 last.at = g.at;
@@ -378,11 +381,11 @@ impl Document {
     pub fn normalize_keep_last(&mut self) {
         let last = self.sels.last().copied();
         self.normalize();
-        if let Some(l) = last {
-            if let Some(i) = self.sels.iter().position(|s| s.start() <= l.head && l.head <= s.end()) {
-                let s = self.sels.remove(i);
-                self.sels.push(s);
-            }
+        if let Some(l) = last
+            && let Some(i) = self.sels.iter().position(|s| s.start() <= l.head && l.head <= s.end())
+        {
+            let s = self.sels.remove(i);
+            self.sels.push(s);
         }
     }
 
@@ -523,7 +526,8 @@ impl Document {
 
     /// Tab: insert one indent unit (at a caret) or indent the selected lines.
     pub fn tab(&mut self, outdent: bool) {
-        let multi_line = self.sels.iter().any(|s| !s.is_empty() && self.line_col(s.start()).0 != self.line_col(s.end()).0);
+        let multi_line =
+            self.sels.iter().any(|s| !s.is_empty() && self.line_col(s.start()).0 != self.line_col(s.end()).0);
         if outdent || multi_line {
             self.indent_lines(outdent);
             return;
@@ -584,7 +588,10 @@ impl Document {
             let mut shift: isize = 0;
             for (r, t) in edits {
                 let tl = t.chars().count() as isize;
-                if p > r.end || (p == r.end && (prefer_after || !r.is_empty())) && !(r.is_empty() && p == r.start && !prefer_after) {
+                if p > r.end
+                    || (p == r.end && (prefer_after || !r.is_empty()))
+                        && !(r.is_empty() && p == r.start && !prefer_after)
+                {
                     shift += tl - (r.end - r.start) as isize;
                 } else if p > r.start {
                     return (r.start as isize + shift) as usize;
@@ -597,7 +604,10 @@ impl Document {
         let sels = self
             .sels
             .iter()
-            .map(|s| Sel { anchor: map(s.anchor, &edits, s.anchor >= s.head), head: map(s.head, &edits, s.head >= s.anchor) })
+            .map(|s| Sel {
+                anchor: map(s.anchor, &edits, s.anchor >= s.head),
+                head: map(s.head, &edits, s.head >= s.anchor),
+            })
             .collect();
         self.apply(edits, Kind::Other, Some(sels));
     }
@@ -725,7 +735,8 @@ impl Document {
         // the moved block keeps its relative selection: shift by the length of the line that jumped over it
         let jump = if dir < 0 { self.line_len(a - 1) + 1 } else { self.line_len(b + 1) + 1 } as isize;
         let sh = if dir < 0 { -jump } else { jump };
-        let sel = Sel { anchor: (s.anchor as isize + sh).max(0) as usize, head: (s.head as isize + sh).max(0) as usize };
+        let sel =
+            Sel { anchor: (s.anchor as isize + sh).max(0) as usize, head: (s.head as isize + sh).max(0) as usize };
         self.apply(vec![(from..to, t)], Kind::Other, Some(vec![sel]));
     }
 
@@ -830,7 +841,8 @@ impl Document {
 
     /// The selected text, one piece per selection joined by newlines (clipboard).
     pub fn selected_text(&self) -> String {
-        let parts: Vec<String> = self.sels.iter().filter(|s| !s.is_empty()).map(|s| self.slice_string(s.range())).collect();
+        let parts: Vec<String> =
+            self.sels.iter().filter(|s| !s.is_empty()).map(|s| self.slice_string(s.range())).collect();
         parts.join("\n")
     }
 

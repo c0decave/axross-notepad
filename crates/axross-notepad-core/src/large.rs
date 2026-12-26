@@ -179,7 +179,13 @@ impl LargeFile {
     /// First match of `re` at or after byte `from`, reading block by block (a
     /// match that crosses a block edge is found only if it lies in one line).
     /// `Ok(None)`: no match; `Err(Interrupted)`: cancelled.
-    pub fn find(&self, re: &regex::bytes::Regex, from: u64, cancel: &AtomicBool, progress: &AtomicU64) -> io::Result<Option<(u64, u64)>> {
+    pub fn find(
+        &self,
+        re: &regex::bytes::Regex,
+        from: u64,
+        cancel: &AtomicBool,
+        progress: &AtomicU64,
+    ) -> io::Result<Option<(u64, u64)>> {
         let mut off = from.min(self.len);
         // start on a line start: a pattern with ^ must see the whole line
         let mut carry: Vec<u8> = vec![];
@@ -213,10 +219,10 @@ impl LargeFile {
                 let hay = &buf[..main_end];
                 let mut at = (skip_to.saturating_sub(carry_off)) as usize;
                 at = at.min(hay.len());
-                if let Some(m) = re.find_at(hay, at) {
-                    if m.start() as u64 + carry_off >= skip_to {
-                        return Ok(Some((carry_off + m.start() as u64, carry_off + m.end() as u64)));
-                    }
+                if let Some(m) = re.find_at(hay, at)
+                    && m.start() as u64 + carry_off >= skip_to
+                {
+                    return Ok(Some((carry_off + m.start() as u64, carry_off + m.end() as u64)));
                 }
                 carry_off += main_end as u64;
                 carry = buf[main_end..].to_vec();
@@ -277,7 +283,7 @@ fn scan(f: &File, len: u64, ix: &Index) {
         };
         for i in memchr::memchr_iter(b'\n', &buf[..n]) {
             nl += 1;
-            if nl % STEP == 0 {
+            if nl.is_multiple_of(STEP) {
                 cps.push(off + i as u64 + 1);
             }
         }

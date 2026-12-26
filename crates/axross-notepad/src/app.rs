@@ -15,16 +15,19 @@ use axross_notepad_core::session::{SessionData, Settings, Store, TabState, Theme
 use crate::bg::Bg;
 use crate::editor::{self, Ctx};
 use crate::find::{self, Find, Step};
-use crate::picker::{self, Done, Mode, Picker};
-use crate::tab::{Body, LargeTab, Loading, Notice, Tab, TextTab, restore_selection, selection_state, start_load};
+use crate::picker::{Done, Mode, Picker};
+use crate::tab::{Body, LargeTab, Notice, Tab, TextTab, restore_selection, selection_state, start_load};
 use crate::theme;
+
+pub type DeskResult = (Result<crate::desktop_entry::Report, String>, crate::desktop_entry::State);
+type DiskStamps = Vec<(u64, Option<Stamp>)>;
+pub type LargeFind = std::io::Result<Option<(u64, u64)>>;
 
 pub enum Modal {
     Goto(String),
     ConfirmClose(u64),
     Prefs,
     About,
-    Error(String),
 }
 
 pub struct App {
@@ -42,13 +45,15 @@ pub struct App {
     persist: Option<Bg<()>>,
     last_persist: Instant,
     session_dirty: bool,
-    disk_check: Option<Bg<Vec<(u64, Option<Stamp>)>>>,
+    disk_check: Option<Bg<DiskStamps>>,
     last_disk_check: Instant,
-    pub large_find: Option<Bg<std::io::Result<Option<(u64, u64)>>>>,
+    pub large_find: Option<Bg<LargeFind>>,
     pub quit: bool,
     /// Tabs to close as soon as their save is done.
     pub pending_close: Vec<u64>,
-    pub desktop: Option<crate::desktop_entry::State>,
+    pub desk_state: Option<crate::desktop_entry::State>,
+    pub desk_task: Option<crate::desktop_entry::Task<crate::desktop_entry::State>>,
+    pub desk_op: Option<crate::desktop_entry::Task<DeskResult>>,
 }
 
 fn untitled_name(n: u32) -> String {
@@ -79,12 +84,21 @@ impl App {
             large_find: None,
             quit: false,
             pending_close: vec![],
-            desktop: None,
+            desk_state: None,
+            desk_task: None,
+            desk_op: None,
         };
         if restore && a.settings.restore_session {
             a.restore_session();
         }
         a
+    }
+
+    /// Use another egui context (the tests' harness has its own).
+    #[cfg(test)]
+    pub fn rebind(&mut self, ctx: &egui::Context) {
+        self.ctx = ctx.clone();
+        theme::apply(ctx, self.dark());
     }
 
     pub fn dark(&self) -> bool {
@@ -134,7 +148,8 @@ impl App {
             self.active = i;
             return;
         }
-        let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        let title =
+            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
         let id = restore.as_ref().map(|r| r.id).unwrap_or_else(|| self.alloc_id());
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         let body = if size > self.settings.large_file_bytes && is_ascii_compatible(&path) {
@@ -143,7 +158,7 @@ impl App {
                 Err(e) => Body::Failed(format!("{}: {e}", path.display())),
             }
         } else {
-            Body::Loading(start_load(&self.ctx, &path, force, restore, false))
+            Body::Loading(start_load(&self.ctx, &path, force, restore))
         };
         self.tabs.push(Tab { id, title, path: Some(path), body, pinned: false });
         self.active = self.tabs.len() - 1;
@@ -154,7 +169,7 @@ impl App {
     pub fn load_large_for_editing(&mut self, i: usize) {
         let Some(t) = self.tabs.get_mut(i) else { return };
         let Some(p) = t.path.clone() else { return };
-        t.body = Body::Loading(start_load(&self.ctx, &p, None, None, false));
+        t.body = Body::Loading(start_load(&self.ctx, &p, None, None));
     }
 
     pub fn reload(&mut self, i: usize, force: Option<Encoding>) {
@@ -177,7 +192,7 @@ impl App {
             }),
             _ => None,
         };
-        t.body = Body::Loading(start_load(&self.ctx, &p, force, restore, true));
+        t.body = Body::Loading(start_load(&self.ctx, &p, force, restore));
     }
 
     fn finish_load(&mut self, i: usize, r: std::io::Result<loader::Loaded>, restore: Option<TabState>) {
@@ -206,15 +221,15 @@ impl App {
                     t.notices.push(Notice::MixedEol);
                 }
                 if let Some(s) = restore {
-                    if s.dirty {
-                        if let Some(rope) = self.store.read_backup(s.id) {
-                            // the unsaved text on top of what is on disk: undo goes back to the file
-                            let n = t.doc.len_chars();
-                            t.doc.apply(vec![(0..n, rope.to_string())], Kind::Other, None);
-                            t.after_edit();
-                            if s.stamp.is_some() && s.stamp != Some(l.stamp) {
-                                t.notices.push(Notice::DiskChangedDirty);
-                            }
+                    if s.dirty
+                        && let Some(rope) = self.store.read_backup(s.id)
+                    {
+                        // the unsaved text on top of what is on disk: undo goes back to the file
+                        let n = t.doc.len_chars();
+                        t.doc.apply(vec![(0..n, rope.to_string())], Kind::Other, None);
+                        t.after_edit();
+                        if s.stamp.is_some() && s.stamp != Some(l.stamp) {
+                            t.notices.push(Notice::DiskChangedDirty);
                         }
                     }
                     restore_selection(&mut t.doc, &s.sels);
@@ -235,7 +250,8 @@ impl App {
                 self.active = self.active.min(self.tabs.len().saturating_sub(1));
             }
             Err(e) => {
-                self.tabs[i].body = Body::Failed(format!("{}: {e}", path.map(|p| p.display().to_string()).unwrap_or_default()));
+                self.tabs[i].body =
+                    Body::Failed(format!("{}: {e}", path.map(|p| p.display().to_string()).unwrap_or_default()));
             }
         }
         self.session_dirty = true;
@@ -265,7 +281,10 @@ impl App {
     }
 
     fn save_as_dialog(&mut self) {
-        let dir = self.tab().and_then(|t| t.path.as_deref().and_then(|p| p.parent()).map(Path::to_path_buf)).unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")));
+        let dir = self
+            .tab()
+            .and_then(|t| t.path.as_deref().and_then(|p| p.parent()).map(Path::to_path_buf))
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")));
         let name = self.tab().map(|t| t.title.clone()).unwrap_or_default();
         self.picker = Some(Picker::new(&self.ctx, Mode::SaveAs, dir, name));
     }
@@ -281,9 +300,7 @@ impl App {
         let id = t.id;
         self.tabs.remove(i);
         self.store.remove_backup(id);
-        if self.active >= self.tabs.len() && self.active > 0 {
-            self.active -= 1;
-        } else if i < self.active {
+        if (self.active >= self.tabs.len() && self.active > 0) || i < self.active {
             self.active -= 1;
         }
         self.session_dirty = true;
@@ -301,11 +318,22 @@ impl App {
                 Some(p) => {
                     // gone from disk: keep what was typed, if anything
                     if let (true, Some(rope)) = (ts.dirty, self.store.read_backup(ts.id)) {
-                        let mut t = TextTab::new(Document::new(rope), ts.lang.or_else(|| Lang::from_path(&p)), &self.ctx, &self.settings);
+                        let mut t = TextTab::new(
+                            Document::new(rope),
+                            ts.lang.or_else(|| Lang::from_path(&p)),
+                            &self.ctx,
+                            &self.settings,
+                        );
                         t.notices.push(Notice::DiskGone);
                         restore_selection(&mut t.doc, &ts.sels);
                         let title = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        self.tabs.push(Tab { id: ts.id, title, path: Some(p), body: Body::Text(Box::new(t)), pinned: ts.pinned });
+                        self.tabs.push(Tab {
+                            id: ts.id,
+                            title,
+                            path: Some(p),
+                            body: Body::Text(Box::new(t)),
+                            pinned: ts.pinned,
+                        });
                     }
                 }
                 None => {
@@ -314,7 +342,13 @@ impl App {
                         restore_selection(&mut t.doc, &ts.sels);
                         t.view.top = ts.scroll_line;
                         t.view.reveal = false;
-                        self.tabs.push(Tab { id: ts.id, title: ts.title, path: None, body: Body::Text(Box::new(t)), pinned: ts.pinned });
+                        self.tabs.push(Tab {
+                            id: ts.id,
+                            title: ts.title,
+                            path: None,
+                            body: Body::Text(Box::new(t)),
+                            pinned: ts.pinned,
+                        });
                     }
                 }
             }
@@ -328,7 +362,16 @@ impl App {
             .iter()
             .filter_map(|t| {
                 let (sels, top, left, lang, enc, eol, dirty, stamp) = match &t.body {
-                    Body::Text(x) => (selection_state(&x.doc), x.view.top, x.view.left_px as f64, x.lang(), Some(x.encoding), Some(x.eol), x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0, x.stamp),
+                    Body::Text(x) => (
+                        selection_state(&x.doc),
+                        x.view.top,
+                        x.view.left_px as f64,
+                        x.lang(),
+                        Some(x.encoding),
+                        Some(x.eol),
+                        x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0,
+                        x.stamp,
+                    ),
                     Body::Large(l) => (vec![], l.top, l.left_px as f64, None, None, None, false, None),
                     Body::Loading(l) => match &l.restore {
                         Some(r) => return Some(r.clone()),
@@ -339,7 +382,20 @@ impl App {
                 if t.path.is_none() && !dirty {
                     return None;
                 }
-                Some(TabState { id: t.id, path: t.path.clone(), title: t.title.clone(), sels, scroll_line: top, scroll_col: left, lang, encoding: enc, eol, dirty, stamp, pinned: t.pinned })
+                Some(TabState {
+                    id: t.id,
+                    path: t.path.clone(),
+                    title: t.title.clone(),
+                    sels,
+                    scroll_line: top,
+                    scroll_col: left,
+                    lang,
+                    encoding: enc,
+                    eol,
+                    dirty,
+                    stamp,
+                    pinned: t.pinned,
+                })
             })
             .collect();
         SessionData { version: 1, tabs, active: self.active, next_id: self.next_id, next_untitled: self.next_untitled }
@@ -383,10 +439,10 @@ impl App {
         self.persist = None;
         let snap = self.session_snapshot();
         for t in &self.tabs {
-            if let Body::Text(x) = &t.body {
-                if x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0 {
-                    let _ = self.store.write_backup(t.id, &x.doc.rope);
-                }
+            if let Body::Text(x) = &t.body
+                && (x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0)
+            {
+                let _ = self.store.write_backup(t.id, &x.doc.rope);
             }
         }
         let keep: Vec<u64> = snap.tabs.iter().map(|t| t.id).collect();
@@ -425,7 +481,8 @@ impl App {
                                 x.dirty_since = None;
                                 x.notices.retain(|n| !matches!(n, Notice::DiskChangedDirty | Notice::DiskGone));
                                 if t.path.as_deref() != Some(path.as_path()) {
-                                    t.title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                                    t.title =
+                                        path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                                     if x.lang().is_none() {
                                         x.set_lang(Lang::from_path(&path));
                                     }
@@ -452,7 +509,12 @@ impl App {
             .pending_close
             .iter()
             .copied()
-            .filter(|id| self.tabs.iter().find(|t| t.id == *id).is_none_or(|t| matches!(&t.body, Body::Text(x) if x.save.is_none() && !x.doc.is_dirty())))
+            .filter(|id| {
+                self.tabs
+                    .iter()
+                    .find(|t| t.id == *id)
+                    .is_none_or(|t| matches!(&t.body, Body::Text(x) if x.save.is_none() && !x.doc.is_dirty()))
+            })
             .collect();
         for id in ready {
             self.pending_close.retain(|x| *x != id);
@@ -470,9 +532,16 @@ impl App {
             }
         } else if self.last_disk_check.elapsed() > Duration::from_secs(3) {
             self.last_disk_check = Instant::now();
-            let list: Vec<(u64, PathBuf)> = self.tabs.iter().filter(|t| matches!(t.body, Body::Text(_))).filter_map(|t| t.path.clone().map(|p| (t.id, p))).collect();
+            let list: Vec<(u64, PathBuf)> = self
+                .tabs
+                .iter()
+                .filter(|t| matches!(t.body, Body::Text(_)))
+                .filter_map(|t| t.path.clone().map(|p| (t.id, p)))
+                .collect();
             if !list.is_empty() {
-                self.disk_check = Some(Bg::spawn(&self.ctx, "stat", move |_| list.into_iter().map(|(id, p)| (id, Stamp::of(&p).ok())).collect()));
+                self.disk_check = Some(Bg::spawn(&self.ctx, "stat", move |_| {
+                    list.into_iter().map(|(id, p)| (id, Stamp::of(&p).ok())).collect()
+                }));
             }
         }
         // persistence
@@ -482,7 +551,10 @@ impl App {
             }
         }
         let dirty_texts = self.tabs.iter().any(|t| matches!(&t.body, Body::Text(x) if x.dirty_since.is_some_and(|d| d.elapsed() > Duration::from_millis(1500)) && x.backup_version != x.doc.version + 1));
-        if self.persist.is_none() && (self.session_dirty && self.last_persist.elapsed() > Duration::from_millis(500) || dirty_texts && self.last_persist.elapsed() > Duration::from_secs(2)) {
+        if self.persist.is_none()
+            && (self.session_dirty && self.last_persist.elapsed() > Duration::from_millis(500)
+                || dirty_texts && self.last_persist.elapsed() > Duration::from_secs(2))
+        {
             self.persist_async();
         }
         if let Some((_, t)) = &self.toast {
@@ -535,7 +607,9 @@ impl App {
         let sel = match self.tabs.get(self.active).map(|t| &t.body) {
             Some(Body::Text(t)) => {
                 let s = t.doc.sels.last().copied().unwrap_or_default();
-                (!s.is_empty() && s.end() - s.start() < 200).then(|| t.doc.slice_string(s.range())).filter(|s| !s.contains('\n'))
+                (!s.is_empty() && s.end() - s.start() < 200)
+                    .then(|| t.doc.slice_string(s.range()))
+                    .filter(|s| !s.contains('\n'))
             }
             _ => None,
         };
@@ -560,7 +634,10 @@ impl App {
             Some(Body::Large(l)) => {
                 let Ok(bre) = self.find.opts.compile_bytes() else { return };
                 let file = l.file.clone();
-                let from = l.found.map(|f| if forward { f.1 } else { f.0 }).unwrap_or_else(|| file.offset_of_line(l.top as u64).unwrap_or(0));
+                let from = l
+                    .found
+                    .map(|f| if forward { f.1 } else { f.0 })
+                    .unwrap_or_else(|| file.offset_of_line(l.top as u64).unwrap_or(0));
                 let progress = Arc::new(std::sync::atomic::AtomicU64::new(0));
                 self.find.status = "searching...".into();
                 self.large_find = Some(Bg::spawn(&ctx, "find-large", move |cancel: &AtomicBool| {
@@ -598,10 +675,11 @@ impl App {
                 match (r, self.tabs.get_mut(self.active).map(|t| &mut t.body)) {
                     (Ok(Some((a, b))), Some(Body::Large(l))) => {
                         l.found = Some((a, b));
+                        self.find.status = String::new();
                         if let Ok(line) = l.file.line_of_offset(a) {
                             l.top = (line as f64 - 4.0).max(0.0);
+                            self.find.status = format!("found on line {}", line + 1);
                         }
-                        self.find.status = String::new();
                     }
                     (Ok(None), _) => self.find.status = "no match".into(),
                     (Err(e), _) if e.kind() == std::io::ErrorKind::Interrupted => self.find.status = String::new(),
@@ -661,7 +739,13 @@ impl App {
             if let Some(Body::Text(t)) = self.tabs.get(self.active).map(|t| &t.body) {
                 self.find.count = Some(find::spawn_count(&self.ctx, t.doc.rope.clone(), re.clone()));
             }
-        } else if self.find.counted_for.as_ref().is_some_and(|k| (k.0, k.1) != (tabid, version) || k.2 != self.find.opts) && self.find.count.is_some() {
+        } else if self
+            .find
+            .counted_for
+            .as_ref()
+            .is_some_and(|k| (k.0, k.1) != (tabid, version) || k.2 != self.find.opts)
+            && self.find.count.is_some()
+        {
             self.find.count = None; // cancel; the next frame starts the new count
         }
         if let (Some((a, b)), Some(Body::Text(t))) = (view_chars, self.tabs.get(self.active).map(|t| &t.body)) {
@@ -695,7 +779,14 @@ impl App {
     pub fn replace_all(&mut self) {
         let Some(re) = self.find.compile().cloned() else { return };
         if let Some(Body::Text(t)) = self.tabs.get(self.active).map(|t| &t.body) {
-            self.find.replace_all = Some(find::spawn_replace_all(&self.ctx, t.doc.rope.clone(), t.doc.version, re, self.find.replace.clone(), self.find.opts.regex));
+            self.find.replace_all = Some(find::spawn_replace_all(
+                &self.ctx,
+                t.doc.rope.clone(),
+                t.doc.version,
+                re,
+                self.find.replace.clone(),
+                self.find.opts.regex,
+            ));
             self.find.status = "replacing...".into();
         }
     }
@@ -799,19 +890,34 @@ impl App {
                     ctx.request_repaint_after(Duration::from_millis(80));
                 }
                 let o = ui.scope(|ui| {
-                    egui::Panel::top("large-banner").show_separator_line(false).frame(egui::Frame::new().fill(p.cool_soft).inner_margin(egui::Margin::symmetric(14, 6))).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(format!("Large file, read-only view - {}", crate::picker::human(l.file.len))).color(p.cool));
-                            if !l.file.index_done() {
-                                ui.label(egui::RichText::new(format!("counting lines {:.0}%", l.file.indexed_fraction() * 100.0)).color(p.muted));
-                            }
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if l.file.len < (2u64 << 30) && ui.button("Edit (load into memory)").clicked() {
-                                    start_large_edit = Some(active_i);
+                    egui::Panel::top("large-banner")
+                        .show_separator_line(false)
+                        .frame(egui::Frame::new().fill(p.cool_soft).inner_margin(egui::Margin::symmetric(14, 6)))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "Large file, read-only view - {}",
+                                        crate::picker::human(l.file.len)
+                                    ))
+                                    .color(p.cool),
+                                );
+                                if !l.file.index_done() {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "counting lines {:.0}%",
+                                            l.file.indexed_fraction() * 100.0
+                                        ))
+                                        .color(p.muted),
+                                    );
                                 }
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if l.file.len < (2u64 << 30) && ui.button("Edit (load into memory)").clicked() {
+                                        start_large_edit = Some(active_i);
+                                    }
+                                });
                             });
                         });
-                    });
                     editor::large_viewer(ui, l, &cx)
                 });
                 font_delta = o.inner.font_delta;
@@ -823,27 +929,40 @@ impl App {
                 let mut action = None;
                 for (i, n) in t.notices.iter().enumerate() {
                     let (text, act): (&str, Option<&str>) = match n {
-                        Notice::DiskChangedDirty => ("This file changed on disk, and you have unsaved edits.", Some("Reload from disk")),
-                        Notice::DiskGone => ("This file is gone from disk (or unreadable). Saving writes it again.", None),
-                        Notice::Binary => ("This looks like a binary file. It is shown byte for byte; saving keeps the bytes.", None),
-                        Notice::FellBack => ("Not valid UTF-8: opened as Windows-1252, so no byte is changed on save.", None),
-                        Notice::MixedEol => ("Mixed line endings: saving writes them all the same way (see the status bar).", None),
+                        Notice::DiskChangedDirty => {
+                            ("This file changed on disk, and you have unsaved edits.", Some("Reload from disk"))
+                        }
+                        Notice::DiskGone => {
+                            ("This file is gone from disk (or unreadable). Saving writes it again.", None)
+                        }
+                        Notice::Binary => {
+                            ("This looks like a binary file. It is shown byte for byte; saving keeps the bytes.", None)
+                        }
+                        Notice::FellBack => {
+                            ("Not valid UTF-8: opened as Windows-1252, so no byte is changed on save.", None)
+                        }
+                        Notice::MixedEol => {
+                            ("Mixed line endings: saving writes them all the same way (see the status bar).", None)
+                        }
                     };
-                    egui::Panel::top(egui::Id::new(("notice", i))).show_separator_line(false).frame(egui::Frame::new().fill(p.accent_soft).inner_margin(egui::Margin::symmetric(14, 6))).show(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(text).color(p.ink2));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.small_button("Dismiss").clicked() {
-                                    dismiss = Some(i);
-                                }
-                                if let Some(a) = act {
-                                    if ui.small_button(a).clicked() {
-                                        action = Some(i);
+                    egui::Panel::top(format!("notice{i}"))
+                        .show_separator_line(false)
+                        .frame(egui::Frame::new().fill(p.accent_soft).inner_margin(egui::Margin::symmetric(14, 6)))
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(text).color(p.ink2));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("Dismiss").clicked() {
+                                        dismiss = Some(i);
                                     }
-                                }
+                                    if let Some(a) = act {
+                                        if ui.small_button(a).clicked() {
+                                            action = Some(i);
+                                        }
+                                    }
+                                });
                             });
                         });
-                    });
                 }
                 if let Some(i) = action {
                     reload = Some(active_i);
@@ -851,7 +970,13 @@ impl App {
                 } else if let Some(i) = dismiss {
                     t.notices.remove(i);
                 }
-                let cx = Ctx { s: &settings, dark, matches: if find_open { &visible } else { &[] }, active_match: t.doc.sels.last().map(|s| s.range()), keyboard_elsewhere };
+                let cx = Ctx {
+                    s: &settings,
+                    dark,
+                    matches: if find_open { &visible } else { &[] },
+                    active_match: t.doc.sels.last().map(|s| s.range()),
+                    keyboard_elsewhere,
+                };
                 let o = editor::text_editor(ui, t, &cx);
                 font_delta = o.font_delta;
                 clicked = o.clicked;
@@ -892,7 +1017,7 @@ impl App {
     fn shortcuts(&mut self, ui: &mut egui::Ui) {
         use egui::{Key, KeyboardShortcut as K, Modifiers as M};
         let ctx = ui.ctx().clone();
-        let mut hit = |m: M, k: Key| ctx.input_mut(|i| i.consume_shortcut(&K::new(m, k)));
+        let hit = |m: M, k: Key| ctx.input_mut(|i| i.consume_shortcut(&K::new(m, k)));
         let cmd = M::COMMAND;
         let cmd_shift = M::COMMAND | M::SHIFT;
         if self.modal.is_some() || self.picker.is_some() {
@@ -902,7 +1027,10 @@ impl App {
             self.new_tab();
         }
         if hit(cmd, Key::O) {
-            let dir = self.tab().and_then(|t| t.path.as_deref().and_then(|p| p.parent()).map(Path::to_path_buf)).unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")));
+            let dir = self
+                .tab()
+                .and_then(|t| t.path.as_deref().and_then(|p| p.parent()).map(Path::to_path_buf))
+                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")));
             self.picker = Some(Picker::new(&self.ctx, Mode::Open, dir, String::new()));
         }
         if hit(cmd_shift, Key::S) {

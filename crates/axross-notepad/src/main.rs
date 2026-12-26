@@ -7,18 +7,24 @@
 //! axross-notepad --debug          log to the terminal, stay in it
 //! ```
 #![deny(unsafe_code)]
+// (the let-chain form of nested `if let` reads worse in the polling code)
+#![allow(clippy::collapsible_if, clippy::collapsible_match, clippy::too_many_arguments, clippy::type_complexity)]
 
 mod app;
 mod bg;
 mod chrome;
 #[allow(dead_code)]
+#[rustfmt::skip]
 mod desktop_entry;
 #[allow(unsafe_code)]
 mod detach;
 #[allow(dead_code, unsafe_code)]
+#[rustfmt::skip]
 mod diag;
 mod editor;
 mod find;
+#[cfg(test)]
+mod gui_tests;
 mod picker;
 #[cfg(test)]
 mod shot;
@@ -120,8 +126,15 @@ fn main() -> eframe::Result<()> {
     // (a panic's text could carry text of the file being edited)
     cfg.panic_text = false;
     diag::init(cfg);
-    let files: Vec<PathBuf> = files.into_iter().map(|f| if f.is_absolute() { f } else { std::env::current_dir().map(|d| d.join(&f)).unwrap_or(f) }).collect();
-    let mut viewport = egui::ViewportBuilder::default().with_title("axross-notepad").with_app_id(ENTRY.id).with_inner_size([1180.0, 760.0]).with_min_inner_size([520.0, 320.0]);
+    let files: Vec<PathBuf> = files
+        .into_iter()
+        .map(|f| if f.is_absolute() { f } else { std::env::current_dir().map(|d| d.join(&f)).unwrap_or(f) })
+        .collect();
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("axross-notepad")
+        .with_app_id(ENTRY.id)
+        .with_inner_size([1180.0, 760.0])
+        .with_min_inner_size([520.0, 320.0]);
     if let Some(i) = window_icon() {
         viewport = viewport.with_icon(i);
     }

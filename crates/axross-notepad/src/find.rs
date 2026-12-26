@@ -5,9 +5,9 @@
 use std::ops::Range;
 use std::sync::atomic::AtomicBool;
 
-use axross_notepad_core::search::{self, Options};
 use axross_notepad_core::regex::Regex;
 use axross_notepad_core::ropey::Rope;
+use axross_notepad_core::search::{self, Options};
 
 use crate::bg::Bg;
 
@@ -67,14 +67,22 @@ impl Find {
 /// Find the next (or previous) match from a char position, wrapping once.
 pub fn spawn_step(ctx: &egui::Context, rope: Rope, re: Regex, from: usize, forward: bool) -> Bg<Step> {
     Bg::spawn(ctx, "find", move |cancel: &AtomicBool| {
-        let first = if forward { search::find_next(&rope, &re, from, cancel) } else { search::find_prev(&rope, &re, from, cancel) };
+        let first = if forward {
+            search::find_next(&rope, &re, from, cancel)
+        } else {
+            search::find_prev(&rope, &re, from, cancel)
+        };
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
             return Step::Cancelled;
         }
         if let Some(range) = first {
             return Step::Found { range, wrapped: false };
         }
-        let second = if forward { search::find_next(&rope, &re, 0, cancel) } else { search::find_prev(&rope, &re, rope.len_chars(), cancel) };
+        let second = if forward {
+            search::find_next(&rope, &re, 0, cancel)
+        } else {
+            search::find_prev(&rope, &re, rope.len_chars(), cancel)
+        };
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
             return Step::Cancelled;
         }
@@ -92,6 +100,13 @@ pub fn spawn_count(ctx: &egui::Context, rope: Rope, re: Regex) -> Bg<(usize, boo
     })
 }
 
-pub fn spawn_replace_all(ctx: &egui::Context, rope: Rope, version: u64, re: Regex, template: String, expand: bool) -> Bg<(u64, Vec<(Range<usize>, String)>)> {
+pub fn spawn_replace_all(
+    ctx: &egui::Context,
+    rope: Rope,
+    version: u64,
+    re: Regex,
+    template: String,
+    expand: bool,
+) -> Bg<(u64, Vec<(Range<usize>, String)>)> {
     Bg::spawn(ctx, "replace", move |cancel| (version, search::replace_all_edits(&rope, &re, &template, expand, cancel)))
 }
