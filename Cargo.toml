@@ -9,6 +9,7 @@ license = "Apache-2.0"
 rust-version = "1.95"
 repository = "https://github.com/c0decave/axross-notepad"
 authors = ["c0decave"]
+homepage = "https://github.com/c0decave/axross-notepad"
 
 # Every dependency goes through the supply-chain gate (docs/DESIGN.md section 12,
 # security/supply-chain-cargo.toml): reviewed per version, at least 14 days

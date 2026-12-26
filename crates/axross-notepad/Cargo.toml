@@ -7,6 +7,9 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 authors.workspace = true
+homepage.workspace = true
+readme = "README.md"
+include = ["src/**", "packaging/**", "samples/**", "LICENSE", "README.md"]
 keywords = ["editor", "text-editor", "egui", "tree-sitter"]
 categories = ["text-editors", "gui"]
 

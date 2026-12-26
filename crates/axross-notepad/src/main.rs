@@ -48,18 +48,18 @@ use axross_notepad_core::session::Store;
 
 pub static ENTRY: desktop_entry::Entry = desktop_entry::Entry {
     id: "io.github.c0decave.axross-notepad",
-    desktop: include_str!("../../../packaging/io.github.c0decave.axross-notepad.desktop"),
+    desktop: include_str!("../packaging/io.github.c0decave.axross-notepad.desktop"),
     pngs: &[
-        (16, include_bytes!("../../../packaging/icons/hicolor/16x16/apps/io.github.c0decave.axross-notepad.png")),
-        (24, include_bytes!("../../../packaging/icons/hicolor/24x24/apps/io.github.c0decave.axross-notepad.png")),
-        (32, include_bytes!("../../../packaging/icons/hicolor/32x32/apps/io.github.c0decave.axross-notepad.png")),
-        (48, include_bytes!("../../../packaging/icons/hicolor/48x48/apps/io.github.c0decave.axross-notepad.png")),
-        (64, include_bytes!("../../../packaging/icons/hicolor/64x64/apps/io.github.c0decave.axross-notepad.png")),
-        (128, include_bytes!("../../../packaging/icons/hicolor/128x128/apps/io.github.c0decave.axross-notepad.png")),
-        (256, include_bytes!("../../../packaging/icons/hicolor/256x256/apps/io.github.c0decave.axross-notepad.png")),
-        (512, include_bytes!("../../../packaging/icons/hicolor/512x512/apps/io.github.c0decave.axross-notepad.png")),
+        (16, include_bytes!("../packaging/icons/hicolor/16x16/apps/io.github.c0decave.axross-notepad.png")),
+        (24, include_bytes!("../packaging/icons/hicolor/24x24/apps/io.github.c0decave.axross-notepad.png")),
+        (32, include_bytes!("../packaging/icons/hicolor/32x32/apps/io.github.c0decave.axross-notepad.png")),
+        (48, include_bytes!("../packaging/icons/hicolor/48x48/apps/io.github.c0decave.axross-notepad.png")),
+        (64, include_bytes!("../packaging/icons/hicolor/64x64/apps/io.github.c0decave.axross-notepad.png")),
+        (128, include_bytes!("../packaging/icons/hicolor/128x128/apps/io.github.c0decave.axross-notepad.png")),
+        (256, include_bytes!("../packaging/icons/hicolor/256x256/apps/io.github.c0decave.axross-notepad.png")),
+        (512, include_bytes!("../packaging/icons/hicolor/512x512/apps/io.github.c0decave.axross-notepad.png")),
     ],
-    svg: include_bytes!("../../../packaging/icons/hicolor/scalable/apps/io.github.c0decave.axross-notepad.svg"),
+    svg: include_bytes!("../packaging/icons/hicolor/scalable/apps/io.github.c0decave.axross-notepad.svg"),
     legacy_ids: &[],
 };
 

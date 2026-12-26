@@ -188,11 +188,11 @@ mod tests {
     use super::*;
     use crate::app::App;
 
-    pub const RUST: &str = include_str!("../../../docs/samples/buffer.rs");
-    pub const PY: &str = include_str!("../../../docs/samples/report.py");
-    pub const TOML: &str = include_str!("../../../docs/samples/Cargo.toml.txt");
-    pub const MD: &str = include_str!("../../../docs/samples/notes.md");
-    pub const INVENTORY: &str = include_str!("../../../docs/samples/inventory.rs");
+    pub const RUST: &str = include_str!("../samples/buffer.rs");
+    pub const PY: &str = include_str!("../samples/report.py");
+    pub const TOML: &str = include_str!("../samples/Cargo.toml.txt");
+    pub const MD: &str = include_str!("../samples/notes.md");
+    pub const INVENTORY: &str = include_str!("../samples/inventory.rs");
 
     pub struct Shot {
         pub ctx: egui::Context,

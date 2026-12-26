@@ -7,6 +7,11 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 authors.workspace = true
+homepage.workspace = true
+readme = "README.md"
+include = ["src/**", "queries/**", "tests/**", "!tests/third_party_licenses.rs", "LICENSE", "README.md"]
+keywords = ["editor", "rope", "tree-sitter", "text-editor"]
+categories = ["text-editors"]
 
 [[bin]]
 name = "axn-highlight-helper"
