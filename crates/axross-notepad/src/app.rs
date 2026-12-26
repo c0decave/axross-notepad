@@ -812,6 +812,15 @@ impl App {
             }
         }
         // find
+        if self.find.poll_compile(&self.ctx.clone()) && !self.find.opts.pattern.is_empty() {
+            // incremental: jump to the first match from the start of the selection
+            if let Some(Body::Text(t)) = self.tabs.get_mut(self.active).map(|t| &mut t.body) {
+                let s = t.doc.primary_mut();
+                s.head = s.start();
+                s.anchor = s.head;
+            }
+            self.find_step(true);
+        }
         self.poll_find();
         self.poll_more();
         // disk changes
@@ -1052,7 +1061,7 @@ impl App {
         if !self.find.open {
             return;
         }
-        let Some(re) = self.find.compile().cloned() else {
+        let Some(re) = self.find.current().cloned() else {
             self.find.total = None;
             self.find.visible.clear();
             return;

@@ -254,6 +254,25 @@ impl Document {
         self.clean_at != Some(self.undo.len())
     }
 
+    /// The text counts as changed (it holds something that is not on disk).
+    pub fn mark_dirty(&mut self) {
+        self.clean_at = None;
+    }
+
+    /// Turn every `\r\n` and lone `\r` into `\n` (one undoable step): the line endings of a
+    /// file that was kept as it is are then the ones of the chosen style. False if there was none.
+    pub fn normalize_line_endings(&mut self) -> bool {
+        if self.rope.chars().all(|c| c != '\r') {
+            return false;
+        }
+        let old = self.rope.to_string();
+        let new = old.replace("\r\n", "\n").replace('\r', "\n");
+        let n = self.len_chars();
+        self.set_sels(vec![Sel::caret(0)]);
+        self.apply(vec![(0..n, new)], Kind::Other, Some(vec![Sel::caret(0)]));
+        true
+    }
+
     pub fn mark_clean(&mut self) {
         self.clean_at = Some(self.undo.len());
     }
@@ -731,8 +750,8 @@ impl Document {
                 let mut t = String::from("\n");
                 if self.auto_indent {
                     let (line, col) = self.line_col(s.start());
-                    let text = self.line_text(line);
-                    t.extend(text.chars().take(col).take_while(|c| *c == ' ' || *c == '\t'));
+                    // (the leading blanks only: a huge line is never copied)
+                    t.extend(self.rope.line(line).chars().take(col).take_while(|c| *c == ' ' || *c == '\t'));
                 }
                 (s.range(), t)
             })
@@ -751,10 +770,9 @@ impl Document {
                 } else if s.head > 0 {
                     // inside leading spaces: back to the previous indent stop
                     let (line, col) = self.line_col(s.head);
-                    let text = self.line_text(line);
                     if let Indent::Spaces(n) = self.indent {
                         let n = n as usize;
-                        if col > 0 && text.chars().take(col).all(|c| c == ' ') {
+                        if col > 0 && self.rope.line(line).chars().take(col).all(|c| c == ' ') {
                             let back = if col % n == 0 { n } else { col % n };
                             return Some((s.head - back..s.head, String::new()));
                         }
@@ -854,11 +872,11 @@ impl Document {
                     edits.push((start..start, unit.clone()));
                 }
             } else {
-                let text = self.line_text(l);
-                let n = if text.starts_with('\t') {
+                let mut it = self.rope.line(l).chars();
+                let n = if self.rope.line(l).chars().next() == Some('\t') {
                     1
                 } else {
-                    text.chars().take(unit.len()).take_while(|c| *c == ' ').count()
+                    it.by_ref().take(unit.len()).take_while(|c| *c == ' ').count()
                 };
                 if n > 0 {
                     edits.push((start..start + n, String::new()));
@@ -911,11 +929,20 @@ impl Document {
         }
         lines.sort_unstable();
         lines.dedup();
-        let texts: Vec<String> = lines.iter().map(|&l| self.line_text(l)).collect();
-        let all = texts.iter().filter(|t| !t.trim().is_empty()).all(|t| t.trim_start().starts_with(c));
+        // (the start of each line is enough: a huge line is never copied)
+        const HEAD: usize = 4096;
+        let heads: Vec<(String, bool)> = lines
+            .iter()
+            .map(|&l| {
+                let h: String = self.rope.line(l).chars().take(HEAD).take_while(|c| *c != '\n').collect();
+                let blank = h.trim().is_empty() && self.line_len(l) <= HEAD;
+                (h, blank)
+            })
+            .collect();
+        let all = heads.iter().filter(|(_, b)| !b).all(|(t, _)| t.trim_start().starts_with(c));
         let mut edits = vec![];
-        for (&l, t) in lines.iter().zip(&texts) {
-            if t.trim().is_empty() {
+        for (&l, (t, blank)) in lines.iter().zip(&heads) {
+            if *blank {
                 continue;
             }
             let ls = self.rope.line_to_char(l);
@@ -1108,8 +1135,7 @@ impl Document {
                     }
                 }
                 Motion::Home => {
-                    let text = self.line_text(line);
-                    let first = text.chars().take_while(|c| *c == ' ' || *c == '\t').count();
+                    let first = self.rope.line(line).chars().take_while(|c| *c == ' ' || *c == '\t').count();
                     let ls = self.rope.line_to_char(line);
                     if col == first { ls } else { ls + first }
                 }
@@ -1580,5 +1606,38 @@ mod tests {
         // and the ordinary way still works on the same history
         assert!(d.undo());
         assert_eq!(d.text(), text);
+    }
+
+    #[test]
+    fn commands_on_one_huge_line_stay_quick() {
+        // 20 million characters on one line: nothing may walk or copy it for a single keystroke
+        let text = "ab cd\t".repeat(3_400_000);
+        let mut d = Document::from_str(&text);
+        d.indent = Indent::Spaces(4);
+        let n = d.len_chars();
+        let mut time = |what: &str, f: &mut dyn FnMut(&mut Document)| {
+            let t = Instant::now();
+            f(&mut d);
+            let e = t.elapsed();
+            assert!(e < Duration::from_millis(600), "{what} took {e:?} on a huge line");
+        };
+        time("end", &mut |d| {
+            d.sels = vec![Sel::caret(n)];
+            d.move_sels(Motion::End, false, 10);
+        });
+        time("home", &mut |d| d.move_sels(Motion::Home, false, 10));
+        time("type", &mut |d| d.insert_text("x"));
+        time("backspace", &mut |d| d.backspace());
+        time("enter", &mut |d| {
+            d.sels = vec![Sel::caret(n / 2)];
+            d.newline();
+        });
+        time("undo", &mut |d| {
+            d.undo();
+        });
+        time("comment", &mut |d| {
+            d.sels = vec![Sel::caret(5)];
+            d.toggle_comment("//");
+        });
     }
 }

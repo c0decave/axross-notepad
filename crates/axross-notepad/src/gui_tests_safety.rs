@@ -220,3 +220,62 @@ fn a_session_that_does_not_parse_brings_the_unsaved_texts_back() {
     h.state_mut().persist_now();
     assert!(std::fs::read_dir(store.join("backups")).unwrap().count() >= 1, "the backup is still there");
 }
+
+#[test]
+fn a_single_line_of_millions_of_characters_keeps_every_frame_short() {
+    let env = Env::new("longline");
+    let line = "key\t= \"value\", ".repeat(1_200_000);
+    let f = env.file("long.json", line.as_bytes());
+    let mut h = harness(&env, false);
+    h.state_mut().open_path(&f);
+    until(&mut h, "load", 60, FRAME, |a| matches!(a.tabs[0].body, Body::Text(_)));
+    h.run_steps(3);
+    // to the end, type, select to the start, a click far to the right: all of it per frame
+    for (m, k) in [
+        (egui::Modifiers::COMMAND, egui::Key::End),
+        (egui::Modifiers::NONE, egui::Key::ArrowLeft),
+        (egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Home),
+        (egui::Modifiers::NONE, egui::Key::Home),
+    ] {
+        h.key_press_modifiers(m, k);
+        let d = step(&mut h);
+        assert!(d < Duration::from_millis(300), "{k:?} took {d:?}");
+        let d = step(&mut h);
+        assert!(d < Duration::from_millis(300), "the frame after {k:?} took {d:?}");
+    }
+    h.event(egui::Event::Text("x".into()));
+    let d = step(&mut h);
+    assert!(d < Duration::from_millis(300), "typing took {d:?}");
+    until(
+        &mut h,
+        "the helper answers",
+        30,
+        FRAME,
+        |a| matches!(&a.tabs[0].body, Body::Text(t) if t.hl.has_tree() || t.hl.failed().is_some()),
+    );
+}
+
+#[test]
+fn a_heavy_regex_compiles_on_a_worker_not_in_the_frame() {
+    let env = Env::new("regexworker");
+    let mut h = harness(&env, false);
+    h.state_mut().new_tab();
+    h.run_steps(2);
+    type_text_(&mut h, "some text to search through\n");
+    h.state_mut().open_find(false);
+    h.state_mut().find.opts.regex = true;
+    h.state_mut().find.opts.pattern = r"(\w{50}){10}|[\p{L}\p{N}]{500}".into();
+    h.state_mut().find.on_changed();
+    let t0 = Instant::now();
+    while h.state().find.compiled_for.as_ref() != Some(&h.state().find.opts) {
+        assert!(t0.elapsed() < Duration::from_secs(30), "never compiled");
+        let d = step(&mut h);
+        assert!(d < Duration::from_millis(100), "a frame took {d:?} while the pattern compiled");
+        std::thread::sleep(Duration::from_millis(3));
+    }
+}
+
+fn type_text_(h: &mut H, s: &str) {
+    h.event(egui::Event::Text(s.into()));
+    h.step();
+}

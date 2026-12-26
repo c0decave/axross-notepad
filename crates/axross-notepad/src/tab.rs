@@ -95,7 +95,7 @@ impl Default for View {
 }
 
 pub struct SpanCache {
-    pub key: (u64, u64, usize, usize, usize),
+    pub key: (u64, u64, usize, usize, usize, i64),
     pub spans: Vec<Span>,
 }
 

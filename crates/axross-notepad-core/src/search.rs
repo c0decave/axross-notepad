@@ -32,7 +32,8 @@ impl Options {
         RegexBuilder::new(&p)
             .case_insensitive(!self.case_sensitive)
             .multi_line(true)
-            .size_limit(32 << 20)
+            .size_limit(4 << 20)
+            .dfa_size_limit(16 << 20)
             .build()
             .map_err(|e| {
                 let s = e.to_string();
@@ -48,7 +49,8 @@ impl Options {
             .case_insensitive(!self.case_sensitive)
             .multi_line(true)
             .unicode(true)
-            .size_limit(32 << 20)
+            .size_limit(4 << 20)
+            .dfa_size_limit(16 << 20)
             .build()
             .map_err(|e| e.to_string())
     }

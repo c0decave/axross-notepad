@@ -64,6 +64,22 @@ pub fn col_at_vcol(line: impl Iterator<Item = char>, tab: usize, v: usize) -> us
     n
 }
 
+/// A line longer than this is laid out one cell per character (no tab stops, no wide
+/// characters): the visual column of a position on a 100 MB line would otherwise cost a walk
+/// over the whole line every frame.
+pub const LONG_LINE: usize = 20_000;
+
+/// [`vcol_of`] for line `l` of the document (O(1) on a long line).
+pub fn vcol_of_line(doc: &Document, l: usize, tab: usize, col: usize) -> usize {
+    if doc.line_len(l) > LONG_LINE { col } else { vcol_of(line_chars(doc, l), tab, col) }
+}
+
+/// [`col_at`] for line `l` (O(1) on a long line).
+pub fn col_at_line(doc: &Document, l: usize, tab: usize, x: f32) -> usize {
+    let n = doc.line_len(l);
+    if n > LONG_LINE { ((x + 0.5).max(0.0) as usize).min(n) } else { col_at(line_chars(doc, l), tab, x) }
+}
+
 pub fn line_chars(doc: &Document, l: usize) -> impl Iterator<Item = char> + '_ {
     let n = doc.line_len(l);
     doc.rope.line(l).chars().take(n)

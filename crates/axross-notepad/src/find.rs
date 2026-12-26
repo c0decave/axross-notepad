@@ -29,6 +29,11 @@ pub struct Find {
     pub visible_key: Option<(u64, usize, usize, Options)>,
     pub replace_all: Option<Bg<(u64, Vec<(Range<usize>, String)>)>>,
     pub regex: Option<Regex>,
+    /// The options `regex` and `error` were made for.
+    pub compiled_for: Option<Options>,
+    /// A compile on a worker (a heavy pattern never stops a frame), started after a short pause in typing.
+    pub compile_job: Option<Bg<(Options, Result<Regex, String>)>>,
+    pub compile_due: Option<std::time::Instant>,
 }
 
 pub enum Step {
@@ -38,25 +43,84 @@ pub enum Step {
 }
 
 impl Find {
+    /// The compiled search for the current options (made now, only if no worker has done it yet:
+    /// for a key that asks for a result at once; the cache makes a second call free).
     pub fn compile(&mut self) -> Option<&Regex> {
         if self.opts.pattern.is_empty() {
             self.error = None;
             self.regex = None;
+            self.compiled_for = None;
             return None;
         }
-        match self.opts.compile() {
+        if self.compiled_for.as_ref() != Some(&self.opts) {
+            let r = self.opts.compile();
+            self.set_compiled(self.opts.clone(), r);
+        }
+        self.regex.as_ref()
+    }
+
+    /// The compiled search if it is for the current options; never compiles (a worker is asked to).
+    pub fn current(&mut self) -> Option<&Regex> {
+        if self.opts.pattern.is_empty() {
+            return None;
+        }
+        if self.compiled_for.as_ref() != Some(&self.opts) {
+            if self.compile_due.is_none() && self.compile_job.is_none() {
+                self.on_changed();
+            }
+            return None;
+        }
+        self.regex.as_ref()
+    }
+
+    fn set_compiled(&mut self, o: Options, r: Result<Regex, String>) {
+        match r {
             Ok(r) => {
                 self.error = None;
-                if self.regex.as_ref().map(|x| x.as_str()) != Some(r.as_str()) {
-                    self.regex = Some(r);
-                }
+                self.regex = Some(r);
             }
             Err(e) => {
                 self.error = Some(e);
                 self.regex = None;
             }
         }
-        self.regex.as_ref()
+        self.compiled_for = Some(o);
+    }
+
+    /// The pattern or an option was edited: compile it on a worker after a pause.
+    pub fn on_changed(&mut self) {
+        self.compile_job = None;
+        self.compile_due = Some(std::time::Instant::now() + std::time::Duration::from_millis(120));
+        self.visible_key = None;
+    }
+
+    /// Start or collect the worker compile. True when a fresh pattern is ready (run the incremental search).
+    pub fn poll_compile(&mut self, ctx: &egui::Context) -> bool {
+        if let Some(due) = self.compile_due {
+            if std::time::Instant::now() >= due {
+                self.compile_due = None;
+                if self.opts.pattern.is_empty() {
+                    self.error = None;
+                    self.regex = None;
+                    self.compiled_for = None;
+                } else if self.compiled_for.as_ref() != Some(&self.opts) {
+                    let o = self.opts.clone();
+                    self.compile_job = Some(Bg::spawn(ctx, "regex", move |_| (o.clone(), o.compile())));
+                }
+            } else {
+                ctx.request_repaint_after(due - std::time::Instant::now());
+            }
+        }
+        if let Some(j) = self.compile_job.as_mut() {
+            if let Some((o, r)) = j.poll() {
+                self.compile_job = None;
+                if o == self.opts {
+                    self.set_compiled(o, r);
+                    return self.error.is_none();
+                }
+            }
+        }
+        false
     }
 
     pub fn busy(&self) -> bool {

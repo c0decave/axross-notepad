@@ -85,9 +85,20 @@ pub fn cells(line: impl Iterator<Item = char>, tab: usize, v0: usize, v1: usize)
     out
 }
 
-pub use axross_notepad_core::cols::{col_at, vcol_of};
+pub use axross_notepad_core::cols::vcol_of;
 
-use axross_notepad_core::cols::line_chars;
+/// The cells of line `l` in the visual columns `v0..v1`; a long line is windowed, not walked.
+fn cells_of_line(doc: &axross_notepad_core::doc::Document, l: usize, tab: usize, v0: usize, v1: usize) -> Vec<Cell> {
+    let n = doc.line_len(l);
+    if n <= LONG_LINE {
+        return cells(line_chars(doc, l), tab, v0, v1);
+    }
+    let ls = doc.rope.line_to_char(l);
+    let (a, b) = (v0.min(n), v1.min(n));
+    doc.rope.slice(ls + a..ls + b).chars().enumerate().map(|(i, ch)| Cell { ch, col: a + i, v: a + i, w: 1 }).collect()
+}
+
+use axross_notepad_core::cols::{LONG_LINE, col_at_line, line_chars, vcol_of_line};
 
 const BM_W: f32 = 14.0;
 const FOLD_W: f32 = 18.0;
@@ -307,11 +318,11 @@ fn paint_cells(
             continue;
         }
         if simple && !run.is_empty() && class == run_class && c.v == next_v {
-            run.push(c.ch);
+            run.push(shown(c.ch));
         } else {
             flush(&mut run, run_v, run_class);
             if simple || (c.ch as u32) < 0x300 {
-                run.push(c.ch);
+                run.push(shown(c.ch));
                 run_v = c.v;
                 run_class = class;
             } else if !c.ch.is_control() {
@@ -331,6 +342,15 @@ fn paint_cells(
 }
 
 // ------------------------------------------------------------------------ the text editor
+
+/// A control character (a CR kept in a text, a NUL of a binary file) is drawn as its symbol.
+fn shown(c: char) -> char {
+    match c as u32 {
+        n @ 0..=0x1F if c != '\t' => char::from_u32(0x2400 + n).unwrap_or(c),
+        0x7F => '\u{2421}',
+        _ => c,
+    }
+}
 
 /// The first visible line of the view and the fraction of it that is scrolled off.
 pub fn view_first(top: f64, hidden: &Hidden, lines: usize) -> (usize, f32) {
@@ -437,7 +457,8 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     let last = rows.last().map(|l| l + 1).unwrap_or(first);
     let origin_y = g.text.top() - frac * m.lh;
     // highlight spans of the visible lines (cached while nothing changes); a fold in view splits them
-    let key = (t.hl.generation, t.doc.version, first, last, hidden_hash(&t.hidden));
+    let key =
+        (t.hl.generation, t.doc.version, first, last, hidden_hash(&t.hidden), (t.view.left_px / (m.cw * 16.0)) as i64);
     if t.view.span_cache.as_ref().map(|c| c.key) != Some(key) {
         let mut spans = vec![];
         let mut i = 0;
@@ -447,8 +468,17 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
                 j += 1;
             }
             let (l0, l1) = (rows[i], rows[j] + 1);
-            let b0 = t.doc.rope.line_to_byte(l0);
-            let b1 = if l1 >= lines { t.doc.rope.len_bytes() } else { t.doc.rope.line_to_byte(l1) };
+            let mut b0 = t.doc.rope.line_to_byte(l0);
+            let mut b1 = if l1 >= lines { t.doc.rope.len_bytes() } else { t.doc.rope.line_to_byte(l1) };
+            if l1 == l0 + 1 && t.doc.line_len(l0) > LONG_LINE {
+                // one huge line: only the columns on screen are coloured
+                let ls = t.doc.rope.line_to_char(l0);
+                let ll = t.doc.line_len(l0);
+                let c0 = (t.view.left_px / m.cw) as usize;
+                let c1 = c0 + (g.text.width() / m.cw) as usize + 2;
+                b0 = t.doc.rope.char_to_byte(ls + c0.saturating_sub(64).min(ll));
+                b1 = t.doc.rope.char_to_byte(ls + (c1 + 64).min(ll));
+            }
             spans.extend(t.hl.spans(&t.doc.rope, b0..b1));
             i = j + 1;
         }
@@ -477,8 +507,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         // marks, search matches and selections on this line
         let ls = t.doc.rope.line_to_char(l);
         let ll = t.doc.line_len(l);
-        let x_of_col =
-            |col: usize| g.text.left() + vcol_of(line_chars(&t.doc, l), tab, col) as f32 * m.cw - t.view.left_px;
+        let x_of_col = |col: usize| g.text.left() + vcol_of_line(&t.doc, l, tab, col) as f32 * m.cw - t.view.left_px;
         let band = |r: &Range<usize>, col: Color32, inset: f32, rounding: u8| {
             if r.end > ls && r.start <= ls + ll {
                 let (a, b) = (r.start.max(ls) - ls, (r.end.min(ls + ll)) - ls);
@@ -513,7 +542,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
             );
         }
         // the text
-        let cl = cells(line_chars(&t.doc, l), tab, v0, v1);
+        let cl = cells_of_line(&t.doc, l, tab, v0, v1);
         if let Some(c0) = cl.first() {
             let c1 = cl.last().unwrap().col + 1;
             let classes = classes_for_line(&t.doc.rope, spans, l, c0.col..c1);
@@ -532,7 +561,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
                 text_clip,
             );
         }
-        let line_v = if ll < 4000 { vcol_of(line_chars(&t.doc, l), tab, ll) } else { v1 };
+        let line_v = if ll < 4000 { vcol_of_line(&t.doc, l, tab, ll) } else { v1 };
         max_v = max_v.max(line_v);
         // a folded line: how much is behind it
         let fold = t.folds.binary_search_by_key(&l, |f| f.start).ok().map(|i| t.folds[i]);
@@ -600,7 +629,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
             for (i, s) in sels.iter().enumerate() {
                 let (l, c) = t.doc.line_col(s.head);
                 let Some(ri) = rows.iter().position(|r| *r == l) else { continue };
-                let x = g.text.left() + vcol_of(line_chars(&t.doc, l), tab, c) as f32 * m.cw - t.view.left_px;
+                let x = g.text.left() + vcol_of_line(&t.doc, l, tab, c) as f32 * m.cw - t.view.left_px;
                 let y = origin_y + ri as f32 * m.lh;
                 let primary = i + 1 == sels.len();
                 let col = if primary { p.accent } else { p.accent.gamma_multiply(0.75) };
@@ -676,7 +705,7 @@ fn reveal(t: &mut TextTab, m: &Metrics, g: &Geo, tab: usize) {
             t.view.top = t.hidden.line_before_rows(l, page.saturating_sub(1)) as f64;
         }
     }
-    let x = vcol_of(line_chars(&t.doc, l), tab, c) as f32 * m.cw;
+    let x = vcol_of_line(&t.doc, l, tab, c) as f32 * m.cw;
     let w = g.text.width();
     if x < t.view.left_px + m.cw * 2.0 {
         t.view.left_px = (x - m.cw * 6.0).max(0.0);
@@ -697,7 +726,7 @@ fn pos_at(t: &TextTab, m: &Metrics, g: &Geo, tab: usize, pos: Pos2) -> (usize, (
     }
     .min(lines - 1);
     let x = (pos.x - g.text.left() + t.view.left_px) / m.cw;
-    let col = col_at(line_chars(&t.doc, l), tab, x.max(0.0));
+    let col = col_at_line(&t.doc, l, tab, x.max(0.0));
     let vx = x.round().max(0.0) as usize;
     (t.doc.rope.line_to_char(l) + col.min(t.doc.line_len(l)), (l, vx))
 }
@@ -869,7 +898,7 @@ fn block_key(t: &mut TextTab, key: Key, tab: usize) {
     } else {
         let h = Some(doc.primary()).map(|s| s.head).unwrap_or(0);
         let (l, c) = doc.line_col(h);
-        let corner = (l, vcol_of(line_chars(doc, l), tab, c));
+        let corner = (l, vcol_of_line(doc, l, tab, c));
         (corner, corner)
     };
     match key {
@@ -880,7 +909,7 @@ fn block_key(t: &mut TextTab, key: Key, tab: usize) {
         Key::Home => head.1 = 0,
         Key::End => {
             let (lo, hi) = (a.0.min(head.0), a.0.max(head.0));
-            head.1 = (lo..=hi).map(|l| vcol_of(line_chars(doc, l), tab, doc.line_len(l))).max().unwrap_or(0);
+            head.1 = (lo..=hi).map(|l| vcol_of_line(doc, l, tab, doc.line_len(l))).max().unwrap_or(0);
         }
         _ => {}
     }

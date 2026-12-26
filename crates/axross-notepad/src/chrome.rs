@@ -850,18 +850,8 @@ pub fn find_bar(app: &mut App, ui: &mut Ui) {
         }
     }
     if changed {
-        app.find.compile();
-        app.find.visible_key = None;
-        // incremental: jump to the first match from the start of the selection
-        if app.find.error.is_none() && !app.find.opts.pattern.is_empty() {
-            if let Some(Body::Text(t)) = app.tabs.get_mut(app.active).map(|t| &mut t.body) {
-                if let Some(s) = Some(t.doc.primary_mut()) {
-                    s.head = s.start();
-                    s.anchor = s.head;
-                }
-            }
-            app.find_step(true);
-        }
+        // (compiled on a worker after a pause; the incremental jump follows in `App::poll_compile`)
+        app.find.on_changed();
     }
     if let Some(f) = next {
         app.find_step(f);
