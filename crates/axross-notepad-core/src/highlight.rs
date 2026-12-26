@@ -91,7 +91,8 @@ impl Remap {
             return Remap::Hunks(hunks);
         }
         // descending: each edit ends at or before the start of the one before; it is in old coordinates
-        if es.windows(2).all(|w| w[1].old_end_byte <= w[0].start_byte) {
+        // (two edits at one start, an empty insertion and a range, order the caret ambiguously: not planned, the spans are re-queried)
+        if es.windows(2).all(|w| w[1].old_end_byte <= w[0].start_byte && w[1].start_byte != w[0].start_byte) {
             let mut delta: isize = 0;
             for e in es.iter().rev() {
                 let new_start = (e.start_byte as isize + delta).max(0) as usize;
@@ -725,6 +726,23 @@ mod tests {
                 assert_eq!(plan.map(p), naive(p, &es), "round {round}, position {p}");
             }
         }
+    }
+
+    #[test]
+    fn two_edits_at_one_start_are_not_planned_but_dropped() {
+        let e = |s: usize, o: usize, n: usize| InputEdit {
+            start_byte: s,
+            old_end_byte: o,
+            new_end_byte: n,
+            start_position: Point { row: 0, column: s },
+            old_end_position: Point { row: 0, column: o },
+            new_end_position: Point { row: 0, column: n },
+        };
+        // nine descending edits; the last two share the start 0 (an empty insert and a range edit)
+        let mut es: Vec<InputEdit> = (1..=7).rev().map(|i| e(i * 20, i * 20 + 2, i * 20 + 1)).collect();
+        es.push(e(0, 5, 3));
+        es.push(e(0, 0, 4));
+        assert!(matches!(Remap::plan(es.iter()), Remap::Drop));
     }
 
     /// The reviewer's N3: 20 000 carets typing on a 3 000-line file froze the window for 2.4 s.

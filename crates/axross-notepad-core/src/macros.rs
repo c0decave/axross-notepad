@@ -109,6 +109,38 @@ pub enum Repeat {
 /// A macro never grows the text past this many characters (a pass that adds text per caret doubles it).
 pub const MAX_CHARS: usize = 256 << 20;
 
+/// An upper bound for how many characters `c` can add to `doc` (it may add less: it ignores what
+/// the command deletes). Checked BEFORE the command runs, so one command with many carets cannot
+/// overshoot the limit by more than this estimate.
+pub fn growth_bound(doc: &Document, c: &Command) -> usize {
+    let carets = doc.sels.len();
+    let lines_of = |s: &crate::doc::Sel| doc.line_col(s.end()).0 - doc.line_col(s.start()).0 + 1;
+    match c {
+        Command::Insert(s) => carets.saturating_mul(s.chars().count()),
+        // (a line break plus the indent copied from the line)
+        Command::Newline => doc
+            .sels
+            .iter()
+            .map(|s| {
+                let l = doc.line_col(s.head).0;
+                1 + doc.line_len(l)
+            })
+            .fold(0usize, |a, n| a.saturating_add(n.min(1 + 4096))),
+        Command::DuplicateLine => {
+            doc.sels.iter().map(|s| (doc.line_col(s.start()).0..=doc.line_col(s.end()).0).map(|l| doc.line_len(l) + 1).sum::<usize>()).fold(0usize, usize::saturating_add)
+        }
+        Command::Tab | Command::Outdent => {
+            doc.sels.iter().map(|s| lines_of(s).saturating_mul(32)).fold(0usize, usize::saturating_add)
+        }
+        Command::ToggleComment(m) => doc
+            .sels
+            .iter()
+            .map(|s| lines_of(s).saturating_mul(m.chars().count() + 1))
+            .fold(0usize, usize::saturating_add),
+        _ => 0,
+    }
+}
+
 /// A replay in progress.
 pub struct Run {
     pub commands: Vec<Command>,
@@ -144,7 +176,7 @@ impl Run {
             max_passes: doc.line_count() * 4 + 16,
             finished: false,
             too_big: false,
-            char_limit: doc.len_chars().saturating_mul(4).saturating_add(1 << 20).min(MAX_CHARS),
+            char_limit: doc.len_chars().saturating_mul(4).saturating_add(1 << 20).min(MAX_CHARS).max(doc.len_chars()),
             stopped_by_app_command: None,
         }
     }
@@ -204,6 +236,13 @@ impl Run {
                 self.stopped_by_app_command = Some(c);
                 self.pos += 1;
                 return false;
+            }
+            // (the growth is checked before the step: one command with thousands of carets must not
+            // overshoot the limit)
+            if doc.len_chars().saturating_add(growth_bound(doc, &c)) > self.char_limit {
+                self.too_big = true;
+                self.finish(doc);
+                return true;
             }
             // (an Undo or Redo of the macro must not reach below the steps this run made)
             if !matches!(c, Command::Undo | Command::Redo) || doc.history_depth() > self.marker {
@@ -335,5 +374,44 @@ mod tests {
         run.app_done(&mut d, true);
         assert!(run.step(&mut d, Duration::from_secs(1)));
         assert_eq!(d.text(), "!a");
+    }
+
+    #[test]
+    fn one_command_with_many_carets_is_refused_before_it_runs() {
+        let mut d = Document::from_str(&"line\n".repeat(20_000));
+        let sels: Vec<crate::doc::Sel> = (0..20_000).map(|i| crate::doc::Sel::caret(i * 5)).collect();
+        d.set_sels(sels);
+        let before = d.len_chars();
+        let mut r = Run::new(&d, vec![Command::Insert("x".repeat(10_000))], Repeat::Times(1));
+        let t0 = Instant::now();
+        assert!(r.step(&mut d, Duration::from_secs(60)));
+        assert!(r.too_big, "stopped by the growth check");
+        // (nothing was applied: 200 M characters would have been, one command)
+        assert_eq!(d.len_chars(), before);
+        assert!(t0.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_small_insert_with_many_carets_still_runs() {
+        let mut d = Document::from_str(&"line\n".repeat(1000));
+        d.set_sels((0..1000).map(|i| crate::doc::Sel::caret(i * 5)).collect());
+        let n = run_all(&mut d, &[Command::Insert("ab".into())], Repeat::Times(1));
+        assert_eq!(n, 1);
+        assert_eq!(d.len_chars(), 5000 + 2000);
+    }
+
+    #[test]
+    fn a_text_over_the_cap_only_refuses_what_would_grow_it() {
+        let mut d = Document::from_str("abc\n");
+        let mut r = Run::new(&d, vec![Command::Move { motion: Motion::Home, extend: false }], Repeat::Times(1));
+        r.char_limit = 2; // (smaller than the text)
+        assert!(r.step(&mut d, Duration::from_secs(1)));
+        assert!(r.too_big, "the post-check still reports a text over the limit");
+        let mut d = Document::from_str("abc\n");
+        let mut r = Run::new(&d, vec![Command::Insert("x".into())], Repeat::Times(1));
+        r.char_limit = 4;
+        assert!(r.step(&mut d, Duration::from_secs(1)));
+        assert!(r.too_big);
+        assert_eq!(d.text(), "abc\n");
     }
 }
