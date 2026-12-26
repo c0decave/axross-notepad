@@ -482,6 +482,7 @@ impl App {
             return;
         }
         let (rope, enc, eol, depth) = (t.doc.rope.clone(), t.encoding, t.eol, t.doc.history_depth());
+        let version = t.doc.version;
         let progress = Arc::new(Progress::default());
         t.save_progress = progress.clone();
         let p2 = path.clone();
@@ -495,7 +496,7 @@ impl App {
         t.force_overwrite = false;
         t.save =
             Some(Bg::spawn(&self.ctx, "save", move |_| loader::save_checked(&rope, &p2, enc, eol, &progress, opts)));
-        t.pending_save = Some((path, depth, id));
+        t.pending_save = Some((path, depth, id, version));
     }
 
     fn save_as_dialog(&mut self) {
@@ -732,8 +733,8 @@ impl App {
                         x.save = None;
                         let pending = x.pending_save.take();
                         match (r, pending) {
-                            (Ok(saved), Some((path, depth, _))) => {
-                                x.doc.mark_clean_at(depth);
+                            (Ok(saved), Some((path, depth, _, version))) => {
+                                x.doc.mark_saved(depth, version);
                                 x.stamp = Some(saved.stamp);
                                 x.content_hash = saved.hash;
                                 x.notices.retain(|n| {

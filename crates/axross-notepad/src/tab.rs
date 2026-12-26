@@ -134,7 +134,7 @@ pub struct TextTab {
     pub backup_version: u64,
     pub dirty_since: Option<Instant>,
     pub read_only: bool,
-    pub pending_save: Option<(PathBuf, usize, u64)>,
+    pub pending_save: Option<(PathBuf, usize, u64, u64)>,
 }
 
 impl TextTab {

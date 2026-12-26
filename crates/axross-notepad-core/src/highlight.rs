@@ -49,12 +49,95 @@ fn map_byte(p: usize, e: &InputEdit) -> usize {
     }
 }
 
-fn shift_spans(spans: &mut Vec<Span>, e: &InputEdit) {
-    for s in spans.iter_mut() {
-        s.start = map_byte(s.start, e);
-        s.end = map_byte(s.end, e);
+/// How a batch of edits (each in the coordinates after the one before) moves a byte position.
+/// Up to `NAIVE_EDITS` edits are applied one by one. A longer batch that is monotone (ascending or
+/// descending: what a multi-cursor edit, a replace-all or a macro slice makes) is turned into
+/// sorted, non-overlapping hunks in the coordinates of the old text once; every position then costs
+/// a binary search. Any other long batch cannot be remapped cheaply: its spans are dropped and the
+/// helper is asked for fresh ones.
+enum Remap {
+    Naive(Vec<InputEdit>),
+    Hunks(Vec<Hunk>),
+    Drop,
+}
+
+/// `old` is the replaced byte range of the old text, `new_start..new_end` where it ended up.
+struct Hunk {
+    old_start: usize,
+    old_end: usize,
+    new_start: usize,
+    new_end: usize,
+}
+
+const NAIVE_EDITS: usize = 8;
+
+impl Remap {
+    fn plan<'a>(edits: impl Iterator<Item = &'a InputEdit>) -> Remap {
+        let es: Vec<&InputEdit> = edits.collect();
+        if es.len() <= NAIVE_EDITS {
+            return Remap::Naive(es.into_iter().cloned().collect());
+        }
+        // ascending: each edit starts at or after the end of the one before (in new coordinates)
+        let asc = es.windows(2).all(|w| w[1].start_byte >= w[0].new_end_byte);
+        let mut hunks = Vec::with_capacity(es.len());
+        if asc {
+            let mut delta: isize = 0;
+            for e in &es {
+                let old_start = (e.start_byte as isize - delta).max(0) as usize;
+                let old_end = old_start + (e.old_end_byte - e.start_byte);
+                hunks.push(Hunk { old_start, old_end, new_start: e.start_byte, new_end: e.new_end_byte });
+                delta += e.new_end_byte as isize - e.old_end_byte as isize;
+            }
+            return Remap::Hunks(hunks);
+        }
+        // descending: each edit ends at or before the start of the one before; it is in old coordinates
+        if es.windows(2).all(|w| w[1].old_end_byte <= w[0].start_byte) {
+            let mut delta: isize = 0;
+            for e in es.iter().rev() {
+                let new_start = (e.start_byte as isize + delta).max(0) as usize;
+                let new_end = new_start + (e.new_end_byte - e.start_byte);
+                hunks.push(Hunk { old_start: e.start_byte, old_end: e.old_end_byte, new_start, new_end });
+                delta += e.new_end_byte as isize - e.old_end_byte as isize;
+            }
+            return Remap::Hunks(hunks);
+        }
+        Remap::Drop
     }
-    spans.retain(|s| s.start < s.end);
+
+    fn is_drop(&self) -> bool {
+        matches!(self, Remap::Drop)
+    }
+
+    fn map(&self, p: usize) -> usize {
+        match self {
+            Remap::Naive(es) => es.iter().fold(p, |p, e| map_byte(p, e)),
+            Remap::Hunks(hs) => {
+                let i = hs.partition_point(|h| h.old_start < p);
+                match i.checked_sub(1).map(|i| &hs[i]) {
+                    None => p,
+                    Some(h) if p >= h.old_end => p - h.old_end + h.new_end,
+                    Some(h) => h.new_start,
+                }
+            }
+            Remap::Drop => p,
+        }
+    }
+
+    fn spans(&self, spans: &mut Vec<Span>) {
+        if self.is_drop() {
+            spans.clear();
+            return;
+        }
+        for s in spans.iter_mut() {
+            s.start = self.map(s.start);
+            s.end = self.map(s.end);
+        }
+        spans.retain(|s| s.start < s.end);
+    }
+
+    fn range(&self, r: Range<usize>) -> Range<usize> {
+        self.map(r.start)..self.map(r.end)
+    }
 }
 
 struct Block {
@@ -178,14 +261,18 @@ impl Highlighter {
         if self.lang.is_none() || self.failed.is_some() {
             return;
         }
-        for e in edits {
-            let ie = to_input_edit(e);
+        let ies: Vec<InputEdit> = edits.iter().map(to_input_edit).collect();
+        let remap = Remap::plan(ies.iter());
+        if remap.is_drop() {
+            self.blocks.clear();
+            self.queried = None;
+        } else {
             for b in &mut self.blocks {
-                shift_spans(&mut b.spans, &ie);
-                b.range = map_byte(b.range.start, &ie)..map_byte(b.range.end, &ie);
+                remap.spans(&mut b.spans);
+                b.range = remap.range(b.range.clone());
             }
-            self.unsent.push(ie);
         }
+        self.unsent.extend(ies);
         self.generation += 1;
     }
 
@@ -237,14 +324,14 @@ impl Highlighter {
                 Msg::Parsed { seq, blocks, folds } => {
                     self.inflight.retain(|(s, _)| *s > seq);
                     self.blocks.clear();
+                    // edits made after the job that produced this still apply to it
+                    let remap = Remap::plan(self.inflight.iter().flat_map(|(_, es)| es).chain(&self.unsent));
                     for (range, mut spans) in blocks {
-                        let mut r = range;
-                        // edits made after the job that produced this still apply to it
-                        for e in self.inflight.iter().flat_map(|(_, es)| es).chain(&self.unsent) {
-                            shift_spans(&mut spans, e);
-                            r = map_byte(r.start, e)..map_byte(r.end, e);
+                        if remap.is_drop() {
+                            continue;
                         }
-                        self.blocks.push(Block { range: r, spans, used: self.clock });
+                        remap.spans(&mut spans);
+                        self.blocks.push(Block { range: remap.range(range), spans, used: self.clock });
                     }
                     if let Some(f) = folds {
                         self.folds = Some(f);
@@ -263,11 +350,15 @@ impl Highlighter {
                         continue;
                     }
                     let mut spans = spans;
-                    let mut r = range;
-                    for e in self.inflight.iter().filter(|(s, _)| *s > seq).flat_map(|(_, es)| es).chain(&self.unsent) {
-                        shift_spans(&mut spans, e);
-                        r = map_byte(r.start, e)..map_byte(r.end, e);
+                    let remap = Remap::plan(
+                        self.inflight.iter().filter(|(s, _)| *s > seq).flat_map(|(_, es)| es).chain(&self.unsent),
+                    );
+                    if remap.is_drop() {
+                        self.queried = None;
+                        continue;
                     }
+                    remap.spans(&mut spans);
+                    let r = remap.range(range);
                     self.blocks.retain(|b| !(r.start <= b.range.start && b.range.end <= r.end));
                     self.blocks.push(Block { range: r, spans, used: self.clock });
                     if self.blocks.len() > MAX_BLOCKS {
@@ -577,6 +668,101 @@ mod tests {
         wait(&mut h);
         let sp = h.spans(&d.rope, 0..d.rope.len_bytes());
         assert!(sp.iter().any(|s| s.class == Class::Comment && s.start == 0));
+    }
+
+    fn naive(p: usize, es: &[InputEdit]) -> usize {
+        es.iter().fold(p, |p, e| map_byte(p, e))
+    }
+
+    #[test]
+    fn batch_remap_equals_the_edit_by_edit_remap() {
+        // monotone batches (ascending and descending, with deletes, inserts and replaces)
+        let mut seed = 12345u64;
+        let mut rnd = move |n: usize| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((seed >> 33) as usize) % n.max(1)
+        };
+        for round in 0..200 {
+            let k = 9 + rnd(60);
+            let mut starts: Vec<(usize, usize, usize)> = vec![];
+            let mut at = 0;
+            for _ in 0..k {
+                at += 1 + rnd(20);
+                let old = rnd(6);
+                starts.push((at, at + old, rnd(8)));
+                at += old;
+            }
+            let mut es = vec![];
+            if round % 2 == 0 {
+                let mut delta: isize = 0;
+                for &(a, b, n) in &starts {
+                    let s = (a as isize + delta) as usize;
+                    es.push(InputEdit {
+                        start_byte: s,
+                        old_end_byte: s + (b - a),
+                        new_end_byte: s + n,
+                        start_position: Point { row: 0, column: s },
+                        old_end_position: Point { row: 0, column: s },
+                        new_end_position: Point { row: 0, column: s },
+                    });
+                    delta += n as isize - (b - a) as isize;
+                }
+            } else {
+                for &(a, b, n) in starts.iter().rev() {
+                    es.push(InputEdit {
+                        start_byte: a,
+                        old_end_byte: b,
+                        new_end_byte: a + n,
+                        start_position: Point { row: 0, column: a },
+                        old_end_position: Point { row: 0, column: a },
+                        new_end_position: Point { row: 0, column: a },
+                    });
+                }
+            }
+            let plan = Remap::plan(es.iter());
+            assert!(matches!(plan, Remap::Hunks(_)), "round {round} is monotone");
+            for p in 0..at + 10 {
+                assert_eq!(plan.map(p), naive(p, &es), "round {round}, position {p}");
+            }
+        }
+    }
+
+    /// The reviewer's N3: 20 000 carets typing on a 3 000-line file froze the window for 2.4 s.
+    #[test]
+    fn twenty_thousand_edits_remap_within_the_frame_budget() {
+        let src = "fn main() { let x = 1; println!(\"hi {}\", x); } // c\n".repeat(3000);
+        let mut d = Document::from_str(&src);
+        let mut h = Highlighter::new(|| {});
+        h.set_lang(Some(Lang::Rust));
+        h.sync(&d.rope);
+        let t0 = Instant::now();
+        while !h.has_tree() && t0.elapsed() < Duration::from_secs(20) {
+            h.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(h.has_tree());
+        let n = d.rope.len_chars() / 8;
+        assert!(h.spans(&d.rope, 0..d.rope.len_bytes()).len() > 20_000);
+        d.set_sels((0..20_000).map(|i| crate::doc::Sel::caret(i * 7)).collect());
+        d.ts_edits.clear();
+        d.insert_text("xx");
+        assert!(d.ts_edits.len() >= 20_000, "{} edits ({n})", d.ts_edits.len());
+        let mut best = Duration::MAX;
+        for _ in 0..3 {
+            let mut hh = Highlighter::new(|| {});
+            hh.set_lang(Some(Lang::Rust));
+            hh.sync(&Rope::from_str(&src));
+            let t = Instant::now();
+            while !hh.has_tree() && t.elapsed() < Duration::from_secs(20) {
+                hh.poll();
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let _ = hh.spans(&Rope::from_str(&src), 0..90_000);
+            let t = Instant::now();
+            hh.edited(&d.ts_edits);
+            best = best.min(t.elapsed());
+        }
+        assert!(best < Duration::from_millis(50), "edited() took {best:?} for {} edits", d.ts_edits.len());
     }
 
     #[test]

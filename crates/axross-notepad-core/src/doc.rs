@@ -286,6 +286,13 @@ impl Document {
         self.clean_at = Some(depth);
     }
 
+    /// A save of the text as it was at `version` / `depth` has finished. The state counts as clean
+    /// only when nothing was changed meanwhile: typing merges into the last undo step, so the depth alone
+    /// cannot tell. Otherwise the text stays dirty (it holds something that is not on disk).
+    pub fn mark_saved(&mut self, depth: usize, version: u64) {
+        self.clean_at = if self.version == version { Some(depth) } else { None };
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -1336,6 +1343,38 @@ mod tests {
         assert!(d.redo());
         assert_eq!(d.text(), "hello");
         assert_eq!(d.sels, vec![Sel::caret(5)]);
+    }
+
+    #[test]
+    fn typing_while_a_save_runs_is_never_marked_clean() {
+        // review N1, probe A: typing merges into the last undo step, so the depth does not move
+        let mut d = doc("");
+        for c in "abc".chars() {
+            d.insert_text(&c.to_string());
+        }
+        let (depth, version) = (d.history_depth(), d.version);
+        d.insert_text("d");
+        assert_eq!(d.history_depth(), depth);
+        d.mark_saved(depth, version);
+        assert!(d.is_dirty());
+        // probe B: undo, then another edit that reaches the same depth
+        let mut d = doc("x");
+        d.set_sels(vec![Sel::caret(1)]);
+        d.insert_text("\n");
+        d.insert_text("one");
+        let (depth, version) = (d.history_depth(), d.version);
+        d.undo();
+        d.undo();
+        d.insert_text("\n");
+        d.insert_text("TWO");
+        d.mark_saved(depth, version);
+        assert!(d.is_dirty());
+        // nothing happened meanwhile: clean
+        let mut d = doc("");
+        d.insert_text("a");
+        let (depth, version) = (d.history_depth(), d.version);
+        d.mark_saved(depth, version);
+        assert!(!d.is_dirty());
     }
 
     #[test]
