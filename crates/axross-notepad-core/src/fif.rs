@@ -265,6 +265,11 @@ pub struct Text {
 /// Read and decode a whole file (the caller checked its size). Not valid in the detected
 /// encoding: read as Windows-1252, as the editor's loader does.
 pub fn read_text(path: &Path) -> io::Result<Text> {
+    let (bytes, stamp) = read_bytes(path)?;
+    decode(&bytes, stamp)
+}
+
+fn read_bytes(path: &Path) -> io::Result<(Vec<u8>, Stamp)> {
     let mut f = fs::File::open(path)?;
     let meta = f.metadata()?;
     if !meta.is_file() {
@@ -272,13 +277,17 @@ pub fn read_text(path: &Path) -> io::Result<Text> {
     }
     let mut bytes = Vec::with_capacity(meta.len() as usize);
     f.read_to_end(&mut bytes)?;
+    Ok((bytes, Stamp::from_meta(&meta)))
+}
+
+fn decode(bytes: &[u8], stamp: Stamp) -> io::Result<Text> {
     let sample = &bytes[..bytes.len().min(64 * 1024)];
     let detected = encoding::detect(sample, bytes.len() <= 64 * 1024);
     let binary = encoding::looks_binary(sample, detected);
     let decode = |enc: Encoding| -> Result<(String, EolNormalizer), encoding::Malformed> {
         let mut dec = Decoder::new(enc);
         let mut raw = String::new();
-        dec.decode(&bytes, true, &mut raw)?;
+        dec.decode(bytes, true, &mut raw)?;
         let mut norm = EolNormalizer::default();
         let mut out = String::with_capacity(raw.len());
         norm.push(&raw, &mut out);
@@ -289,14 +298,7 @@ pub fn read_text(path: &Path) -> io::Result<Text> {
         Ok(r) => (detected, r),
         Err(_) => (Encoding::WIN1252, decode(Encoding::WIN1252).map_err(|_| io::Error::other("cannot decode"))?),
     };
-    Ok(Text {
-        text,
-        encoding: enc,
-        eol: norm.counts.dominant(),
-        mixed_eol: norm.counts.mixed(),
-        stamp: Stamp::from_meta(&meta),
-        binary,
-    })
+    Ok(Text { text, encoding: enc, eol: norm.counts.dominant(), mixed_eol: norm.counts.mixed(), stamp, binary })
 }
 
 fn search_file(
@@ -340,7 +342,31 @@ fn search_file(
             return None;
         }
     }
-    let t = match read_text(path) {
+    let (bytes, stamp) = match read_bytes(path) {
+        Ok(r) => r,
+        Err(_) => {
+            c.skipped_error.fetch_add(1, Ordering::Relaxed);
+            return None;
+        }
+    };
+    c.files_searched.fetch_add(1, Ordering::Relaxed);
+    c.bytes.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+    // the common case: plain UTF-8 with LF breaks is searched where it lies, with no copy
+    if !bytes.starts_with(&[0xEF, 0xBB, 0xBF])
+        && !bytes.starts_with(&[0xFF, 0xFE])
+        && !bytes.starts_with(&[0xFE, 0xFF])
+        && memchr::memchr2(b'\r', 0, &bytes).is_none()
+        && let Ok(text) = std::str::from_utf8(&bytes)
+    {
+        return scan(text, re, cap).map(|(hits, truncated)| FileHits {
+            path: canon,
+            stamp,
+            hits,
+            truncated,
+            from_buffer: false,
+        });
+    }
+    let t = match decode(&bytes, stamp) {
         Ok(t) => t,
         Err(_) => {
             c.skipped_error.fetch_add(1, Ordering::Relaxed);
@@ -349,10 +375,9 @@ fn search_file(
     };
     if t.binary {
         c.skipped_binary.fetch_add(1, Ordering::Relaxed);
+        c.files_searched.fetch_sub(1, Ordering::Relaxed);
         return None;
     }
-    c.files_searched.fetch_add(1, Ordering::Relaxed);
-    c.bytes.fetch_add(meta.len(), Ordering::Relaxed);
     scan(&t.text, re, cap).map(|(hits, truncated)| FileHits {
         path: canon,
         stamp: t.stamp,

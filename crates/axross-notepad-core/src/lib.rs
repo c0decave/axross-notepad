@@ -1,6 +1,7 @@
 //! axross-notepad's editor core: no GUI, no globals, everything testable.
 #![forbid(unsafe_code)]
 #![allow(clippy::collapsible_if)]
+#![cfg_attr(test, allow(clippy::single_range_in_vec_init))]
 
 pub mod cols;
 pub mod diff;

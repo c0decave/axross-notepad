@@ -340,6 +340,15 @@ impl App {
         }
         self.run_edit_jobs();
         self.run_macro_slice();
+        let mut more = false;
+        for t in &mut self.tabs {
+            if let Body::Text(x) = &mut t.body {
+                more |= x.keep_slicing();
+            }
+        }
+        if more {
+            self.ctx.request_repaint();
+        }
         self.finish_replace_summary();
         // all occurrences, marks
         if let Some(j) = self.occ_job.as_mut() {

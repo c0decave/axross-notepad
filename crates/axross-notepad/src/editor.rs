@@ -94,7 +94,6 @@ const FOLD_W: f32 = 18.0;
 
 struct Geo {
     rect: Rect,
-    gutter_w: f32,
     text: Rect,
     vbar: Rect,
     hbar: Rect,
@@ -132,7 +131,6 @@ fn geo(rect: Rect, m: &Metrics, line_count: u64, numbers: bool, folds: bool, mm_
     };
     Geo {
         rect,
-        gutter_w,
         mm,
         num_right,
         bm_x: rect.left() + BM_W / 2.0 + 1.0,
@@ -836,6 +834,7 @@ fn motion(key: Key, m: Modifiers) -> Option<Motion> {
 }
 
 const MAX_CLIP_CHARS: usize = 64 << 20;
+const SLICE_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
 
 fn copy(ui: &Ui, t: &mut TextTab, out: &mut Out, cut: bool) {
     let whole_line = t.doc.sels.iter().all(|s| s.is_empty());
@@ -971,9 +970,19 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                     Key::Enter => run!(Command::Newline),
                     Key::Tab => run!(if md.shift { Command::Outdent } else { Command::Tab }),
                     Key::A if md.command => run!(Command::SelectAll),
-                    Key::Z if md.command && md.shift => run!(Command::Redo),
-                    Key::Z if md.command => run!(Command::Undo),
-                    Key::Y if md.command => run!(Command::Redo),
+                    // (a big composite step is taken back a slice a frame: see `TextTab::keep_slicing`)
+                    Key::Z if md.command && md.shift => {
+                        t.doc.redo_sliced(SLICE_BUDGET);
+                        out.commands.push(Command::Redo);
+                    }
+                    Key::Z if md.command => {
+                        t.doc.undo_sliced(SLICE_BUDGET);
+                        out.commands.push(Command::Undo);
+                    }
+                    Key::Y if md.command => {
+                        t.doc.redo_sliced(SLICE_BUDGET);
+                        out.commands.push(Command::Redo);
+                    }
                     Key::D if md.command && md.shift => run!(Command::DuplicateLine),
                     Key::K if md.command && md.shift => run!(Command::DeleteLine),
                     Key::ArrowUp if md.alt || (md.command && md.shift) => run!(Command::MoveLines(-1)),

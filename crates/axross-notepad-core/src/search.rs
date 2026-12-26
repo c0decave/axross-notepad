@@ -228,7 +228,7 @@ pub fn find_all(
             } else {
                 m.end()
             };
-            if total % 4096 == 0 && cancel.load(Ordering::Relaxed) {
+            if total.is_multiple_of(4096) && cancel.load(Ordering::Relaxed) {
                 return (out, total);
             }
         }

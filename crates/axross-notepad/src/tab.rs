@@ -27,6 +27,7 @@ pub struct Tab {
     pub jump: Option<(usize, usize, usize)>,
 }
 
+#[allow(clippy::large_enum_variant)] // (one per tab; a box would only add a hop)
 pub enum Body {
     Loading(Loading),
     Text(Box<TextTab>),
@@ -151,6 +152,18 @@ impl TextTab {
             read_only: false,
             pending_save: None,
         }
+    }
+
+    /// Go on with an undo or redo that is done a slice at a time; true while it is not finished.
+    pub fn keep_slicing(&mut self) -> bool {
+        if !self.doc.slicing() {
+            return false;
+        }
+        let done = self.doc.continue_slice(std::time::Duration::from_millis(8));
+        if done {
+            self.after_edit();
+        }
+        !done
     }
 
     /// After any edit: tell the highlighter, note the time, show the caret.

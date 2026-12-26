@@ -75,14 +75,14 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     };
                     if ui.add_enabled(can_undo, egui::Button::new("Undo   Ctrl+Z")).clicked() {
                         if let Some(t) = app.text() {
-                            t.doc.undo();
+                            t.doc.undo_sliced(std::time::Duration::from_millis(8));
                             t.after_edit();
                         }
                         ui.close();
                     }
                     if ui.add_enabled(can_redo, egui::Button::new("Redo   Ctrl+Y")).clicked() {
                         if let Some(t) = app.text() {
-                            t.doc.redo();
+                            t.doc.redo_sliced(std::time::Duration::from_millis(8));
                             t.after_edit();
                         }
                         ui.close();
@@ -716,6 +716,8 @@ pub fn find_bar(app: &mut App, ui: &mut Ui) {
     let mut changed = false;
     let mut replace_one = false;
     let mut replace_all = false;
+    let mut mark = false;
+    let mut in_files = false;
     let mut close = false;
     let large = matches!(app.tabs.get(app.active).map(|t| &t.body), Some(Body::Large(_)));
     egui::Panel::bottom("find")
@@ -774,6 +776,16 @@ pub fn find_bar(app: &mut App, ui: &mut Ui) {
                 }
                 if ui.button("Next").clicked() {
                     next = Some(true);
+                }
+                if ui
+                    .add_enabled(!large, egui::Button::new("Mark all"))
+                    .on_hover_text("Paint every match (Ctrl+M)")
+                    .clicked()
+                {
+                    mark = true;
+                }
+                if ui.button("In files").on_hover_text("Search the same text in a folder (Ctrl+Shift+F)").clicked() {
+                    in_files = true;
                 }
                 if app.find.busy() || app.large_find.is_some() {
                     if ui.button("Cancel").clicked() {
@@ -856,6 +868,16 @@ pub fn find_bar(app: &mut App, ui: &mut Ui) {
     }
     if replace_all {
         app.replace_all();
+    }
+    if mark {
+        app.mark_all();
+    }
+    if in_files {
+        let p = app.find.opts.clone();
+        app.open_fif();
+        if !p.pattern.is_empty() {
+            app.results.fif.opts = p;
+        }
     }
 }
 

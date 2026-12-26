@@ -75,11 +75,6 @@ pub struct Geometry {
 }
 
 impl MiniMap {
-    pub fn clear(&mut self) {
-        self.chunks.clear();
-        self.job = None;
-    }
-
     /// Draw it in `g.rect`; the new top line when the pointer scrolled it.
     pub fn show(
         &mut self,

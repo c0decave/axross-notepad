@@ -648,10 +648,12 @@ fn replace_all_with_half_a_million_matches_is_sliced() {
     assert!(t.doc.line_text(77_777).starts_with("omega beta omega"));
     let (n_a, n_o) = (t.doc.text().matches("alpha").count(), 0);
     assert_eq!((n_a, n_o), (0, 0));
-    // one undo step brings every one back
+    // one undo step brings every one back (a slice a frame)
+    back_to_the_text(&mut h);
     let t0 = Instant::now();
-    assert!(tt(&mut h).doc.undo());
-    eprintln!("undo of the replace-all took {:?}", t0.elapsed());
+    key(&mut h, Modifiers::COMMAND, Key::Z);
+    let worst = until(&mut h, "undo", 120, FRAME, |a| matches!(&a.tabs[0].body, Body::Text(t) if !t.doc.slicing()));
+    eprintln!("undo of the replace-all took {:?}, worst frame {worst:?}", t0.elapsed());
     assert!(tt(&mut h).doc.line_text(77_777).starts_with("alpha beta alpha"));
     assert!(!tt(&mut h).doc.can_undo());
 }
@@ -741,8 +743,17 @@ fn macro_replay_over_100k_lines_never_freezes() {
     assert!(t.doc.line_text(lines / 2).starts_with("> "));
     assert!(t.doc.line_text(lines - 2).starts_with("> "));
     let t0 = Instant::now();
-    assert!(tt(&mut h).doc.undo());
-    eprintln!("undo of the macro run took {:?}", t0.elapsed());
+    key(&mut h, Modifiers::COMMAND, Key::Z);
+    let worst = until(&mut h, "undo", 300, FRAME, |a| matches!(&a.tabs[0].body, Body::Text(t) if !t.doc.slicing()));
+    eprintln!("undo of the macro run took {:?}, worst frame {worst:?}", t0.elapsed());
+    // and redo
+    let t0 = Instant::now();
+    key(&mut h, Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
+    let worst = until(&mut h, "redo", 300, FRAME, |a| matches!(&a.tabs[0].body, Body::Text(t) if !t.doc.slicing()));
+    eprintln!("redo of the macro run took {:?}, worst frame {worst:?}", t0.elapsed());
+    assert!(tt(&mut h).doc.line_text(lines / 2).starts_with("> "));
+    key(&mut h, Modifiers::COMMAND, Key::Z);
+    until(&mut h, "undo", 300, FRAME, |a| matches!(&a.tabs[0].body, Body::Text(t) if !t.doc.slicing()));
     assert!(tt(&mut h).doc.line_text(0).starts_with("0000000000 the quick"));
     let _ = text;
 }

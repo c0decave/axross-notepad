@@ -1038,7 +1038,8 @@ impl App {
             || self.picker.is_some()
             || (self.find.open && self.find.focus)
             || self.macro_run.is_some()
-            || !self.edit_jobs.is_empty();
+            || !self.edit_jobs.is_empty()
+            || self.tabs.get(self.active).is_some_and(|t| matches!(&t.body, Body::Text(x) if x.doc.slicing()));
         let find_open = self.find.open;
         let active_i = self.active;
         let ctx = ui.ctx().clone();

@@ -48,6 +48,14 @@ pub enum Kind {
     Other,
 }
 
+struct Slice {
+    group: Group,
+    undoing: bool,
+    /// Steps still to do (an undo counts down from the number of steps, a redo up from 0).
+    left: usize,
+    done: usize,
+}
+
 struct Group {
     changes: Vec<Change>,
     /// Further steps of a composite group (a macro run, a sliced replace-all), in the order
@@ -158,6 +166,8 @@ pub struct Document {
     pub auto_indent: bool,
     undo: Vec<Group>,
     redo: Vec<Group>,
+    /// An undo or redo of a big composite step that is being done a slice at a time.
+    slice: Option<Slice>,
     /// `undo.len()` when the text equals what is on disk; `None` when no state of the history does.
     clean_at: Option<usize>,
     history_bytes: usize,
@@ -180,6 +190,7 @@ impl Document {
             auto_indent: true,
             undo: vec![],
             redo: vec![],
+            slice: None,
             clean_at: Some(0),
             history_bytes: 0,
             version: 0,
@@ -266,7 +277,7 @@ impl Document {
     /// of the text as it is now) in one undo step. Each selection then becomes a
     /// caret after its inserted text, unless `new_sels` says otherwise.
     pub fn apply(&mut self, edits: Vec<(Range<usize>, String)>, kind: Kind, new_sels: Option<Vec<Sel>>) {
-        if edits.iter().all(|(r, t)| r.is_empty() && t.is_empty()) {
+        if self.slice.is_some() || edits.iter().all(|(r, t)| r.is_empty() && t.is_empty()) {
             return;
         }
         let before = self.sels.clone();
@@ -475,7 +486,77 @@ impl Document {
         }
     }
 
+    // ---------------------------------------------------------------- undo and redo in slices
+
+    /// Is an undo or redo of a big step half done? (Keep editing away from the text meanwhile.)
+    pub fn slicing(&self) -> bool {
+        self.slice.is_some()
+    }
+
+    /// Undo like [`Document::undo`], but a composite step (a macro run, a replace-all that was
+    /// applied in slices) is taken back a few milliseconds at a time: if it is not done within
+    /// `budget`, `false` is returned and [`Document::continue_slice`] goes on.
+    pub fn undo_sliced(&mut self, budget: std::time::Duration) -> bool {
+        if self.slice.is_some() {
+            return self.continue_slice(budget);
+        }
+        let Some(g) = self.undo.pop() else { return true };
+        self.history_bytes = self.history_bytes.saturating_sub(g.bytes());
+        let left = g.tail.len() + 1;
+        self.slice = Some(Slice { group: g, undoing: true, left, done: 0 });
+        self.continue_slice(budget)
+    }
+
+    pub fn redo_sliced(&mut self, budget: std::time::Duration) -> bool {
+        if self.slice.is_some() {
+            return self.continue_slice(budget);
+        }
+        let Some(g) = self.redo.pop() else { return true };
+        let left = g.tail.len() + 1;
+        self.slice = Some(Slice { group: g, undoing: false, left, done: 0 });
+        self.continue_slice(budget)
+    }
+
+    /// Go on with a half done undo or redo for at most `budget`; true when it is finished.
+    pub fn continue_slice(&mut self, budget: std::time::Duration) -> bool {
+        let Some(mut sl) = self.slice.take() else { return true };
+        let t0 = Instant::now();
+        while sl.left > 0 {
+            if sl.undoing {
+                // tail steps backwards, then the first step
+                let i = sl.left - 1;
+                let step = if i == 0 { &sl.group.changes } else { &sl.group.tail[i - 1] };
+                self.unapply_step(step);
+            } else {
+                let i = sl.done;
+                let step = if i == 0 { &sl.group.changes } else { &sl.group.tail[i - 1] };
+                self.reapply_step(step);
+            }
+            sl.left -= 1;
+            sl.done += 1;
+            if t0.elapsed() >= budget && sl.left > 0 {
+                self.slice = Some(sl);
+                return false;
+            }
+        }
+        let g = sl.group;
+        if sl.undoing {
+            self.sels = g.before.clone();
+            self.redo.push(g);
+        } else {
+            self.sels = g.after.clone();
+            self.history_bytes += g.bytes();
+            self.undo.push(g);
+        }
+        self.normalize();
+        self.goal_col = None;
+        true
+    }
+
     pub fn undo(&mut self) -> bool {
+        if self.slice.is_some() {
+            return false;
+        }
         let Some(g) = self.undo.pop() else { return false };
         self.history_bytes = self.history_bytes.saturating_sub(g.bytes());
         for step in g.tail.iter().rev() {
@@ -490,6 +571,9 @@ impl Document {
     }
 
     pub fn redo(&mut self) -> bool {
+        if self.slice.is_some() {
+            return false;
+        }
         let Some(g) = self.redo.pop() else { return false };
         self.reapply_step(&g.changes);
         for step in &g.tail {
@@ -1360,5 +1444,37 @@ mod tests {
         d.add_selection(8..10);
         assert_eq!(d.sels.len(), 2);
         assert_eq!(d.sels.last().unwrap().range(), 8..10);
+    }
+
+    #[test]
+    fn a_big_composite_step_undoes_and_redoes_in_slices() {
+        let text: String = (0..3000).map(|i| format!("line {i}\n")).collect();
+        let mut d = doc(&text);
+        let m = d.begin_batch();
+        for i in (0..3000).rev() {
+            let at = d.pos(i, 0);
+            d.apply(vec![(at..at, "> ".into())], Kind::Other, Some(vec![Sel::caret(at)]));
+        }
+        d.end_batch(m);
+        let edited = d.text();
+        assert_ne!(edited, text);
+        // a zero budget does one step per call
+        let mut calls = 1;
+        while !d.undo_sliced(std::time::Duration::ZERO) {
+            calls += 1;
+            assert!(d.slicing());
+            // meanwhile nothing can edit the text
+            d.sels = vec![Sel::caret(0)];
+            d.insert_text("x");
+            assert!(calls < 100_000);
+        }
+        assert!(calls > 100, "{calls}");
+        assert_eq!(d.text(), text);
+        assert!(!d.slicing() && !d.can_undo() && d.can_redo());
+        while !d.redo_sliced(std::time::Duration::ZERO) {}
+        assert_eq!(d.text(), edited);
+        // and the ordinary way still works on the same history
+        assert!(d.undo());
+        assert_eq!(d.text(), text);
     }
 }

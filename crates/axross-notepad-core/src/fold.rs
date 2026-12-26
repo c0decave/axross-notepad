@@ -48,7 +48,7 @@ pub fn from_tree(rope: &Rope, tree: &Tree, cancel: &AtomicBool) -> Vec<Fold> {
             }
         }
         n += 1;
-        if n % 4096 == 0 && cancel.load(Ordering::Relaxed) {
+        if n.is_multiple_of(4096) && cancel.load(Ordering::Relaxed) {
             break;
         }
         if by_start.len() >= MAX_FOLDS {
@@ -99,7 +99,7 @@ pub fn from_indent(rope: &Rope, tab: usize, cancel: &AtomicBool) -> Vec<Fold> {
     let mut stack: Vec<(usize, usize)> = vec![];
     let mut last_text = 0usize;
     for l in 0..lines {
-        if l % 8192 == 0 && cancel.load(Ordering::Relaxed) {
+        if l.is_multiple_of(8192) && cancel.load(Ordering::Relaxed) {
             break;
         }
         let Some(ind) = indent_of(rope, l, tab) else { continue };
