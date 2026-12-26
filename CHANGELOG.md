@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fix round 3 (independent review 3)
+- Windows and macOS: clippy clean with `-D warnings`; instance tests use real absolute paths; state, backups and the inbox live in `%LOCALAPPDATA%\axross-notepad` (settings in `%APPDATA%`), on macOS in `~/Library/Application Support/axross-notepad`, on Linux in the XDG folders.
+- The crates package on their own (`packaging/` and the screenshot samples moved into the binary crate, LICENSE and README in each crate, `include` lists).
+- Single instance: a closing editor refuses later starts, which then become the editor (what it had accepted is saved as tabs); names that are not UTF-8 are forwarded; a request has one deadline for the whole connection, a size cap, at most 10 000 paths (the rest is counted and said); a socket that cannot be bound (or a path too long for one) no longer costs the session restore; a socket folder open to others is tightened or refused; the Windows inbox is written atomically, answered with a second file, never wiped at start, and unreadable entries are moved aside, not deleted; unsaved text of ended separate windows comes back as "recovered" tabs.
+- Macros: the growth limit is checked before each command (one command with 20 000 carets cannot overshoot).
+- Replace in files has an undo (Undo replace button): a journal of the old bytes with hashes, a file is restored only if it is still what the replace wrote, edited ones are listed and restored only on a second click; journals older than 30 days or beyond 2 GiB are removed; a relative folder text no longer switches off the link check.
+- Highlighting: a batch with two edits at one start is dropped, not guessed. `.desktop`: SingleMainWindow=true.
+
 ### Fix round 2 (independent review 2)
 - Save: typing while a save runs is never marked clean (a version check, not the undo depth); the file is looked at again just before it is replaced; the safety copy of a private file is private; a failed "save, then close" does not close the tab at the next save.
 - One editor per user: a second start hands its files to the running one (unix socket in `$XDG_RUNTIME_DIR`, mode 0700; an inbox folder on Windows) and ends; if that fails it runs with a session of its own. Backup clean-up deletes only backups its process wrote or read back; the session writer is joined at exit.

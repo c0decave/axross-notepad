@@ -10,4 +10,5 @@ Categories=Utility;TextEditor;Development;
 Keywords=text;editor;code;notepad;syntax;
 MimeType=text/plain;text/markdown;text/x-csrc;text/x-c++src;text/x-python;text/x-rust;application/json;application/xml;application/x-shellscript;
 StartupWMClass=io.github.c0decave.axross-notepad
-SingleMainWindow=false
+SingleMainWindow=true
+StartupNotify=true

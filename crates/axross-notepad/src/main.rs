@@ -158,6 +158,9 @@ fn main() -> eframe::Result<()> {
     match instance::acquire(&store.dir, runtime.as_deref(), &files, instance::Transport::native()) {
         instance::Role::Primary(p) => instance = Some(p),
         instance::Role::Forwarded => {
+            if debug || !restore {
+                eprintln!("axross-notepad: the running window has your files; --debug and --new-session do not apply to it");
+            }
             detach::signal_ready(&marker);
             return Ok(());
         }

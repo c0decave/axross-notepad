@@ -8,6 +8,9 @@ fonts built into the window toolkit, as MIT and Apache-2.0 require the notice to
 Where a crate offers a choice (`self_cell`: Apache-2.0 OR GPL-2.0-only; `r-efi`: MIT OR Apache-2.0 OR LGPL), axross-notepad uses it under
 the permissive licence (Apache-2.0 or MIT).
 
+Where an entry below says "no licence file in the package", the text is the standard text of the licence the crate declares, with the
+copyright line naming the authors of its manifest: it is a notice in the form the licence asks for, not the crate's own file.
+
 ## Tree-sitter grammars without a licence file in their crate
 
 Each text is taken from the upstream repository named, as of 2026-12.
