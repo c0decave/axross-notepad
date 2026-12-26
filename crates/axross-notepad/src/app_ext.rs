@@ -911,7 +911,14 @@ impl App {
         t.after_edit();
         let passes = job.run.passes;
         if done || job.run.finished {
-            self.say(format!("Macro done: {passes} {}", if passes == 1 { "pass" } else { "passes" }));
+            if job.run.too_big {
+                self.say(format!(
+                    "Macro stopped after {passes} pass(es): the text grew past {} characters (Undo goes back)",
+                    job.run.char_limit
+                ));
+            } else {
+                self.say(format!("Macro done: {passes} {}", if passes == 1 { "pass" } else { "passes" }));
+            }
             self.session_dirty = true;
         } else {
             // (an unfinished search resumes where it was: the run keeps its stop)

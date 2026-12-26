@@ -365,6 +365,33 @@ fn mode_of(m: &fs::Metadata) -> u32 {
     m.permissions().mode() & 0o7777
 }
 
+/// Is the file at `target` (whose metadata is `m`) other than what the editor read?
+fn changed_since(target: &Path, m: &fs::Metadata, x: &Expect) -> bool {
+    Stamp::from_meta(m) != x.stamp || (m.len() <= (64 << 20) && hash_file(target).is_some_and(|h| h != x.hash))
+}
+
+/// The same look once more, just before the file is replaced (writing takes as long as the text
+/// is big: another program may have written in the meantime). A file that is gone is not a change.
+fn recheck(target: &Path, expect: Option<&Expect>) -> io::Result<()> {
+    #[cfg(test)]
+    TEST_BEFORE_REPLACE.with(|h| {
+        if let Some(f) = h.borrow().as_ref() {
+            f(target);
+        }
+    });
+    if let (Some(x), Ok(m)) = (expect, fs::metadata(target)) {
+        if changed_since(target, &m, x) {
+            return Err(io::Error::other(ChangedOnDisk));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_BEFORE_REPLACE: std::cell::RefCell<Option<Box<dyn Fn(&Path)>>> = const { std::cell::RefCell::new(None) };
+}
+
 /// Create the temporary file: new (never follows a planted link), with the mode of the file it
 /// will replace from the first byte (a 0600 secret is never readable by others, not even for a moment).
 fn create_temp(dir: &Path, name: &str, existing: Option<&fs::Metadata>) -> io::Result<(File, PathBuf)> {
@@ -427,9 +454,7 @@ pub fn save_checked(
     progress.done.store(0, Ordering::Relaxed);
     let existing = fs::metadata(&target).ok();
     if let (Some(m), Some(x)) = (&existing, &opts.expect) {
-        let now = Stamp::from_meta(m);
-        let changed = now != x.stamp || (m.len() <= (64 << 20) && hash_file(&target).is_some_and(|h| h != x.hash));
-        if changed {
+        if changed_since(&target, m, x) {
             return Err(io::Error::other(ChangedOnDisk));
         }
     }
@@ -454,7 +479,7 @@ pub fn save_checked(
     let linked = false;
     let mut hash = ContentHash::default();
     if !linked {
-        match write_via_temp(rope, &target, &dir, &name, existing.as_ref(), enc, eol, progress, &mut hash) {
+        match write_via_temp(rope, &target, &dir, &name, existing.as_ref(), &opts, enc, eol, progress, &mut hash) {
             Ok(()) => {
                 sync_dir(&dir);
                 return Ok(Saved { stamp: Stamp::of(&target)?, hash: hash.finish() });
@@ -467,7 +492,7 @@ pub fn save_checked(
             Err(e) => return Err(e),
         }
     }
-    write_in_place(rope, &target, enc, eol, progress, &mut hash)?;
+    write_in_place(rope, &target, opts.expect.as_ref(), enc, eol, progress, &mut hash)?;
     Ok(Saved { stamp: Stamp::of(&target)?, hash: hash.finish() })
 }
 
@@ -478,6 +503,7 @@ fn write_via_temp(
     dir: &Path,
     name: &str,
     existing: Option<&fs::Metadata>,
+    opts: &SaveOpts,
     enc: Encoding,
     eol: LineEnding,
     progress: &Progress,
@@ -504,6 +530,7 @@ fn write_via_temp(
         w.flush()?;
         w.get_ref().sync_all()?;
         drop(w);
+        recheck(target, opts.expect.as_ref())?;
         fs::rename(&tmp, target)
     })();
     if res.is_err() {
@@ -517,12 +544,21 @@ fn write_via_temp(
 fn write_in_place(
     rope: &Rope,
     target: &Path,
+    expect: Option<&Expect>,
     enc: Encoding,
     eol: LineEnding,
     progress: &Progress,
     hash: &mut ContentHash,
 ) -> io::Result<()> {
     let backup = make_backup(target)?;
+    // (the copy of a big file takes time: look again before touching it; nothing was written, so
+    // nothing is put back over what another program wrote)
+    if let Err(e) = recheck(target, expect) {
+        if let Some(b) = backup {
+            let _ = fs::remove_file(b);
+        }
+        return Err(e);
+    }
     let res = (|| -> io::Result<()> {
         let mut f = fs::OpenOptions::new().write(true).open(target)?;
         let mut w = io::BufWriter::with_capacity(1 << 20, &mut f);
@@ -578,7 +614,8 @@ fn make_backup(target: &Path) -> io::Result<Option<PathBuf>> {
     let dirs = [target.parent().map(Path::to_path_buf), Some(std::env::temp_dir())];
     let mut last = None;
     for dir in dirs.into_iter().flatten() {
-        let (mut f, p) = match create_temp(&dir, &format!("{name}.bak"), None) {
+        // (the copy has the mode of the file: a 0600 secret is never readable by others, not even for a moment)
+        let (mut f, p) = match create_temp(&dir, &format!("{name}.bak"), Some(&m)) {
             Ok(x) => x,
             Err(e) => {
                 last = Some(e);
@@ -606,6 +643,64 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_safety_copy_of_a_private_file_is_private() {
+        // review N6: the copy of a 0600 file with a second hard link was created 0644
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmpdir("bakmode");
+        let p = d.join("secret.txt");
+        fs::write(&p, "top secret").unwrap();
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o600)).unwrap();
+        let b = make_backup(&p).unwrap().unwrap();
+        assert_eq!(fs::metadata(&b).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(fs::read(&b).unwrap(), b"top secret");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_change_made_while_the_file_is_written_is_found_before_the_replace() {
+        // review N7: the check happened only at the start of the save
+        for linked in [false, true] {
+            let d = tmpdir(if linked { "race-linked" } else { "race" });
+            let p = d.join("f.txt");
+            fs::write(&p, "one").unwrap();
+            if linked {
+                #[cfg(unix)]
+                fs::hard_link(&p, d.join("other")).unwrap();
+            }
+            let expect = Expect { stamp: Stamp::of(&p).unwrap(), hash: hash_file(&p).unwrap() };
+            let p2 = p.clone();
+            TEST_BEFORE_REPLACE.with(|h| {
+                *h.borrow_mut() = Some(Box::new(move |t| {
+                    if t == p2 {
+                        fs::write(t, "another program wrote this, longer").unwrap();
+                    }
+                }))
+            });
+            let r = save_checked(
+                &Rope::from_str("mine"),
+                &p,
+                Encoding::UTF8,
+                LineEnding::Lf,
+                &Progress::default(),
+                SaveOpts { expect: Some(expect), ..Default::default() },
+            );
+            TEST_BEFORE_REPLACE.with(|h| *h.borrow_mut() = None);
+            #[cfg(unix)]
+            let skip = false;
+            #[cfg(not(unix))]
+            let skip = linked;
+            if !skip {
+                assert!(r.as_ref().is_err_and(is_changed_on_disk), "{linked}: {r:?}");
+                assert_eq!(fs::read_to_string(&p).unwrap(), "another program wrote this, longer");
+            }
+            let stray: Vec<_> = fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name()).collect();
+            assert!(stray.iter().all(|n| !n.to_string_lossy().contains(".tmp")), "{stray:?}");
+            let _ = fs::remove_dir_all(&d);
+        }
     }
 
     #[test]

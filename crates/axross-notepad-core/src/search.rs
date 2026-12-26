@@ -273,15 +273,37 @@ pub fn matches_in(rope: &Rope, re: &Regex, range: Range<usize>, cap: usize) -> V
 }
 
 /// The replacement text for a match (`$1`, `${name}` expand when `regex`).
+///
+/// The captures come from the match in a small window (one character either side, so `\b`, `^`
+/// and `$` see their neighbours): the cost is the length of the match, not of its line. If the
+/// window does not give back the same match (a pattern that looks further), the line(s) around
+/// it are used.
 pub fn replacement(rope: &Rope, re: &Regex, m: &Range<usize>, template: &str, expand: bool) -> String {
     if !expand {
         return template.to_string();
     }
+    let len = rope.len_chars();
+    let from_window = |base: usize, end: usize| -> Option<String> {
+        let text = rope.slice(base..end).to_string();
+        let bs = char_to_byte(&text, m.start - base);
+        let c = re.captures_at(&text, bs)?;
+        let g = c.get(0)?;
+        let me = char_to_byte(&text, m.end - base);
+        if g.start() != bs || g.end() != me {
+            return None;
+        }
+        let mut dst = String::new();
+        c.expand(template, &mut dst);
+        Some(dst)
+    };
+    if let Some(r) = from_window(m.start.saturating_sub(1), (m.end + 1).min(len)) {
+        return r;
+    }
     // captures need the match in context: the line(s) around it
     let l0 = rope.char_to_line(m.start);
-    let l1 = rope.char_to_line(m.end.min(rope.len_chars()));
+    let l1 = rope.char_to_line(m.end.min(len));
     let base = rope.line_to_char(l0);
-    let end = if l1 + 1 < rope.len_lines() { rope.line_to_char(l1 + 1) } else { rope.len_chars() };
+    let end = if l1 + 1 < rope.len_lines() { rope.line_to_char(l1 + 1) } else { len };
     let text = rope.slice(base..end).to_string();
     let bs = char_to_byte(&text, m.start - base);
     if let Some(c) = re.captures_at(&text, bs).filter(|c| c.get(0).is_some_and(|g| g.start() == bs)) {
@@ -292,7 +314,7 @@ pub fn replacement(rope: &Rope, re: &Regex, m: &Range<usize>, template: &str, ex
     template.to_string()
 }
 
-/// Every replacement of a replace-all, as edits (ascending, for `Document::apply`).
+/// Every replacement of a replace-all, as edits (ascending, for `Document::apply`). Empty when cancelled.
 pub fn replace_all_edits(
     rope: &Rope,
     re: &Regex,
@@ -301,12 +323,15 @@ pub fn replace_all_edits(
     cancel: &AtomicBool,
 ) -> Vec<(Range<usize>, String)> {
     let (all, _) = find_all(rope, re, 0..rope.len_chars(), usize::MAX, cancel);
-    all.into_iter()
-        .map(|m| {
-            let t = replacement(rope, re, &m, template, expand);
-            (m, t)
-        })
-        .collect()
+    let mut out = Vec::with_capacity(all.len());
+    for (i, m) in all.into_iter().enumerate() {
+        if i % 1024 == 0 && cancel.load(Ordering::Relaxed) {
+            return vec![];
+        }
+        let t = replacement(rope, re, &m, template, expand);
+        out.push((m, t));
+    }
+    out
 }
 
 #[cfg(test)]
@@ -317,6 +342,44 @@ mod tests {
         Options { pattern: p.into(), regex, case_sensitive: false, whole_word: false }.compile().unwrap()
     }
     static NC: AtomicBool = AtomicBool::new(false);
+
+    #[test]
+    fn replacement_with_captures_is_linear_in_the_line_length() {
+        // review N10: a 200 000-char line with 10 527 matches took 646 ms; 2 M chars was out of reach
+        let line = "ab12 ".repeat(400_000);
+        let rope = Rope::from_str(&line);
+        let re = opts(r"([a-z]+)(\d+)", true);
+        let t = std::time::Instant::now();
+        let edits = replace_all_edits(&rope, &re, "$2-$1", true, &NC);
+        assert_eq!(edits.len(), 400_000);
+        assert_eq!(edits[3].1, "12-ab");
+        assert!(t.elapsed() < std::time::Duration::from_secs(10), "{:?}", t.elapsed());
+    }
+
+    #[test]
+    fn window_replacement_equals_line_replacement() {
+        let text = "foo bar\nbaz foo\nfoobar foo\n\u{e9}\u{e9} foo";
+        let rope = Rope::from_str(text);
+        for (pat, tpl) in
+            [(r"\bfoo\b", "[$0]"), (r"(?m)^(\w+)", "<$1>"), (r"(?m)(o+)$", "$1!"), (r"(\w)(\w)\b", "$2$1")]
+        {
+            let re = opts(pat, true);
+            let (all, _) = find_all(&rope, &re, 0..rope.len_chars(), usize::MAX, &NC);
+            for m in all {
+                // the old way: the whole line(s) around the match
+                let l0 = rope.char_to_line(m.start);
+                let l1 = rope.char_to_line(m.end.min(rope.len_chars()));
+                let base = rope.line_to_char(l0);
+                let end = if l1 + 1 < rope.len_lines() { rope.line_to_char(l1 + 1) } else { rope.len_chars() };
+                let t = rope.slice(base..end).to_string();
+                let bs = char_to_byte(&t, m.start - base);
+                let c = re.captures_at(&t, bs).unwrap();
+                let mut want = String::new();
+                c.expand(tpl, &mut want);
+                assert_eq!(replacement(&rope, &re, &m, tpl, true), want, "{pat} at {m:?}");
+            }
+        }
+    }
 
     #[test]
     fn find_next_prev_and_unicode_offsets() {

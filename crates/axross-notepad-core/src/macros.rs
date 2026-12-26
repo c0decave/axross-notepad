@@ -106,6 +106,9 @@ pub enum Repeat {
     ToEnd,
 }
 
+/// A macro never grows the text past this many characters (a pass that adds text per caret doubles it).
+pub const MAX_CHARS: usize = 256 << 20;
+
 /// A replay in progress.
 pub struct Run {
     pub commands: Vec<Command>,
@@ -120,6 +123,10 @@ pub struct Run {
     /// Passes allowed for `ToEnd`: a macro that adds lines as fast as it moves down must still end.
     max_passes: usize,
     pub finished: bool,
+    /// The run was stopped because the text grew past [`Run::char_limit`].
+    pub too_big: bool,
+    /// The most characters the text may have during the run (4 times the start and 1 M, never over 256 M).
+    pub char_limit: usize,
     pub stopped_by_app_command: Option<Command>,
 }
 
@@ -136,6 +143,8 @@ impl Run {
             pass_line: line,
             max_passes: doc.line_count() * 4 + 16,
             finished: false,
+            too_big: false,
+            char_limit: doc.len_chars().saturating_mul(4).saturating_add(1 << 20).min(MAX_CHARS),
             stopped_by_app_command: None,
         }
     }
@@ -201,6 +210,11 @@ impl Run {
                 exec(doc, &c, 30);
             }
             self.pos += 1;
+            if doc.len_chars() > self.char_limit {
+                self.too_big = true;
+                self.finish(doc);
+                return true;
+            }
             since_check += 1;
             if since_check >= 64 {
                 since_check = 0;
