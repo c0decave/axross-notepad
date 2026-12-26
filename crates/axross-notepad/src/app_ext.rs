@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use axross_notepad_core::doc::{Document, Kind, Sel};
-use axross_notepad_core::fif::{self, FifOptions, FilePlan, Outcome};
+use axross_notepad_core::fif::{self, FifOptions, FilePlan, Outcome, Undone};
 use axross_notepad_core::loader;
 use axross_notepad_core::macros::{Command, Macro, Recorder, Repeat, Run};
 use axross_notepad_core::ropey::Rope;
@@ -134,11 +134,7 @@ impl App {
             return;
         }
         let folder = f.folder.trim();
-        let root = if let Some(rest) = folder.strip_prefix("~/") {
-            std::env::var_os("HOME").map(|h| PathBuf::from(h).join(rest)).unwrap_or_else(|| PathBuf::from(folder))
-        } else {
-            PathBuf::from(folder)
-        };
+        let root = expand_folder(folder);
         if folder.is_empty() || !root.exists() {
             f.error = Some(format!("{}: no such folder", if folder.is_empty() { "(no folder)" } else { folder }));
             return;
@@ -226,19 +222,57 @@ impl App {
             let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || ctx.request_repaint());
             // every changed file is copied first: <state>/replace-backups/<time>/ (index.txt says which is which)
             let stamp =
-                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
             let dir = self.store.dir.join("replace-backups").join(stamp.to_string());
-            let safety = fif::Safety {
-                root: Some(PathBuf::from(&self.results.fif.folder)).filter(|p| p.is_absolute()),
-                backup_dir: Some(dir.clone()),
-            };
-            self.say(format!("Old versions of the changed files are kept in {}", dir.display()));
+            // (the folder as it really is, so the check for links that lead out of it also holds for
+            // a relative folder text such as "." or "src")
+            let root = std::fs::canonicalize(expand_folder(self.results.fif.folder.trim())).ok();
+            let safety = fif::Safety { root, backup_dir: Some(dir.clone()) };
+            self.results.fif.journal = Some(dir.clone());
+            self.results.fif.undo_changed = 0;
+            self.say(format!("Old versions of the changed files are kept in {}: \"Undo replace\" puts them back", dir.display()));
             match fif::start_replace(disk, opts, template, safety, wake) {
                 Ok(j) => self.results.fif.replace_job = Some(j),
                 Err(e) => self.results.fif.error = Some(e),
             }
         }
         self.results.fif.summary.clear();
+    }
+
+    /// Undo the last replace over files on disk (on a worker thread; see `fif::undo_replace`).
+    pub fn undo_replace_files(&mut self, force: bool) {
+        let Some(dir) = self.results.fif.journal.clone() else { return };
+        self.results.fif.undo_job = Some(Bg::spawn(&self.ctx, "undo-replace", move |_| fif::undo_replace(&dir, force)));
+        self.results.fif.summary = "Putting the old content back...".into();
+    }
+
+    fn finish_undo(&mut self, r: Vec<(PathBuf, Undone)>) {
+        let count = |f: &dyn Fn(&Undone) -> bool| r.iter().filter(|(_, u)| f(u)).count();
+        let restored = count(&|u| *u == Undone::Restored);
+        let changed = count(&|u| *u == Undone::Changed);
+        let missing = count(&|u| *u == Undone::Missing);
+        let failed = count(&|u| matches!(u, Undone::Failed(_)));
+        self.results.fif.undo_changed = changed;
+        let mut s = format!("Undone in {restored} files");
+        if changed > 0 {
+            s.push_str(&format!(", {changed} edited since (left alone)"));
+        }
+        if missing > 0 {
+            s.push_str(&format!(", {missing} missing"));
+        }
+        if failed > 0 {
+            s.push_str(&format!(", {failed} failed"));
+        }
+        for (p, u) in &r {
+            if let Undone::Failed(e) = u {
+                log::warn!("undo replace {}: {e}", p.display());
+            }
+        }
+        // (nothing left to undo: the button goes)
+        if changed == 0 && missing == 0 && failed == 0 {
+            self.results.fif.journal = None;
+        }
+        self.results.fif.summary = s;
     }
 
     fn set_outcome(&mut self, path: &Path, text: String) {
@@ -307,6 +341,15 @@ impl App {
         }
         if done {
             self.results.fif.replace_job = None;
+            // (nothing was written: nothing to undo)
+            if self.results.fif.journal.as_ref().is_some_and(|d| !d.join("journal.jsonl").exists()) {
+                self.results.fif.journal = None;
+            }
+        }
+        let undone = self.results.fif.undo_job.as_mut().and_then(|j| j.poll());
+        if let Some(r) = undone {
+            self.results.fif.undo_job = None;
+            self.finish_undo(r);
         }
         // replace in files: edits of open buffers are computed
         let mut ready = vec![];
@@ -545,6 +588,7 @@ impl App {
                 Action::Search => self.start_fif(),
                 Action::Cancel => self.cancel_fif(),
                 Action::Replace => self.start_replace_files(),
+                Action::UndoReplace(force) => self.undo_replace_files(force),
                 Action::PickFolder => {
                     let dir = PathBuf::from(self.results.fif.folder.trim());
                     let dir = if dir.is_dir() { dir } else { self.current_folder() };
@@ -1059,5 +1103,14 @@ impl App {
 
     pub fn modal_close_diff(&mut self, id: u64) {
         self.modal = Some(Modal::ConfirmCloseDiff(id));
+    }
+}
+
+/// The folder text of the search as a path (`~/` is the home folder).
+fn expand_folder(folder: &str) -> PathBuf {
+    if let Some(rest) = folder.strip_prefix("~/") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(rest)).unwrap_or_else(|| PathBuf::from(folder))
+    } else {
+        PathBuf::from(folder)
     }
 }

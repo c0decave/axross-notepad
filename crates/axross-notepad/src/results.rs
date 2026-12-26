@@ -59,6 +59,8 @@ pub enum Action {
     Cancel,
     /// Replace the checked hits.
     Replace,
+    /// Put the old content back (true: also into files edited since).
+    UndoReplace(bool),
     PickFolder,
     UseCurrentFolder,
     ClearBookmarks,
@@ -84,6 +86,11 @@ pub struct Fif {
     pub error: Option<String>,
     pub selected: Option<(usize, usize)>,
     pub replace_job: Option<fif::ReplaceJob>,
+    /// The journal folder of the last replace over files on disk (its undo).
+    pub journal: Option<PathBuf>,
+    pub undo_job: Option<crate::bg::Bg<Vec<(PathBuf, fif::Undone)>>>,
+    /// Files the last undo left alone because they were edited after the replace.
+    pub undo_changed: usize,
     /// The first click on "Replace" arms it; the second does it.
     pub armed: bool,
     pub summary: String,
@@ -115,6 +122,9 @@ impl Default for Fif {
             error: None,
             selected: None,
             replace_job: None,
+            journal: None,
+            undo_job: None,
+            undo_changed: 0,
             armed: false,
             summary: String::new(),
             focus: false,
@@ -459,6 +469,23 @@ impl Results {
             }
             if f.armed && ui.add(egui::Button::new("Never mind").min_size(vec2(0.0, 26.0))).clicked() {
                 f.armed = false;
+            }
+            if f.journal.is_some() && f.replace_job.is_none() && f.undo_job.is_none() {
+                if ui
+                    .add(egui::Button::new("Undo replace").min_size(vec2(0.0, 26.0)))
+                    .on_hover_text("Put the old content back into the files this replace changed")
+                    .clicked()
+                {
+                    acts.push(Action::UndoReplace(false));
+                }
+                if f.undo_changed > 0
+                    && ui
+                        .add(egui::Button::new(format!("Restore the {} edited since, too", f.undo_changed)).fill(p.paper3))
+                        .on_hover_text("These files were changed after the replace: this overwrites those changes")
+                        .clicked()
+                {
+                    acts.push(Action::UndoReplace(true));
+                }
             }
             if let Some(j) = &f.replace_job {
                 ui.add(

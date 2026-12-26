@@ -19,8 +19,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex};
 
+use std::time::{Duration, SystemTime};
+
 use regex::Regex;
 use ropey::Rope;
+use serde::{Deserialize, Serialize};
 
 use crate::encoding::{self, Decoder, Encoding, EolNormalizer, LineEnding};
 use crate::glob::GlobList;
@@ -542,12 +545,26 @@ pub fn replace_in_text(
 pub struct Safety {
     /// The folder that was searched: a symlink that leads out of it is not written through.
     pub root: Option<PathBuf>,
-    /// Where the old content of every changed file is copied first (with an `index.txt`).
+    /// The journal of this replace: the old content of every changed file is copied here first,
+    /// and `journal.jsonl` says which copy belongs to which file (see [`undo_replace`]).
     pub backup_dir: Option<PathBuf>,
 }
 
-/// Copy the file as it is to `dir/<n>-<name>` (private) and note where it came from.
-fn keep_copy(dir: &Path, path: &Path) -> io::Result<PathBuf> {
+/// One changed file in `journal.jsonl`.
+#[derive(Serialize, Deserialize)]
+struct JournalEntry {
+    path: crate::instance::WirePath,
+    /// The name of the copy of the old content, in the journal folder.
+    copy: String,
+    /// Hash of the old content (the copy) and of the content this replace wrote.
+    before: u64,
+    after: u64,
+}
+
+const JOURNAL: &str = "journal.jsonl";
+
+/// Copy the file as it is to `dir/<n>-<name>` (private); returns the copy's name.
+fn keep_copy(dir: &Path, path: &Path) -> io::Result<String> {
     let mut b = fs::DirBuilder::new();
     b.recursive(true);
     #[cfg(unix)]
@@ -556,25 +573,148 @@ fn keep_copy(dir: &Path, path: &Path) -> io::Result<PathBuf> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
     let name: String = name.chars().map(|c| if c.is_control() || c == '/' || c == '\\' { '_' } else { c }).collect();
     for n in 0..100_000u32 {
-        let target = dir.join(format!("{n}-{name}"));
+        let copy = format!("{n}-{name}");
         let mut o = fs::OpenOptions::new();
         o.write(true).create_new(true);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-        match o.open(&target) {
+        match o.open(dir.join(&copy)) {
             Ok(mut f) => {
                 let mut src = File::open(path)?;
                 io::copy(&mut src, &mut f)?;
                 f.sync_all()?;
-                let mut idx = fs::OpenOptions::new().append(true).create(true).open(dir.join("index.txt"))?;
-                writeln!(idx, "{}\t{}", target.file_name().unwrap_or_default().to_string_lossy(), path.display())?;
-                return Ok(target);
+                return Ok(copy);
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         }
     }
     Err(io::Error::other("no free name for the copy"))
+}
+
+/// Note a replaced file in the journal (after the file was written).
+fn journal_add(dir: &Path, path: &Path, copy: &str) -> io::Result<()> {
+    let before = loader::hash_file(&dir.join(copy)).ok_or_else(|| io::Error::other("copy unreadable"))?;
+    let after = loader::hash_file(path).ok_or_else(|| io::Error::other("file unreadable"))?;
+    let e = JournalEntry { path: crate::instance::WirePath::of(path), copy: copy.to_owned(), before, after };
+    let mut line = serde_json::to_vec(&e).map_err(io::Error::other)?;
+    line.push(b'\n');
+    let mut idx = fs::OpenOptions::new().append(true).create(true).open(dir.join(JOURNAL))?;
+    idx.write_all(&line)?;
+    idx.sync_all()
+}
+
+/// What undoing a replace did to one file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Undone {
+    Restored,
+    /// Already the old content.
+    Same,
+    /// The file is not what the replace wrote (edited since): not restored unless forced.
+    Changed,
+    Missing,
+    Failed(String),
+}
+
+fn restore_file(copy: &Path, path: &Path) -> io::Result<()> {
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let meta = fs::metadata(&target).ok();
+    #[cfg(unix)]
+    let linked = {
+        use std::os::unix::fs::MetadataExt;
+        meta.as_ref().is_some_and(|m| m.nlink() > 1)
+    };
+    #[cfg(not(unix))]
+    let linked = false;
+    if linked || meta.is_none() {
+        // (a hard-linked file keeps its links: written in place; a missing one is made again)
+        let mut out = fs::OpenOptions::new().write(true).create(true).truncate(true).open(&target)?;
+        io::copy(&mut File::open(copy)?, &mut out)?;
+        return out.sync_all();
+    }
+    let name = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = target.with_file_name(format!(".{name}.axn-undo{}", std::process::id()));
+    let _ = fs::remove_file(&tmp);
+    let r = (|| {
+        let mut o = fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+        let mut out = o.open(&tmp)?;
+        io::copy(&mut File::open(copy)?, &mut out)?;
+        if let Some(m) = &meta {
+            let _ = fs::set_permissions(&tmp, m.permissions());
+        }
+        out.sync_all()?;
+        drop(out);
+        fs::rename(&tmp, &target)
+    })();
+    if r.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    r
+}
+
+/// Put the old content back into every file of the replace journalled in `dir`, newest first.
+/// A file is only restored if it is still what the replace wrote (hash); one that was edited
+/// since is reported as [`Undone::Changed`] and left alone, unless `force`.
+pub fn undo_replace(dir: &Path, force: bool) -> Vec<(PathBuf, Undone)> {
+    let Ok(text) = fs::read(dir.join(JOURNAL)) else { return vec![] };
+    let entries: Vec<(PathBuf, JournalEntry)> = text
+        .split(|b| *b == b'\n')
+        .filter_map(|l| serde_json::from_slice::<JournalEntry>(l).ok())
+        .filter_map(|e| Some((e.path.to_path()?, e)))
+        .collect();
+    let mut out = vec![];
+    for (path, e) in entries.into_iter().rev() {
+        let copy = dir.join(&e.copy);
+        let now = loader::hash_file(&path);
+        let r = if loader::hash_file(&copy) != Some(e.before) {
+            Undone::Failed("the saved old version is damaged".into())
+        } else if now == Some(e.before) {
+            Undone::Same
+        } else if now.is_none() && !force {
+            Undone::Missing
+        } else if now.is_some() && now != Some(e.after) && !force {
+            Undone::Changed
+        } else {
+            match restore_file(&copy, &path) {
+                Ok(()) => Undone::Restored,
+                Err(err) => Undone::Failed(err.to_string()),
+            }
+        };
+        out.push((path, r));
+    }
+    out
+}
+
+/// Delete journals older than `max_age`, then the oldest ones until the rest is under
+/// `max_bytes`; never `keep` (the one being written). Folders that are not journals' are left.
+pub fn prune_journals(parent: &Path, keep: Option<&Path>, max_age: Duration, max_bytes: u64) {
+    let Ok(rd) = fs::read_dir(parent) else { return };
+    let mut all: Vec<(SystemTime, u64, PathBuf)> = vec![];
+    for e in rd.flatten() {
+        let p = e.path();
+        if !p.is_dir() || Some(p.as_path()) == keep {
+            continue;
+        }
+        let size = fs::read_dir(&p)
+            .map(|r| r.flatten().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum::<u64>())
+            .unwrap_or(0);
+        let when = e.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+        all.push((when, size, p));
+    }
+    all.sort();
+    let now = SystemTime::now();
+    let mut total: u64 = all.iter().map(|a| a.1).sum();
+    for (when, size, p) in all {
+        let old = now.duration_since(when).is_ok_and(|a| a > max_age);
+        if old || total > max_bytes {
+            if fs::remove_dir_all(&p).is_ok() {
+                total = total.saturating_sub(size);
+            }
+        }
+    }
 }
 
 /// Replace the planned hits in one file on disk.
@@ -614,14 +754,23 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
         return if stale > 0 { Outcome::Changed } else { Outcome::Replaced(0) };
     }
     let rope = Rope::from_str(&new);
+    let mut copy = None;
     if let Some(dir) = &safety.backup_dir {
-        if let Err(e) = keep_copy(dir, &plan.path) {
-            return Outcome::Failed(format!("no safety copy ({e}): not touched"));
-        }
+        copy = match keep_copy(dir, &plan.path) {
+            Ok(c) => Some(c),
+            Err(e) => return Outcome::Failed(format!("no safety copy ({e}): not touched")),
+        };
     }
     let opts = loader::SaveOpts { overwrite_readonly: false, ..Default::default() };
     match loader::save_checked(&rope, &plan.path, t.encoding, t.eol, &Progress::default(), opts) {
-        Ok(_) => Outcome::Replaced(done),
+        Ok(_) => {
+            if let (Some(dir), Some(c)) = (&safety.backup_dir, &copy) {
+                if let Err(e) = journal_add(dir, &plan.path, c) {
+                    log::warn!("replace journal: {e}");
+                }
+            }
+            Outcome::Replaced(done)
+        }
         Err(e) if loader::is_read_only_file(&e) => Outcome::Skipped("read-only file: not touched".into()),
         Err(e) => Outcome::Failed(e.to_string()),
     }
@@ -659,6 +808,12 @@ pub fn start_replace(
     std::thread::Builder::new()
         .name("axn-replace-files".into())
         .spawn(move || {
+            // (old journals go: older than 30 days, or the oldest beyond 2 GiB)
+            if let Some(dir) = &safety.backup_dir {
+                if let Some(parent) = dir.parent() {
+                    prune_journals(parent, Some(dir), Duration::from_secs(30 * 24 * 3600), 2 << 30);
+                }
+            }
             for p in plans {
                 if k.load(Ordering::Relaxed) {
                     break;
@@ -746,8 +901,8 @@ mod tests {
         assert_eq!(replace_in_file(&plan(&a), &re, "new", false, &safety), Outcome::Replaced(1));
         assert_eq!(fs::read_to_string(&a).unwrap(), "new text");
         let kept: Vec<_> = fs::read_dir(d.join("backups/1")).unwrap().flatten().collect();
-        assert_eq!(kept.len(), 2, "one copy and the index");
-        assert!(fs::read_to_string(d.join("backups/1/index.txt")).unwrap().contains("a.txt"));
+        assert_eq!(kept.len(), 2, "one copy and the journal");
+        assert!(fs::read_to_string(d.join("backups/1/journal.jsonl")).unwrap().contains("a.txt"));
         assert_eq!(fs::read_to_string(d.join("backups/1/0-a.txt")).unwrap(), "old text");
         #[cfg(unix)]
         {
@@ -770,6 +925,94 @@ mod tests {
                 assert_eq!(fs::read_to_string(&ro).unwrap(), "old ro");
             }
         }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    fn journalled_replace(d: &Path, files: &[(&str, &str)]) -> (PathBuf, Vec<PathBuf>) {
+        let root = d.join("root");
+        fs::create_dir_all(&root).unwrap();
+        let jd = d.join("journal/1");
+        let safety = Safety { root: Some(root.clone()), backup_dir: Some(jd.clone()) };
+        let re = so("old").compile().unwrap();
+        let mut paths = vec![];
+        for (n, t) in files {
+            let p = root.join(n);
+            fs::write(&p, t).unwrap();
+            let plan = FilePlan { path: p.clone(), stamp: Stamp::of(&p).unwrap(), hits: vec![0..3] };
+            assert_eq!(replace_in_file(&plan, &re, "new", false, &safety), Outcome::Replaced(1));
+            paths.push(p);
+        }
+        (jd, paths)
+    }
+
+    #[test]
+    fn undo_puts_the_old_bytes_back_only_where_nothing_changed_since() {
+        let d = tmp("undo");
+        let (jd, p) = journalled_replace(&d, &[("a.txt", "old a\r\n"), ("b.txt", "old b"), ("c.txt", "old c")]);
+        assert_eq!(fs::read_to_string(&p[0]).unwrap(), "new a\r\n");
+        // b was edited after the replace, c was removed
+        fs::write(&p[1], "new b, and my own edit").unwrap();
+        fs::remove_file(&p[2]).unwrap();
+        let r = undo_replace(&jd, false);
+        let get = |name: &str| r.iter().find(|(p, _)| p.ends_with(name)).unwrap().1.clone();
+        assert_eq!(get("a.txt"), Undone::Restored);
+        assert_eq!(get("b.txt"), Undone::Changed);
+        assert_eq!(get("c.txt"), Undone::Missing);
+        // (byte for byte, line endings included)
+        assert_eq!(fs::read(&p[0]).unwrap(), b"old a\r\n");
+        assert_eq!(fs::read_to_string(&p[1]).unwrap(), "new b, and my own edit");
+        assert!(!p[2].exists());
+        // asked again with force: the edited file goes back too
+        let r = undo_replace(&jd, true);
+        let get = |name: &str| r.iter().find(|(p, _)| p.ends_with(name)).unwrap().1.clone();
+        assert_eq!(get("a.txt"), Undone::Same);
+        assert_eq!(get("b.txt"), Undone::Restored);
+        assert_eq!(fs::read_to_string(&p[1]).unwrap(), "old b");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn undo_keeps_the_mode_of_the_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmp("undomode");
+        let (jd, p) = journalled_replace(&d, &[("x.sh", "old run\n")]);
+        fs::set_permissions(&p[0], fs::Permissions::from_mode(0o750)).unwrap();
+        assert_eq!(undo_replace(&jd, false)[0].1, Undone::Restored);
+        assert_eq!(fs::metadata(&p[0]).unwrap().permissions().mode() & 0o777, 0o750);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_damaged_copy_is_never_put_back_and_a_path_with_a_newline_is_fine() {
+        let d = tmp("undodamage");
+        let (jd, p) = journalled_replace(&d, &[("we\nird\tname.txt", "old x"), ("ok.txt", "old y")]);
+        fs::write(jd.join("0-we_ird_name.txt"), "tampered").unwrap();
+        let r = undo_replace(&jd, true);
+        assert!(matches!(r.iter().find(|(q, _)| *q == p[0]).unwrap().1, Undone::Failed(_)));
+        assert_eq!(fs::read_to_string(&p[0]).unwrap(), "new x");
+        assert_eq!(r.iter().find(|(q, _)| *q == p[1]).unwrap().1, Undone::Restored);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn old_and_oversized_journals_are_pruned_but_not_the_current_one() {
+        let d = tmp("prune");
+        for n in ["1", "2", "3"] {
+            fs::create_dir_all(d.join(n)).unwrap();
+            fs::write(d.join(n).join("f"), vec![0u8; 100]).unwrap();
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        // under the size and not old: everything stays
+        prune_journals(&d, Some(&d.join("3")), Duration::from_secs(3600), 1000);
+        assert!(d.join("1").exists() && d.join("2").exists());
+        // a size bound of 50: the oldest go, the current one stays
+        prune_journals(&d, Some(&d.join("3")), Duration::from_secs(3600), 50);
+        assert!(!d.join("1").exists() && !d.join("2").exists() && d.join("3").exists());
+        // an age bound
+        std::thread::sleep(Duration::from_millis(20));
+        prune_journals(&d, None, Duration::from_millis(5), u64::MAX);
+        assert!(!d.join("3").exists());
         let _ = fs::remove_dir_all(&d);
     }
 

@@ -65,7 +65,7 @@ pub struct Request {
 /// (bytes on unix, UTF-16 units on Windows).
 #[derive(Serialize, Deserialize)]
 #[serde(untagged)]
-enum WirePath {
+pub(crate) enum WirePath {
     Text(String),
     Raw(Vec<u32>),
 }
@@ -75,6 +75,22 @@ struct Wire {
     open: Vec<WirePath>,
     #[serde(default)]
     skipped: usize,
+}
+
+impl WirePath {
+    pub(crate) fn of(p: &Path) -> WirePath {
+        match p.to_str() {
+            Some(s) => WirePath::Text(s.to_owned()),
+            None => WirePath::Raw(raw_units(p)),
+        }
+    }
+
+    pub(crate) fn to_path(&self) -> Option<PathBuf> {
+        match self {
+            WirePath::Text(s) => Some(PathBuf::from(s)),
+            WirePath::Raw(v) => from_raw(v),
+        }
+    }
 }
 
 #[cfg(unix)]
@@ -119,10 +135,7 @@ impl Request {
             .open
             .iter()
             .take(MAX_PATHS)
-            .map(|p| match p.to_str() {
-                Some(s) => WirePath::Text(s.to_owned()),
-                None => WirePath::Raw(raw_units(p)),
-            })
+            .map(|p| WirePath::of(p))
             .collect();
         let skipped = self.skipped + self.open.len().saturating_sub(MAX_PATHS);
         let mut v = serde_json::to_vec(&Wire { open, skipped }).unwrap_or_default();
@@ -136,10 +149,7 @@ fn parse(bytes: &[u8]) -> Option<Request> {
     let w: Wire = serde_json::from_slice(bytes).ok()?;
     let mut r = Request { open: vec![], skipped: w.skipped };
     for p in w.open {
-        let path = match p {
-            WirePath::Text(s) => PathBuf::from(s),
-            WirePath::Raw(v) => from_raw(&v)?,
-        };
+        let path = p.to_path()?;
         // (only absolute paths: a relative one would mean the folder of the editor, not of the sender)
         if !path.is_absolute() {
             return None;
