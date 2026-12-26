@@ -24,3 +24,4 @@ pub mod session;
 mod sys;
 pub use regex;
 pub use ropey;
+pub use sys::attach_parent_console;

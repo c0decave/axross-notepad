@@ -117,8 +117,12 @@ fn read_frame(r: &mut impl Read, max: usize) -> std::io::Result<Option<(u8, Vec<
     }
     let mut tag = [0u8; 1];
     r.read_exact(&mut tag)?;
-    let mut body = vec![0u8; len - 1];
-    r.read_exact(&mut body)?;
+    // (grown as the data arrives: a lying length must not allocate before the bytes do)
+    let mut body = Vec::with_capacity((len - 1).min(1 << 20));
+    r.take((len - 1) as u64).read_to_end(&mut body)?;
+    if body.len() != len - 1 {
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
+    }
     Ok(Some((tag[0], body)))
 }
 
@@ -126,6 +130,21 @@ const REQ_JOB: u8 = 1;
 const REQ_QUERY: u8 = 2;
 const REQ_FORGET: u8 = 3;
 const REQ_CANCEL: u8 = 4;
+/// First frame of a session: says which build the editor is (see [`fingerprint`]).
+const REQ_HELLO: u8 = 9;
+/// Exit status of a helper that finds the editor is another build.
+const EXIT_VERSION: i32 = 3;
+
+/// Identifies the wire format: the version and the order of the languages (their number travels as an index).
+fn fingerprint() -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for l in Lang::ALL {
+        for b in l.name().bytes().chain([0]) {
+            h = (h ^ b as u64).wrapping_mul(0x100000001b3);
+        }
+    }
+    format!("{}:{h:016x}", env!("CARGO_PKG_VERSION"))
+}
 const RESP_PARSED: u8 = 1;
 const RESP_SPANS: u8 = 2;
 
@@ -271,6 +290,14 @@ pub fn configure_helper(exe: PathBuf, args: Vec<String>) {
     *HELPER.lock().unwrap_or_else(|e| e.into_inner()) = Some((exe, args));
 }
 
+/// Linux names the path of a binary that was replaced (or deleted) while it runs `... (deleted)`.
+/// The new file is another build: the old one is still reachable as `/proc/self/exe`.
+fn replaced_binary(exe: &std::path::Path) -> Option<(PathBuf, Vec<String>)> {
+    exe.to_string_lossy()
+        .ends_with(" (deleted)")
+        .then(|| (PathBuf::from("/proc/self/exe"), vec!["--highlight-helper".to_string()]))
+}
+
 fn helper_command() -> Option<(PathBuf, Vec<String>)> {
     if let Some(c) = HELPER.lock().unwrap_or_else(|e| e.into_inner()).clone() {
         return Some(c);
@@ -279,6 +306,10 @@ fn helper_command() -> Option<(PathBuf, Vec<String>)> {
         return Some((PathBuf::from(p), vec![]));
     }
     let exe = std::env::current_exe().ok()?;
+    if let Some(c) = replaced_binary(&exe) {
+        log::info!("the program was replaced while running: the helper is started from the old copy");
+        return Some(c);
+    }
     let name = if cfg!(windows) { "axn-highlight-helper.exe" } else { "axn-highlight-helper" };
     // next to the executable, or (a test binary in target/debug/deps) one folder up
     // (a development build: a test binary lives a few folders below target/<profile>/)
@@ -440,14 +471,17 @@ fn watchdog(p: Arc<Proxy>) {
 
 fn spawn_helper(p: &Arc<Proxy>) -> Result<Conn, String> {
     let (exe, args) = helper_command().ok_or("no helper program")?;
-    let mut child = Command::new(&exe)
-        .args(&args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
-    let stdin = child.stdin.take().ok_or("no pipe")?;
+    let mut cmd = Command::new(&exe);
+    cmd.args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // (no console window for the helper)
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
+    let mut stdin = child.stdin.take().ok_or("no pipe")?;
+    let _ = write_frame(&mut stdin, REQ_HELLO, &[fingerprint().as_bytes()]);
     let stdout = child.stdout.take().ok_or("no pipe")?;
     let child = Arc::new(Mutex::new(child));
     let epoch = {
@@ -475,6 +509,10 @@ fn spawn_helper(p: &Arc<Proxy>) -> Result<Conn, String> {
                     use std::os::unix::process::ExitStatusExt;
                     match s.signal() {
                         Some(sig) => format!("signal {sig}"),
+                        None if s.code() == Some(EXIT_VERSION) => {
+                            "it is another version of the program: restart axross-notepad".to_string()
+                        }
+                        None if s.code() == Some(137) => "it used too much memory".to_string(),
                         None => format!("{s}"),
                     }
                 }
@@ -791,6 +829,13 @@ fn read_requests(s: Arc<HShared>) {
     let stdin = std::io::stdin();
     let mut r = BufReader::with_capacity(1 << 16, stdin.lock());
     while let Ok(Some((tag, body))) = read_frame(&mut r, MAX_FRAME) {
+        if tag == REQ_HELLO {
+            if body != fingerprint().as_bytes() {
+                // (an update replaced the program under a running editor: the editor says so)
+                std::process::exit(EXIT_VERSION);
+            }
+            continue;
+        }
         let mut d = Dec { b: &body, p: 0 };
         let ok = (|| -> Option<()> {
             match tag {
@@ -871,6 +916,8 @@ fn read_requests(s: Arc<HShared>) {
     }
     hlock(&s).eof = true;
     s.cv.notify_all();
+    // the editor is gone (or sent rubbish): end now, even in the middle of a parse
+    std::process::exit(0);
 }
 
 struct SliceText<'a>(&'a [u8]);
@@ -914,6 +961,7 @@ fn respond(out: &Mutex<std::io::Stdout>, tag: u8, e: &Enc) -> bool {
 /// The helper's whole life: read requests from stdin, answer on stdout, exit at end of input.
 pub fn helper_main() -> ! {
     crate::sys::limit_this_process(HELPER_AS_LIMIT);
+    crate::sys::die_with_parent();
     let shared = Arc::new(HShared { m: Mutex::new(HState::default()), cv: Condvar::new() });
     let s2 = shared.clone();
     std::thread::Builder::new().name("hl-reader".into()).spawn(move || read_requests(s2)).expect("reader");
@@ -1113,3 +1161,22 @@ impl SpanQuery {
 
 /// Parsed spans, one answer.
 pub type Answers = Receiver<Msg>;
+
+#[cfg(test)]
+mod replaced_tests {
+    use super::*;
+
+    #[test]
+    fn a_binary_replaced_while_running_starts_its_helper_from_the_old_copy() {
+        let (exe, args) = replaced_binary(std::path::Path::new("/usr/bin/axross-notepad (deleted)")).unwrap();
+        assert_eq!(exe, PathBuf::from("/proc/self/exe"));
+        assert_eq!(args, vec!["--highlight-helper".to_string()]);
+        assert!(replaced_binary(std::path::Path::new("/usr/bin/axross-notepad")).is_none());
+    }
+
+    #[test]
+    fn the_fingerprint_names_the_version_and_the_language_order() {
+        let f = fingerprint();
+        assert!(f.starts_with(env!("CARGO_PKG_VERSION")) && f.contains(':'));
+    }
+}

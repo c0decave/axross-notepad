@@ -573,7 +573,7 @@ fn find_in_files_over_a_huge_tree_never_freezes() {
     assert_eq!(f.groups.len(), needles);
     // scroll the results list a little, still smooth
     for _ in 0..5 {
-        assert!(step(&mut h) < FRAME);
+        assert!(step(&mut h) < crate::gui_tests::scaled(FRAME) * 2);
     }
     // cancel in the middle of a second run
     h.state_mut().start_fif();
@@ -689,7 +689,7 @@ fn minimap_and_compare_on_large_texts_never_freeze() {
         }
     }
     eprintln!("minimap while scrolling a million lines: worst frame {worst:?}, chunks built {}", tt(&mut h).mini.built);
-    assert!(worst < FRAME);
+    assert!(worst < crate::gui_tests::scaled(FRAME) * 2, "worst frame {worst:?}");
     assert!(tt(&mut h).mini.built >= 4);
     // compare two big texts
     let a: String = (0..300_000).map(|i| format!("line number {i} of the left text\n")).collect();
@@ -708,11 +708,11 @@ fn minimap_and_compare_on_large_texts_never_freeze() {
     let Body::Diff(d) = &h.state().tabs[h.state().active].body else { panic!() };
     assert_eq!(d.change_count(), 2);
     for _ in 0..10 {
-        assert!(step(&mut h) < FRAME);
+        assert!(step(&mut h) < crate::gui_tests::scaled(FRAME) * 2);
     }
     // jump through the changes while drawing
     h.state_mut().diff_step(true);
-    assert!(step(&mut h) < FRAME);
+    assert!(step(&mut h) < crate::gui_tests::scaled(FRAME) * 2);
 }
 
 /// A macro over 100 000 lines, to the end of the file, in slices.

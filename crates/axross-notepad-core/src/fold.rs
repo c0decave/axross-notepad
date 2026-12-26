@@ -153,7 +153,7 @@ impl Hidden {
         for &l in folded_lines {
             if let Ok(i) = folds.binary_search_by_key(&l, |f| f.start) {
                 let f = folds[i];
-                r.push((f.start + 1, f.hide_to));
+                r.push((f.start.saturating_add(1), f.hide_to));
             }
         }
         r.sort();

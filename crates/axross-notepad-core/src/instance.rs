@@ -279,8 +279,10 @@ fn send_once(state: &Path, runtime: Option<&Path>, transport: Transport, msg: &[
                 return Err(io::Error::new(io::ErrorKind::NotFound, "no inbox"));
             }
             static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-            let name = format!("{}-{nanos}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            let nanos =
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+            let name =
+                format!("{}-{nanos}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
             let tmp = dir.join(format!("{name}.tmp"));
             let fin = dir.join(format!("{name}.req"));
             fs::write(&tmp, msg)?;

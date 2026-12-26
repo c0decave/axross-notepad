@@ -155,7 +155,11 @@ impl Store {
             std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
             b.create(d)?;
         }
-        let tmp = path.with_extension(format!("tmp{}-{}", std::process::id(), TMP_N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let tmp = path.with_extension(format!(
+            "tmp{}-{}",
+            std::process::id(),
+            TMP_N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
         // (a leftover or planted name is removed, never written through)
         let _ = fs::remove_file(&tmp);
         let r = (|| {

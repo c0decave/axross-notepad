@@ -6,6 +6,8 @@
 //! axross-notepad --foreground     stay in the terminal (src/detach.rs)
 //! axross-notepad --debug          log to the terminal, stay in it
 //! ```
+// (a Windows build is a GUI program: no console window; a start with options from a terminal attaches to it)
+#![cfg_attr(windows, windows_subsystem = "windows")]
 #![deny(unsafe_code)]
 // (the let-chain form of nested `if let` reads worse in the polling code)
 #![allow(clippy::collapsible_if, clippy::collapsible_match, clippy::too_many_arguments, clippy::type_complexity)]
@@ -87,6 +89,9 @@ fn main() -> eframe::Result<()> {
     // the syntax highlighting helper process (core/src/hlproc.rs): this same program, no window
     if std::env::args().nth(1).as_deref() == Some("--highlight-helper") {
         axross_notepad_core::hlproc::helper_main();
+    }
+    if std::env::args().skip(1).any(|a| a.starts_with('-')) {
+        axross_notepad_core::attach_parent_console();
     }
     diag::early();
     let marker = detach::take_marker();

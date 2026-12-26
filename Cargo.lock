@@ -199,6 +199,7 @@ dependencies = [
  "tree-sitter-xml",
  "tree-sitter-yaml",
  "tree-sitter-zig",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

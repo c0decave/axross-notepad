@@ -12,6 +12,9 @@ authors.workspace = true
 name = "axn-highlight-helper"
 path = "src/bin/axn-highlight-helper.rs"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
 [dependencies]
 ropey.workspace = true
 memchr.workspace = true
