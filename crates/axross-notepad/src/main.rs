@@ -1,1 +1,173 @@
-fn main(){}
+//! axross-notepad: a pretty, fast text editor.
+//!
+//! ```text
+//! axross-notepad [FILE...]        open the files (and the last session)
+//! axross-notepad --new-session    do not restore the last session
+//! axross-notepad --foreground     stay in the terminal (src/detach.rs)
+//! axross-notepad --debug          log to the terminal, stay in it
+//! ```
+#![deny(unsafe_code)]
+
+mod app;
+mod bg;
+mod chrome;
+#[allow(dead_code)]
+mod desktop_entry;
+#[allow(unsafe_code)]
+mod detach;
+#[allow(dead_code, unsafe_code)]
+mod diag;
+mod editor;
+mod find;
+mod picker;
+#[cfg(test)]
+mod shot;
+mod tab;
+mod theme;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use axross_notepad_core::session::Store;
+
+pub static ENTRY: desktop_entry::Entry = desktop_entry::Entry {
+    id: "io.github.c0decave.axross-notepad",
+    desktop: include_str!("../../../packaging/io.github.c0decave.axross-notepad.desktop"),
+    pngs: &[
+        (16, include_bytes!("../../../packaging/icons/hicolor/16x16/apps/io.github.c0decave.axross-notepad.png")),
+        (24, include_bytes!("../../../packaging/icons/hicolor/24x24/apps/io.github.c0decave.axross-notepad.png")),
+        (32, include_bytes!("../../../packaging/icons/hicolor/32x32/apps/io.github.c0decave.axross-notepad.png")),
+        (48, include_bytes!("../../../packaging/icons/hicolor/48x48/apps/io.github.c0decave.axross-notepad.png")),
+        (64, include_bytes!("../../../packaging/icons/hicolor/64x64/apps/io.github.c0decave.axross-notepad.png")),
+        (128, include_bytes!("../../../packaging/icons/hicolor/128x128/apps/io.github.c0decave.axross-notepad.png")),
+        (256, include_bytes!("../../../packaging/icons/hicolor/256x256/apps/io.github.c0decave.axross-notepad.png")),
+        (512, include_bytes!("../../../packaging/icons/hicolor/512x512/apps/io.github.c0decave.axross-notepad.png")),
+    ],
+    svg: include_bytes!("../../../packaging/icons/hicolor/scalable/apps/io.github.c0decave.axross-notepad.svg"),
+    legacy_ids: &[],
+};
+
+const HELP: &str = "axross-notepad [OPTIONS] [FILE...]
+
+  FILE...            open these files (the last session comes back too)
+  --new-session      do not restore the last session
+  -F, --foreground   stay in the terminal (a start from a terminal goes to the background)
+  --debug            log to the terminal and stay in it
+  --install-desktop-entry / --remove-desktop-entry   add or remove the application menu entry
+  --version, --help
+
+Started from a terminal, the window goes to the background and the prompt comes back
+(its output: ~/.local/state/axross-notepad/detached.log).";
+
+fn window_icon() -> Option<Arc<egui::IconData>> {
+    let mut r = png::Decoder::new(std::io::Cursor::new(ENTRY.window_icon_png())).read_info().ok()?;
+    let mut buf = vec![0; r.output_buffer_size()?];
+    let info = r.next_frame(&mut buf).ok()?;
+    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    Some(Arc::new(egui::IconData { rgba: buf[..info.buffer_size()].to_vec(), width: info.width, height: info.height }))
+}
+
+fn main() -> eframe::Result<()> {
+    diag::early();
+    let marker = detach::take_marker();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut files: Vec<PathBuf> = vec![];
+    let mut restore = true;
+    let mut debug = false;
+    let mut only_files = false;
+    for a in &args {
+        if only_files {
+            files.push(a.into());
+            continue;
+        }
+        match a.as_str() {
+            "--" => only_files = true,
+            "--foreground" | "-F" => {}
+            "--debug" => debug = true,
+            "--new-session" => restore = false,
+            "--version" => {
+                println!("axross-notepad {}", env!("CARGO_PKG_VERSION"));
+                return Ok(());
+            }
+            "--help" | "-h" => {
+                println!("{HELP}");
+                return Ok(());
+            }
+            o if o.starts_with("--") && ENTRY.cli(o).is_some() => {
+                std::process::exit(ENTRY.cli(o).unwrap_or(0));
+            }
+            o if o.starts_with("--") => {
+                eprintln!("axross-notepad: unknown option {o}\n\n{HELP}");
+                std::process::exit(2);
+            }
+            f => files.push(f.into()),
+        }
+    }
+    if detach::decide(&args, &detach::facts(&marker)) {
+        let passed: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+        match detach::spawn(&passed) {
+            detach::Start::Exit(code) => std::process::exit(code),
+            detach::Start::Run => {}
+        }
+    }
+    #[cfg(debug_assertions)]
+    fake_window(&marker);
+    let mut cfg = diag::Config::new("axross-notepad", env!("CARGO_PKG_VERSION"));
+    cfg.debug = debug;
+    cfg.targets = vec!["axross_notepad", "axross_notepad_core"];
+    // (a panic's text could carry text of the file being edited)
+    cfg.panic_text = false;
+    diag::init(cfg);
+    let files: Vec<PathBuf> = files.into_iter().map(|f| if f.is_absolute() { f } else { std::env::current_dir().map(|d| d.join(&f)).unwrap_or(f) }).collect();
+    let mut viewport = egui::ViewportBuilder::default().with_title("axross-notepad").with_app_id(ENTRY.id).with_inner_size([1180.0, 760.0]).with_min_inner_size([520.0, 320.0]);
+    if let Some(i) = window_icon() {
+        viewport = viewport.with_icon(i);
+    }
+    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    eframe::run_native(
+        "axross-notepad",
+        options,
+        Box::new(move |cc| {
+            let ctx = cc.egui_ctx.clone();
+            diag::set_waker(move || ctx.request_repaint());
+            let mut a = app::App::new(&cc.egui_ctx, Store::user(), restore);
+            for f in &files {
+                a.open_path(f);
+            }
+            if a.tabs.is_empty() {
+                a.new_tab();
+            }
+            detach::signal_ready(&marker);
+            Ok(Box::new(Shell(a)))
+        }),
+    )
+}
+
+struct Shell(app::App);
+
+impl eframe::App for Shell {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.0.draw(ui);
+    }
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        diag::gui_closed();
+        self.0.persist_now();
+    }
+}
+
+/// The tests' stand-in for the window (debug builds only): `AXROSS_NOTEPAD_FAKE_WINDOW=N`
+/// says it is up, writes its pid to `AXROSS_NOTEPAD_FAKE_PIDFILE` and ends after N seconds.
+#[cfg(debug_assertions)]
+fn fake_window(marker: &detach::Marker) {
+    let Some(secs) = std::env::var("AXROSS_NOTEPAD_FAKE_WINDOW").ok().and_then(|v| v.parse::<u64>().ok()) else {
+        return;
+    };
+    if let Some(path) = std::env::var_os("AXROSS_NOTEPAD_FAKE_PIDFILE") {
+        let _ = std::fs::write(path, std::process::id().to_string());
+    }
+    detach::signal_ready(marker);
+    std::thread::sleep(std::time::Duration::from_secs(secs));
+    std::process::exit(0);
+}

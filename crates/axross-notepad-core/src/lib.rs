@@ -9,3 +9,5 @@ pub mod large;
 pub mod loader;
 pub mod search;
 pub mod session;
+pub use regex;
+pub use ropey;

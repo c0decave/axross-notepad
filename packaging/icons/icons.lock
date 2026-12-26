@@ -1,0 +1,18 @@
+# icons_lock 1
+# tool notepad
+# id io.github.c0decave.axross-notepad
+# generator make_icons.py
+# renderer Qt 6.11.0 QtSvg
+939e5a3a9fc126eb1dbf8b4db55326a3dbca07ac26b75c54b79db87f2df4cd0b  src/notepad-16.svg
+009b03183e21c40435c70e03a954ce05c7e72fd79588f6bbde763868d74f1798  src/notepad.svg
+a4eb116ad9c180315c10c47c9fb2972b1594fb6e98dcbd60c4d1f9a7ddb56f94  hicolor/128x128/apps/io.github.c0decave.axross-notepad.png
+ff3f4ff3f9d06be11b00390e903029178bca366dc36e31a703a08823405f7b80  hicolor/16x16/apps/io.github.c0decave.axross-notepad.png
+98fccda3a1cbb22e15d518d7de8d8e43eb82123ef5e79d608fae349f0cc6fbfa  hicolor/24x24/apps/io.github.c0decave.axross-notepad.png
+a9b60c9b5585917f795052aea0256c43e3294558e92f0bcf70354e7a928e3e44  hicolor/256x256/apps/io.github.c0decave.axross-notepad.png
+3ed29245e44959ecf8e0e3fd65679cbe29626e18ab70e3000a52dc4776329b95  hicolor/32x32/apps/io.github.c0decave.axross-notepad.png
+97d442f6159708e96d53d4a55ea785f876767cc960c8bd1ff6fbc4cfd0fad466  hicolor/48x48/apps/io.github.c0decave.axross-notepad.png
+3b40344ef3df8ba525d80d9978a86b0581838c5ef91abcf6bdb9bceefac85d1b  hicolor/512x512/apps/io.github.c0decave.axross-notepad.png
+c11c9f6d3255316865ecffc511ce868a04b0902f656b7e9376b5e1a1955314fe  hicolor/64x64/apps/io.github.c0decave.axross-notepad.png
+009b03183e21c40435c70e03a954ce05c7e72fd79588f6bbde763868d74f1798  hicolor/scalable/apps/io.github.c0decave.axross-notepad.svg
+5b15adee5c588b1f782214cf63e99f165cd81b3b54b1d946529b2c759bd6c707  io.github.c0decave.axross-notepad.icns
+363571019e3a57ddf0dfc6eef3762869a6925e71975d4882c0a13a14b6e50006  io.github.c0decave.axross-notepad.ico

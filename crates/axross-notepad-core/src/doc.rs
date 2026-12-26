@@ -149,6 +149,15 @@ impl Document {
         self.clean_at = Some(self.undo.len());
     }
 
+    /// Where the history is now (to mark a state clean later: a save takes time).
+    pub fn history_depth(&self) -> usize {
+        self.undo.len()
+    }
+
+    pub fn mark_clean_at(&mut self, depth: usize) {
+        self.clean_at = Some(depth);
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -363,6 +372,18 @@ impl Document {
             }
         }
         self.sels = out;
+    }
+
+    /// Like `normalize`, for a drag: the selection being dragged stays the last one.
+    pub fn normalize_keep_last(&mut self) {
+        let last = self.sels.last().copied();
+        self.normalize();
+        if let Some(l) = last {
+            if let Some(i) = self.sels.iter().position(|s| s.start() <= l.head && l.head <= s.end()) {
+                let s = self.sels.remove(i);
+                self.sels.push(s);
+            }
+        }
     }
 
     // ---------------------------------------------------------------- undo / redo

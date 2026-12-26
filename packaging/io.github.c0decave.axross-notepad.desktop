@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=axross-notepad
+GenericName=Text Editor
+Comment=A pretty, fast text editor: tabs, syntax highlighting, huge files
+Exec=axross-notepad %F
+Icon=io.github.c0decave.axross-notepad
+Terminal=false
+Categories=Utility;TextEditor;Development;
+Keywords=text;editor;code;notepad;syntax;
+MimeType=text/plain;text/markdown;text/x-csrc;text/x-c++src;text/x-python;text/x-rust;application/json;application/xml;application/x-shellscript;
+StartupWMClass=io.github.c0decave.axross-notepad
+SingleMainWindow=false

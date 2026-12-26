@@ -185,6 +185,11 @@ impl Syntax {
     }
 }
 
+/// The ground of the text: the page itself in dark, the lightest paper in light.
+pub fn editor_bg(dark: bool) -> Color32 {
+    if dark { DARK.paper } else { LIGHT.paper2 }
+}
+
 pub const RADIUS_PANEL: u8 = 10;
 pub const RADIUS_CONTROL: u8 = 6;
 pub const RADIUS_CHIP: u8 = 4;
@@ -322,7 +327,7 @@ mod tests {
                 ("property", s.property), ("punctuation", s.punctuation), ("tag", s.tag), ("attribute", s.attribute),
                 ("escape", s.escape), ("title", s.title), ("link", s.link),
             ] {
-                assert!(contrast(c, p.paper3) >= 4.5, "{name} on the editor ground: {:.2}", contrast(c, p.paper3));
+                assert!(contrast(c, editor_bg(p.paper == DARK.paper)) >= 4.5, "{name} on the editor ground: {:.2}", contrast(c, editor_bg(p.paper == DARK.paper)));
             }
             assert!(contrast(s.gutter, p.paper2) >= 3.0);
             assert!(contrast(p.ink, s.selection) >= 7.0);
