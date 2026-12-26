@@ -29,6 +29,11 @@ impl<T: Send + 'static> Bg<T> {
         Bg { rx, cancel, started: Instant::now() }
     }
 
+    /// Wait for the answer (at exit, where nothing is left to keep responsive).
+    pub fn wait(&mut self, d: std::time::Duration) -> Option<T> {
+        self.rx.recv_timeout(d).ok()
+    }
+
     pub fn poll(&mut self) -> Option<T> {
         self.rx.try_recv().ok()
     }

@@ -6,6 +6,7 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use ropey::Rope;
 use serde::{Deserialize, Serialize};
@@ -101,21 +102,45 @@ impl Default for Settings {
 pub struct Store {
     pub dir: PathBuf,
     pub config: PathBuf,
+    /// Ids of the backups this process wrote or read back: the only ones its cleanup may delete
+    /// (a backup of another process, or one nobody offered yet, is never touched).
+    owned: std::sync::Mutex<std::collections::HashSet<u64>>,
 }
+
+static TMP_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl Store {
     pub fn at(dir: &Path) -> Store {
-        Store { dir: dir.join("state"), config: dir.join("config") }
+        Store::with_dirs(dir.join("state"), dir.join("config"))
     }
 
     /// `$XDG_STATE_HOME` / `$XDG_CONFIG_HOME` (or `~/.local/state`, `~/.config`) of axross-notepad.
     pub fn user() -> Store {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
         let abs = |v: &str, d: PathBuf| std::env::var_os(v).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or(d);
-        Store {
-            dir: abs("XDG_STATE_HOME", home.join(".local/state")).join("axross-notepad"),
-            config: abs("XDG_CONFIG_HOME", home.join(".config")).join("axross-notepad"),
-        }
+        Store::with_dirs(
+            abs("XDG_STATE_HOME", home.join(".local/state")).join("axross-notepad"),
+            abs("XDG_CONFIG_HOME", home.join(".config")).join("axross-notepad"),
+        )
+    }
+
+    pub fn with_dirs(dir: PathBuf, config: PathBuf) -> Store {
+        Store { dir, config, owned: Default::default() }
+    }
+
+    /// The store of a process that runs beside another editor (see `instance`): its own folder for the
+    /// session and the backups, the same settings.
+    pub fn separate(&self) -> Store {
+        Store::with_dirs(crate::instance::separate_state(&self.dir), self.config.clone())
+    }
+
+    /// These backups belong to this process now (a restored session's tabs).
+    pub fn adopt(&self, ids: &[u64]) {
+        self.owned.lock().unwrap_or_else(|e| e.into_inner()).extend(ids.iter().copied());
+    }
+
+    fn own(&self, id: u64) {
+        self.owned.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
     }
 
     fn backups(&self) -> PathBuf {
@@ -130,7 +155,7 @@ impl Store {
             std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
             b.create(d)?;
         }
-        let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        let tmp = path.with_extension(format!("tmp{}-{}", std::process::id(), TMP_N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         // (a leftover or planted name is removed, never written through)
         let _ = fs::remove_file(&tmp);
         let r = (|| {
@@ -214,6 +239,7 @@ impl Store {
     }
 
     pub fn write_backup(&self, id: u64, rope: &Rope) -> io::Result<()> {
+        self.own(id);
         Self::write_atomic(&self.backups().join(format!("{id}.txt")), |w| {
             for c in rope.chunks() {
                 w.write_all(c.as_bytes())?;
@@ -224,6 +250,7 @@ impl Store {
 
     pub fn read_backup(&self, id: u64) -> Option<Rope> {
         let f = fs::File::open(self.backups().join(format!("{id}.txt"))).ok()?;
+        self.own(id);
         Rope::from_reader(io::BufReader::new(f)).ok()
     }
 
@@ -231,13 +258,29 @@ impl Store {
         let _ = fs::remove_file(self.backups().join(format!("{id}.txt")));
     }
 
-    /// Delete backups of tabs that no longer exist.
+    /// Delete the backups of tabs that no longer exist: only ones this process wrote or read
+    /// back, and temporary files left by a crash once they are a day old.
     pub fn gc_backups(&self, keep: &[u64]) {
         let Ok(rd) = fs::read_dir(self.backups()) else { return };
+        let owned = self.owned.lock().unwrap_or_else(|e| e.into_inner()).clone();
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            let id = name.strip_suffix(".txt").and_then(|n| n.parse::<u64>().ok());
-            if id.is_none_or(|i| !keep.contains(&i)) && !name.contains(".tmp") {
+            if name.contains(".tmp") {
+                let old = e
+                    .metadata()
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|age| age > Duration::from_secs(24 * 3600));
+                if old {
+                    let _ = fs::remove_file(e.path());
+                }
+                continue;
+            }
+            if let Some(i) = name.strip_suffix(".txt").and_then(|n| n.parse::<u64>().ok())
+                && owned.contains(&i)
+                && !keep.contains(&i)
+            {
                 let _ = fs::remove_file(e.path());
             }
         }
@@ -321,6 +364,32 @@ mod tests {
         assert_eq!(st.orphan_backups(&[3]), vec![5]);
         assert_eq!(st.read_backup(5).unwrap().to_string(), "five");
         let _ = fs::remove_dir_all(st.dir.parent().unwrap());
+    }
+
+    #[test]
+    fn two_stores_on_one_dir_never_delete_each_others_backups() {
+        // review N2: closing a tab in B used to take A's only copy
+        let a = store("two");
+        let b = Store::with_dirs(a.dir.clone(), a.config.clone());
+        a.write_backup(1, &Rope::from_str("A's text")).unwrap();
+        b.write_backup(2, &Rope::from_str("B's text")).unwrap();
+        b.gc_backups(&[]);
+        assert!(a.read_backup(1).is_some(), "B's cleanup left A's backup");
+        assert!(b.read_backup(2).is_none());
+        // a leftover of an older run is offered, not deleted
+        a.gc_backups(&[]);
+        assert!(a.read_backup(1).is_none());
+        let c = Store::with_dirs(a.dir.clone(), a.config.clone());
+        a.write_backup(5, &Rope::from_str("x")).unwrap();
+        c.gc_backups(&[]);
+        assert_eq!(c.orphan_backups(&[]), vec![5]);
+        // the separate store has a folder of its own
+        let s = a.separate();
+        assert_ne!(s.dir, a.dir);
+        s.write_backup(5, &Rope::from_str("y")).unwrap();
+        s.gc_backups(&[]);
+        assert_eq!(a.read_backup(5).unwrap().to_string(), "x");
+        let _ = fs::remove_dir_all(a.dir.parent().unwrap());
     }
 
     #[test]

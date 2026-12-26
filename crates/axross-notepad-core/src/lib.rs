@@ -13,6 +13,7 @@ pub mod fsops;
 pub mod glob;
 pub mod highlight;
 pub mod hlproc;
+pub mod instance;
 pub mod lang;
 pub mod large;
 pub mod loader;

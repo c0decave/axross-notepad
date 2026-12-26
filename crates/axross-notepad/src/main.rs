@@ -41,6 +41,7 @@ mod theme;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use axross_notepad_core::instance;
 use axross_notepad_core::session::Store;
 
 pub static ENTRY: desktop_entry::Entry = desktop_entry::Entry {
@@ -141,6 +142,22 @@ fn main() -> eframe::Result<()> {
         .into_iter()
         .map(|f| if f.is_absolute() { f } else { std::env::current_dir().map(|d| d.join(&f)).unwrap_or(f) })
         .collect();
+    // one editor per user: a later start hands its files to the running one and ends
+    let mut store = Store::user();
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    let mut instance = None;
+    match instance::acquire(&store.dir, runtime.as_deref(), &files, instance::Transport::native()) {
+        instance::Role::Primary(p) => instance = Some(p),
+        instance::Role::Forwarded => {
+            detach::signal_ready(&marker);
+            return Ok(());
+        }
+        instance::Role::Separate => {
+            log::warn!("another editor holds the session: this one runs with a session of its own");
+            store = store.separate();
+            restore = false;
+        }
+    }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("axross-notepad")
         .with_app_id(ENTRY.id)
@@ -156,7 +173,12 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let ctx = cc.egui_ctx.clone();
             diag::set_waker(move || ctx.request_repaint());
-            let mut a = app::App::new(&cc.egui_ctx, Store::user(), restore);
+            let mut a = app::App::new(&cc.egui_ctx, store, restore);
+            if let Some(p) = instance {
+                let ctx = cc.egui_ctx.clone();
+                p.set_waker(move || ctx.request_repaint());
+                a.instance = Some(p);
+            }
             for f in &files {
                 a.open_path(f);
             }

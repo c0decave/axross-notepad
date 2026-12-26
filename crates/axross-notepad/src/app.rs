@@ -153,6 +153,8 @@ pub struct App {
     pub desk_state: Option<crate::desktop_entry::State>,
     pub desk_task: Option<crate::desktop_entry::Task<crate::desktop_entry::State>>,
     pub desk_op: Option<crate::desktop_entry::Task<DeskResult>>,
+    /// The listener for later starts (None: this process runs beside another editor, or in a test).
+    pub instance: Option<axross_notepad_core::instance::Primary>,
 }
 
 fn untitled_name(n: u32) -> String {
@@ -202,6 +204,7 @@ impl App {
             desk_state: None,
             desk_task: None,
             desk_op: None,
+            instance: None,
         };
         a.macros = a.store.load_macros();
         if restore && a.settings.restore_session {
@@ -548,6 +551,8 @@ impl App {
         self.next_id = s.next_id.max(1);
         self.next_untitled = s.next_untitled.max(1);
         let known: Vec<u64> = s.tabs.iter().map(|t| t.id).collect();
+        // (the backups of these tabs are this process's from now on, to keep or to clean up)
+        self.store.adopt(&known);
         for ts in s.tabs {
             match ts.path.clone() {
                 // (no check of the file here: the worker that opens it finds out)
@@ -693,7 +698,10 @@ impl App {
 
     /// At exit: the same, now (the window is gone; nothing to keep responsive).
     pub fn persist_now(&mut self) {
-        self.persist = None;
+        // (a running write is waited for: two writers on one file, and a clean-up with an old list, lose text)
+        if let Some(mut p) = self.persist.take() {
+            let _ = p.wait(std::time::Duration::from_secs(10));
+        }
         let snap = self.session_snapshot();
         for t in &self.tabs {
             if let Body::Text(x) = &t.body
@@ -710,7 +718,27 @@ impl App {
 
     // ------------------------------------------------------------------ per frame
 
+    /// Later starts of the editor hand over their files (see `instance`).
+    fn poll_instance(&mut self) {
+        let mut reqs = vec![];
+        if let Some(p) = &self.instance {
+            while let Ok(r) = p.requests.try_recv() {
+                reqs.push(r);
+            }
+        }
+        if reqs.is_empty() {
+            return;
+        }
+        for r in reqs {
+            for f in &r.open {
+                self.open_path(f);
+            }
+        }
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
     fn poll(&mut self) {
+        self.poll_instance();
         // loads
         let mut finished = vec![];
         for (i, t) in self.tabs.iter_mut().enumerate() {
