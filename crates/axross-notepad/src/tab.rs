@@ -9,6 +9,7 @@ use std::time::Instant;
 use axross_notepad_core::doc::{Document, Indent, Sel};
 use axross_notepad_core::encoding::{Encoding, LineEnding};
 use axross_notepad_core::fold::{Fold, Hidden};
+use axross_notepad_core::fsops::FsOps;
 use axross_notepad_core::highlight::{Highlighter, Span};
 use axross_notepad_core::lang::Lang;
 use axross_notepad_core::large::LargeFile;
@@ -39,11 +40,11 @@ pub enum Body {
 
 pub struct Loading {
     pub progress: Arc<Progress>,
-    pub job: Bg<io::Result<Loaded>>,
+    pub job: Bg<io::Result<Opened>>,
     pub restore: Option<TabState>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Notice {
     /// The file changed on disk and the buffer has edits.
     DiskChangedDirty,
@@ -52,6 +53,12 @@ pub enum Notice {
     Binary,
     FellBack,
     MixedEol,
+    /// A save found the file changed by someone else; nothing was written.
+    SaveChanged,
+    /// A save found the file read-only; nothing was written.
+    SaveReadOnly,
+    /// A save failed (the reason); stays until dismissed.
+    SaveFailed(String),
 }
 
 pub struct View {
@@ -111,7 +118,17 @@ pub struct TextTab {
     pub hidden: Hidden,
     pub mini: crate::minimap_view::MiniMap,
     pub notices: Vec<Notice>,
-    pub save: Option<Bg<io::Result<Stamp>>>,
+    pub save: Option<Bg<io::Result<loader::Saved>>>,
+    /// Hash of the bytes the file had when it was read or last written here.
+    pub content_hash: u64,
+    /// The line endings were kept as they are in the text (CR characters are part of it).
+    pub raw_eol: bool,
+    /// A save asked for while a sliced operation runs: done when it is over.
+    pub queued_save: Option<Option<PathBuf>>,
+    /// A save asked for while one runs: done again when it is over.
+    pub resave: bool,
+    /// The next save may overwrite a changed or read-only file (the user said so).
+    pub force_overwrite: bool,
     pub save_progress: Arc<Progress>,
     /// `doc.version` of the last backup written.
     pub backup_version: u64,
@@ -146,6 +163,11 @@ impl TextTab {
             mini: Default::default(),
             notices: vec![],
             save: None,
+            content_hash: 0,
+            raw_eol: false,
+            queued_save: None,
+            resave: false,
+            force_overwrite: false,
             save_progress: Arc::new(Progress::default()),
             backup_version: 0,
             dirty_since: None,
@@ -384,11 +406,41 @@ impl Drop for Fetcher {
     }
 }
 
-/// Start reading `path` on a thread.
-pub fn start_load(ctx: &egui::Context, path: &Path, force: Option<Encoding>, restore: Option<TabState>) -> Loading {
+/// What a worker made of a path: the canonical path and the text, or the big-file viewer.
+pub struct Opened {
+    pub path: PathBuf,
+    pub kind: OpenedKind,
+}
+
+pub enum OpenedKind {
+    Text(Box<Loaded>),
+    Large(Box<LargeTab>),
+}
+
+/// Start opening `path` on a thread: every file-system call (resolving the path, its size, the
+/// read) happens there, so a share that does not answer can only keep this tab on "Opening".
+/// Files over `large_over` bytes open in the viewer.
+pub fn start_load(
+    ctx: &egui::Context,
+    fs: Arc<dyn FsOps>,
+    path: &Path,
+    force: Option<Encoding>,
+    restore: Option<TabState>,
+    large_over: u64,
+) -> Loading {
     let progress = Arc::new(Progress::default());
-    let (p, pr) = (path.to_path_buf(), progress.clone());
-    let job = Bg::spawn(ctx, "load", move |_| loader::load(&p, force, &pr));
+    let (p, pr, c2) = (path.to_path_buf(), progress.clone(), ctx.clone());
+    let job = Bg::spawn(ctx, "load", move |_| {
+        let canon = fs.canonicalize(&p).unwrap_or_else(|_| p.clone());
+        let size = fs.len(&canon).unwrap_or(0);
+        if size > large_over && fs.ascii_compatible(&canon) {
+            let l = LargeTab::open(&canon, &c2)
+                .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", canon.display())))?;
+            return Ok(Opened { path: canon, kind: OpenedKind::Large(Box::new(l)) });
+        }
+        let l = fs.load(&canon, force, &pr)?;
+        Ok(Opened { path: canon, kind: OpenedKind::Text(Box::new(l)) })
+    });
     Loading { progress, job, restore }
 }
 

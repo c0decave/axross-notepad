@@ -17,9 +17,7 @@ use crate::bg::Bg;
 use crate::editor::{self, Ctx};
 use crate::find::{self, Find, Step};
 use crate::picker::{Done, Mode, Picker};
-use crate::tab::{
-    Body, LargeTab, Notice, Tab, TextTab, restore_anchors, restore_selection, selection_state, start_load,
-};
+use crate::tab::{Body, Notice, Tab, TextTab, restore_anchors, restore_selection, selection_state, start_load};
 use crate::theme;
 
 #[path = "app_ext.rs"]
@@ -112,6 +110,8 @@ pub struct CompareLoad {
 
 pub struct App {
     pub ctx: egui::Context,
+    /// The file-system calls made to open and watch files (all from worker threads).
+    pub fs: Arc<dyn axross_notepad_core::fsops::FsOps>,
     pub store: Arc<Store>,
     pub settings: Settings,
     pub tabs: Vec<Tab>,
@@ -165,6 +165,7 @@ impl App {
         theme::apply(ctx, settings.theme == Theme::Dark);
         let mut a = App {
             ctx: ctx.clone(),
+            fs: Arc::new(axross_notepad_core::fsops::RealFs),
             store: Arc::new(store),
             settings,
             tabs: vec![],
@@ -265,7 +266,9 @@ impl App {
     }
 
     fn open_with(&mut self, path: &Path, force: Option<Encoding>, restore: Option<TabState>) {
-        let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        // (no file-system call here: the worker resolves the path, a tab that opens the same file is
+        // found again when it is done)
+        let path = path.to_path_buf();
         if let Some(i) = self.tabs.iter().position(|t| t.path.as_deref() == Some(path.as_path())) {
             self.active = i;
             return;
@@ -273,15 +276,14 @@ impl App {
         let title =
             path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
         let id = restore.as_ref().map(|r| r.id).unwrap_or_else(|| self.alloc_id());
-        let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-        let body = if size > self.settings.large_file_bytes && is_ascii_compatible(&path) {
-            match LargeTab::open(&path, &self.ctx) {
-                Ok(l) => Body::Large(Box::new(l)),
-                Err(e) => Body::Failed(format!("{}: {e}", path.display())),
-            }
-        } else {
-            Body::Loading(start_load(&self.ctx, &path, force, restore))
-        };
+        let body = Body::Loading(start_load(
+            &self.ctx,
+            self.fs.clone(),
+            &path,
+            force,
+            restore,
+            self.settings.large_file_bytes,
+        ));
         self.tabs.push(Tab { id, title, path: Some(path), body, pinned: false, jump: None });
         self.active = self.tabs.len() - 1;
         self.session_dirty = true;
@@ -291,7 +293,7 @@ impl App {
     pub fn load_large_for_editing(&mut self, i: usize) {
         let Some(t) = self.tabs.get_mut(i) else { return };
         let Some(p) = t.path.clone() else { return };
-        t.body = Body::Loading(start_load(&self.ctx, &p, None, None));
+        t.body = Body::Loading(start_load(&self.ctx, self.fs.clone(), &p, None, None, u64::MAX));
     }
 
     pub fn reload(&mut self, i: usize, force: Option<Encoding>) {
@@ -317,12 +319,40 @@ impl App {
             }),
             _ => None,
         };
-        t.body = Body::Loading(start_load(&self.ctx, &p, force, restore));
+        t.body = Body::Loading(start_load(&self.ctx, self.fs.clone(), &p, force, restore, u64::MAX));
     }
 
-    fn finish_load(&mut self, i: usize, r: std::io::Result<loader::Loaded>, restore: Option<TabState>) {
-        let path = self.tabs[i].path.clone();
-        match r {
+    fn finish_load(&mut self, i: usize, r: std::io::Result<crate::tab::Opened>, restore: Option<TabState>) {
+        let mut path = self.tabs[i].path.clone();
+        let mut r = r;
+        // the worker resolved the path: the tab goes under its real name, and a tab that already has it wins
+        if let Ok(o) = &r {
+            if path.as_deref() != Some(o.path.as_path()) {
+                if let Some(j) = self.tabs.iter().position(|t| t.path.as_deref() == Some(o.path.as_path())) {
+                    if j != i {
+                        self.tabs.remove(i);
+                        self.active = if j > i { j - 1 } else { j };
+                        self.session_dirty = true;
+                        return;
+                    }
+                }
+                self.tabs[i].title = o.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.tabs[i].path = Some(o.path.clone());
+                path = Some(o.path.clone());
+            }
+        }
+        let loaded = match r.as_mut() {
+            Ok(o) => match std::mem::replace(&mut o.kind, crate::tab::OpenedKind::Text(Box::new(empty_loaded()))) {
+                crate::tab::OpenedKind::Large(l) => {
+                    self.tabs[i].body = Body::Large(l);
+                    self.session_dirty = true;
+                    return;
+                }
+                crate::tab::OpenedKind::Text(l) => Ok(*l),
+            },
+            Err(e) => Err(std::io::Error::new(e.kind(), e.to_string())),
+        };
+        match loaded {
             Ok(l) => {
                 let lang = restore
                     .as_ref()
@@ -335,6 +365,8 @@ impl App {
                 t.encoding = l.encoding;
                 t.eol = l.eol;
                 t.mixed_eol = l.mixed_eol;
+                t.raw_eol = l.raw_eol;
+                t.content_hash = l.hash;
                 t.stamp = Some(l.stamp);
                 if l.binary {
                     t.notices.push(Notice::Binary);
@@ -376,8 +408,45 @@ impl App {
                 self.active = self.active.min(self.tabs.len().saturating_sub(1));
             }
             Err(e) => {
-                self.tabs[i].body =
-                    Body::Failed(format!("{}: {e}", path.map(|p| p.display().to_string()).unwrap_or_default()));
+                // a tab with unsaved text never turns into an error page: the text is shown (and
+                // stays backed up) as a changed buffer that remembers its path
+                let kept =
+                    restore.as_ref().filter(|s| s.dirty).and_then(|s| self.store.read_backup(s.id).map(|r| (s, r)));
+                // a restored tab whose file is gone and that has nothing unsaved is just dropped
+                if kept.is_none() && restore.is_some() && e.kind() == std::io::ErrorKind::NotFound {
+                    self.tabs.remove(i);
+                    self.active = self.active.min(self.tabs.len().saturating_sub(1));
+                    self.session_dirty = true;
+                    return;
+                }
+                if let Some((s, rope)) = kept {
+                    let mut t = TextTab::new(
+                        Document::new(rope),
+                        s.lang.or_else(|| path.as_deref().and_then(Lang::from_path)),
+                        &self.ctx,
+                        &self.settings,
+                    );
+                    t.doc.mark_dirty();
+                    if let Some(e) = s.encoding {
+                        t.encoding = e;
+                    }
+                    if let Some(e) = s.eol {
+                        t.eol = e;
+                    }
+                    t.notices.push(if e.kind() == std::io::ErrorKind::NotFound {
+                        Notice::DiskGone
+                    } else {
+                        Notice::SaveFailed(format!(
+                            "The file could not be read ({e}). This is your unsaved text; saving writes it over the file."
+                        ))
+                    });
+                    restore_selection(&mut t.doc, &s.sels);
+                    t.view.reveal = false;
+                    self.tabs[i].body = Body::Text(Box::new(t));
+                } else {
+                    self.tabs[i].body =
+                        Body::Failed(format!("{}: {e}", path.map(|p| p.display().to_string()).unwrap_or_default()));
+                }
             }
         }
         self.session_dirty = true;
@@ -386,6 +455,7 @@ impl App {
     // ------------------------------------------------------------------ saving and closing
 
     pub fn save(&mut self, i: usize, to: Option<PathBuf>) {
+        let to_arg = to.clone();
         let (id, path) = match self.tabs.get(i) {
             Some(t) => (t.id, to.or_else(|| t.path.clone())),
             None => return,
@@ -394,15 +464,35 @@ impl App {
             self.save_as_dialog();
             return;
         };
+        let same_file = self.tabs.get(i).is_some_and(|t| t.path.as_deref() == Some(path.as_path()));
+        let busy =
+            self.edit_jobs.iter().any(|j| j.tab_id == id) || self.macro_run.as_ref().is_some_and(|m| m.tab_id == id);
         let Some(Body::Text(t)) = self.tabs.get_mut(i).map(|t| &mut t.body) else { return };
+        // never a half-applied text: an undo, replace-all or macro in slices is finished first
+        if busy || t.doc.slicing() {
+            t.queued_save = Some(to_arg);
+            self.toast = Some(("Saving as soon as the running operation is done".into(), Instant::now()));
+            return;
+        }
         if t.save.is_some() {
+            t.resave = true;
+            self.toast = Some(("Already saving: saving again when that is done".into(), Instant::now()));
             return;
         }
         let (rope, enc, eol, depth) = (t.doc.rope.clone(), t.encoding, t.eol, t.doc.history_depth());
         let progress = Arc::new(Progress::default());
         t.save_progress = progress.clone();
         let p2 = path.clone();
-        t.save = Some(Bg::spawn(&self.ctx, "save", move |_| loader::save(&rope, &p2, enc, eol, &progress)));
+        let opts = loader::SaveOpts {
+            expect: t
+                .stamp
+                .filter(|_| same_file && !t.force_overwrite)
+                .map(|stamp| loader::Expect { stamp, hash: t.content_hash }),
+            overwrite_readonly: t.force_overwrite,
+        };
+        t.force_overwrite = false;
+        t.save =
+            Some(Bg::spawn(&self.ctx, "save", move |_| loader::save_checked(&rope, &p2, enc, eol, &progress, opts)));
         t.pending_save = Some((path, depth, id));
     }
 
@@ -446,34 +536,19 @@ impl App {
     // ------------------------------------------------------------------ session
 
     fn restore_session(&mut self) {
-        let Some(s) = self.store.load_session() else { return };
+        let Some(s) = self.store.load_session() else {
+            // no session, or one that could not be read: whatever unsaved text is still in the
+            // backups comes back as new tabs (nothing is deleted)
+            self.recover_orphans(&[]);
+            return;
+        };
         self.next_id = s.next_id.max(1);
         self.next_untitled = s.next_untitled.max(1);
+        let known: Vec<u64> = s.tabs.iter().map(|t| t.id).collect();
         for ts in s.tabs {
             match ts.path.clone() {
-                Some(p) if p.exists() => self.open_with(&p, ts.encoding.filter(|_| ts.dirty), Some(ts)),
-                Some(p) => {
-                    // gone from disk: keep what was typed, if anything
-                    if let (true, Some(rope)) = (ts.dirty, self.store.read_backup(ts.id)) {
-                        let mut t = TextTab::new(
-                            Document::new(rope),
-                            ts.lang.or_else(|| Lang::from_path(&p)),
-                            &self.ctx,
-                            &self.settings,
-                        );
-                        t.notices.push(Notice::DiskGone);
-                        restore_selection(&mut t.doc, &ts.sels);
-                        let title = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                        self.tabs.push(Tab {
-                            id: ts.id,
-                            title,
-                            path: Some(p),
-                            body: Body::Text(Box::new(t)),
-                            pinned: ts.pinned,
-                            jump: None,
-                        });
-                    }
-                }
+                // (no check of the file here: the worker that opens it finds out)
+                Some(p) => self.open_with(&p, ts.encoding.filter(|_| ts.dirty), Some(ts)),
                 None => {
                     if let Some(rope) = self.store.read_backup(ts.id) {
                         let mut t = TextTab::new(Document::new(rope), ts.lang, &self.ctx, &self.settings);
@@ -493,6 +568,35 @@ impl App {
             }
         }
         self.active = s.active.min(self.tabs.len().saturating_sub(1));
+        let _ = known;
+    }
+
+    /// Unsaved texts in the backup folder that no session describes: open each as a new tab.
+    fn recover_orphans(&mut self, known: &[u64]) {
+        let ids = self.store.orphan_backups(known);
+        let mut n = 0;
+        for id in ids {
+            let Some(rope) = self.store.read_backup(id) else { continue };
+            if rope.len_chars() == 0 {
+                continue;
+            }
+            self.next_id = self.next_id.max(id + 1);
+            let mut t = TextTab::new(Document::new(rope), None, &self.ctx, &self.settings);
+            t.doc.mark_dirty();
+            n += 1;
+            self.tabs.push(Tab {
+                id,
+                title: format!("recovered {n}"),
+                path: None,
+                body: Body::Text(Box::new(t)),
+                pinned: false,
+                jump: None,
+            });
+        }
+        if n > 0 {
+            self.say(format!("Recovered {n} unsaved text(s) from the last run"));
+            self.session_dirty = true;
+        }
     }
 
     pub fn session_snapshot(&self) -> SessionData {
@@ -626,9 +730,13 @@ impl App {
                         x.save = None;
                         let pending = x.pending_save.take();
                         match (r, pending) {
-                            (Ok(stamp), Some((path, depth, _))) => {
+                            (Ok(saved), Some((path, depth, _))) => {
                                 x.doc.mark_clean_at(depth);
-                                x.stamp = Some(stamp);
+                                x.stamp = Some(saved.stamp);
+                                x.content_hash = saved.hash;
+                                x.notices.retain(|n| {
+                                    !matches!(n, Notice::SaveChanged | Notice::SaveReadOnly | Notice::SaveFailed(_))
+                                });
                                 x.dirty_since = None;
                                 x.notices.retain(|n| !matches!(n, Notice::DiskChangedDirty | Notice::DiskGone));
                                 if t.path.as_deref() != Some(path.as_path()) {
@@ -641,7 +749,19 @@ impl App {
                                 }
                                 notes.push((i, format!("Saved {}", t.title)));
                             }
-                            (Err(e), _) => notes.push((i, format!("Not saved: {e}"))),
+                            (Err(e), _) => {
+                                let n = if loader::is_changed_on_disk(&e) {
+                                    Notice::SaveChanged
+                                } else if loader::is_read_only_file(&e) {
+                                    Notice::SaveReadOnly
+                                } else {
+                                    Notice::SaveFailed(format!("Not saved: {e}"))
+                                };
+                                x.notices.retain(|o| std::mem::discriminant(o) != std::mem::discriminant(&n));
+                                x.notices.push(n);
+                                x.resave = false;
+                                notes.push((i, "Not saved".to_string()));
+                            }
                             _ => {}
                         }
                     }
@@ -654,6 +774,24 @@ impl App {
         for (_, n) in notes {
             self.say(n);
             self.session_dirty = true;
+        }
+        // saves that waited for a running operation or another save
+        let busy_ids: Vec<u64> =
+            self.edit_jobs.iter().map(|j| j.tab_id).chain(self.macro_run.as_ref().map(|m| m.tab_id)).collect();
+        let mut again = vec![];
+        for (i, t) in self.tabs.iter_mut().enumerate() {
+            if let Body::Text(x) = &mut t.body {
+                if x.save.is_none() && !x.doc.slicing() && !busy_ids.contains(&t.id) {
+                    if let Some(to) = x.queued_save.take() {
+                        again.push((i, to));
+                    } else if std::mem::take(&mut x.resave) && x.doc.is_dirty() {
+                        again.push((i, None));
+                    }
+                }
+            }
+        }
+        for (i, to) in again {
+            self.save(i, to);
         }
         // tabs waiting for their save
         let ready: Vec<u64> = self
@@ -691,8 +829,9 @@ impl App {
                 .filter_map(|t| t.path.clone().map(|p| (t.id, p)))
                 .collect();
             if !list.is_empty() {
+                let fs = self.fs.clone();
                 self.disk_check = Some(Bg::spawn(&self.ctx, "stat", move |_| {
-                    list.into_iter().map(|(id, p)| (id, Stamp::of(&p).ok())).collect()
+                    list.into_iter().map(|(id, p)| (id, fs.stamp(&p).ok())).collect()
                 }));
             }
         }
@@ -702,10 +841,21 @@ impl App {
                 self.persist = None;
             }
         }
-        let dirty_texts = self.tabs.iter().any(|t| matches!(&t.body, Body::Text(x) if x.dirty_since.is_some_and(|d| d.elapsed() > Duration::from_millis(1500)) && x.backup_version != x.doc.version + 1));
+        let dirty_texts = self.tabs.iter().any(|t| matches!(&t.body, Body::Text(x) if x.dirty_since.is_some_and(|d| d.elapsed() > Duration::from_millis(250)) && x.backup_version != x.doc.version + 1));
+        // the unsaved text is written about twice a second (a bigger text less often)
+        let big = self
+            .tabs
+            .iter()
+            .map(|t| match &t.body {
+                Body::Text(x) if x.doc.is_dirty() => x.doc.len_chars(),
+                _ => 0,
+            })
+            .max()
+            .unwrap_or(0);
+        let backup_every = Duration::from_millis(500 + (big / 40_000) as u64);
         if self.persist.is_none()
             && (self.session_dirty && self.last_persist.elapsed() > Duration::from_millis(500)
-                || dirty_texts && self.last_persist.elapsed() > Duration::from_secs(2))
+                || dirty_texts && self.last_persist.elapsed() > backup_every)
         {
             self.persist_async();
         }
@@ -1055,6 +1205,7 @@ impl App {
         let mut message = None;
         let mut start_large_edit = None;
         let mut reload = None;
+        let mut overwrite: Option<usize> = None;
         let mut rec_cmds: Vec<Command> = vec![];
         let mut editor_id = None;
         let mut save_side = None;
@@ -1165,15 +1316,24 @@ impl App {
                         Notice::DiskGone => {
                             ("This file is gone from disk (or unreadable). Saving writes it again.", None)
                         }
-                        Notice::Binary => {
-                            ("This looks like a binary file. It is shown byte for byte; saving keeps the bytes.", None)
-                        }
-                        Notice::FellBack => {
-                            ("Not valid UTF-8: opened as Windows-1252, so no byte is changed on save.", None)
-                        }
-                        Notice::MixedEol => {
-                            ("Mixed line endings: saving writes them all the same way (see the status bar).", None)
-                        }
+                        Notice::Binary => (
+                            "This looks like a binary file. It is shown byte for byte (a CR shows as a symbol); saving writes the same bytes.",
+                            None,
+                        ),
+                        Notice::FellBack => (
+                            "Not valid in its own encoding: opened as Windows-1252, so saving writes the same bytes.",
+                            None,
+                        ),
+                        Notice::MixedEol => (
+                            "Mixed line endings (or stray CR characters): kept exactly as they are, CR shows as a symbol. Choose a line ending in the status bar to make them all the same.",
+                            None,
+                        ),
+                        Notice::SaveChanged => (
+                            "Not saved: the file changed on disk since you opened it (another program or a checkout wrote it). Overwriting loses those changes.",
+                            Some("Overwrite"),
+                        ),
+                        Notice::SaveReadOnly => ("Not saved: the file is read-only.", Some("Overwrite anyway")),
+                        Notice::SaveFailed(why) => (why.as_str(), None),
                     };
                     egui::Panel::top(format!("notice{i}"))
                         .show_separator_line(false)
@@ -1195,7 +1355,12 @@ impl App {
                         });
                 }
                 if let Some(i) = action {
-                    reload = Some(active_i);
+                    if matches!(t.notices[i], Notice::SaveChanged | Notice::SaveReadOnly) {
+                        t.force_overwrite = true;
+                        overwrite = Some(active_i);
+                    } else {
+                        reload = Some(active_i);
+                    }
                     t.notices.remove(i);
                 } else if let Some(i) = dismiss {
                     t.notices.remove(i);
@@ -1312,6 +1477,9 @@ impl App {
         }
         if let Some(i) = start_large_edit {
             self.load_large_for_editing(i);
+        }
+        if let Some(i) = overwrite {
+            self.save(i, None);
         }
         match reload {
             Some(usize::MAX) => self.close_tab(active_i, true),
@@ -1536,6 +1704,11 @@ impl App {
 
     pub fn set_eol(&mut self, e: LineEnding) {
         if let Some(t) = self.text() {
+            // a file that was kept as it is: its CR characters become the chosen style's
+            if t.raw_eol {
+                t.doc.normalize_line_endings();
+                t.raw_eol = false;
+            }
             t.eol = e;
             t.mixed_eol = false;
             t.notices.retain(|n| *n != Notice::MixedEol);
@@ -1553,10 +1726,16 @@ impl App {
     }
 }
 
-/// UTF-16 files cannot be viewed byte by byte.
-fn is_ascii_compatible(p: &Path) -> bool {
-    use std::io::Read;
-    let mut b = [0u8; 4];
-    let n = std::fs::File::open(p).and_then(|mut f| f.read(&mut b)).unwrap_or(0);
-    !(n >= 2 && (b[..2] == [0xFF, 0xFE] || b[..2] == [0xFE, 0xFF]))
+fn empty_loaded() -> loader::Loaded {
+    loader::Loaded {
+        rope: Rope::new(),
+        encoding: Encoding::UTF8,
+        eol: LineEnding::Lf,
+        mixed_eol: false,
+        raw_eol: false,
+        stamp: Stamp::default(),
+        hash: 0,
+        binary: false,
+        fell_back: false,
+    }
 }

@@ -282,6 +282,25 @@ impl EolNormalizer {
             }
         }
     }
+    /// Count the line endings of `s` without changing anything (the raw reading of a file).
+    pub fn count_only(&mut self, s: &str) {
+        for c in s.chars() {
+            if self.pending_cr {
+                self.pending_cr = false;
+                if c == '\n' {
+                    self.counts.crlf += 1;
+                    continue;
+                }
+                self.counts.cr += 1;
+            }
+            match c {
+                '\r' => self.pending_cr = true,
+                '\n' => self.counts.lf += 1,
+                _ => {}
+            }
+        }
+    }
+
     pub fn finish(&mut self, out: &mut String) {
         if self.pending_cr {
             self.pending_cr = false;

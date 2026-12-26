@@ -28,6 +28,8 @@ mod find;
 mod gui_tests;
 #[cfg(test)]
 mod gui_tests_pro;
+#[cfg(test)]
+mod gui_tests_safety;
 mod minimap_view;
 mod picker;
 mod results;

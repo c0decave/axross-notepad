@@ -120,12 +120,18 @@ impl Store {
 
     fn write_atomic(path: &Path, f: impl FnOnce(&mut dyn Write) -> io::Result<()>) -> io::Result<()> {
         if let Some(d) = path.parent() {
-            fs::create_dir_all(d)?;
+            let mut b = fs::DirBuilder::new();
+            b.recursive(true);
+            #[cfg(unix)]
+            std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
+            b.create(d)?;
         }
         let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+        // (a leftover or planted name is removed, never written through)
+        let _ = fs::remove_file(&tmp);
         let r = (|| {
             let mut opts = fs::OpenOptions::new();
-            opts.write(true).create(true).truncate(true);
+            opts.write(true).create_new(true);
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
             let file = opts.open(&tmp)?;
@@ -147,17 +153,38 @@ impl Store {
         Self::write_atomic(&self.dir.join("session.json"), |w| w.write_all(&json))
     }
 
-    /// The saved session; a damaged file is moved aside (`session.json.bad`) and `None` returned.
+    /// The saved session; a damaged file or one of another version is moved aside
+    /// (`session.json.bad`, never over an earlier one) and `None` returned. Nothing is deleted:
+    /// the unsaved text of the tabs it described is still in `backups/` (see [`Store::orphan_backups`]).
     pub fn load_session(&self) -> Option<SessionData> {
         let p = self.dir.join("session.json");
         let bytes = fs::read(&p).ok()?;
         match serde_json::from_slice::<SessionData>(&bytes) {
             Ok(s) if s.version == 1 => Some(s),
             _ => {
-                let _ = fs::rename(&p, self.dir.join("session.json.bad"));
+                let mut bad = self.dir.join("session.json.bad");
+                let mut n = 1;
+                while bad.exists() {
+                    bad = self.dir.join(format!("session.json.bad.{n}"));
+                    n += 1;
+                }
+                let _ = fs::rename(&p, bad);
                 None
             }
         }
+    }
+
+    /// Ids of the unsaved texts in `backups/` that no loaded session describes: what is left
+    /// when the session file was lost, damaged, or written by another version.
+    pub fn orphan_backups(&self, known: &[u64]) -> Vec<u64> {
+        let Ok(rd) = fs::read_dir(self.backups()) else { return vec![] };
+        let mut v: Vec<u64> = rd
+            .flatten()
+            .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".txt").and_then(|n| n.parse::<u64>().ok()))
+            .filter(|i| !known.contains(i))
+            .collect();
+        v.sort_unstable();
+        v
     }
 
     pub fn save_settings(&self, s: &Settings) -> io::Result<()> {
@@ -270,6 +297,25 @@ mod tests {
             let m = fs::metadata(st.dir.join("backups/7.txt")).unwrap().permissions().mode();
             assert_eq!(m & 0o077, 0, "backups are private");
         }
+        let _ = fs::remove_dir_all(st.dir.parent().unwrap());
+    }
+
+    #[test]
+    fn a_session_that_does_not_load_keeps_every_backup_and_offers_them() {
+        let st = store("orphans");
+        fs::create_dir_all(&st.dir).unwrap();
+        st.write_backup(3, &Rope::from_str("three")).unwrap();
+        st.write_backup(5, &Rope::from_str("five")).unwrap();
+        fs::write(st.dir.join("session.json"), r#"{"version":2,"tabs":[]}"#).unwrap();
+        fs::write(st.dir.join("session.json.bad"), "older").unwrap();
+        assert!(st.load_session().is_none());
+        assert!(
+            st.dir.join("session.json.bad.1").exists()
+                && fs::read(st.dir.join("session.json.bad")).unwrap() == b"older"
+        );
+        assert_eq!(st.orphan_backups(&[]), vec![3, 5]);
+        assert_eq!(st.orphan_backups(&[3]), vec![5]);
+        assert_eq!(st.read_backup(5).unwrap().to_string(), "five");
         let _ = fs::remove_dir_all(st.dir.parent().unwrap());
     }
 

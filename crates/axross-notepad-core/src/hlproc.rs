@@ -919,22 +919,9 @@ fn respond(out: &Mutex<std::io::Stdout>, tag: u8, e: &Enc) -> bool {
     write_frame(&mut *o, tag, &[&e.0]).is_ok()
 }
 
-/// Limits for the helper: no core dumps (they would hold the text), a bound on memory.
-#[allow(unsafe_code)]
-fn apply_limits() {
-    #[cfg(unix)]
-    // SAFETY: setrlimit with a valid struct, no pointers kept.
-    unsafe {
-        let zero = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-        libc::setrlimit(libc::RLIMIT_CORE, &zero);
-        let lim = libc::rlimit { rlim_cur: HELPER_AS_LIMIT as libc::rlim_t, rlim_max: HELPER_AS_LIMIT as libc::rlim_t };
-        libc::setrlimit(libc::RLIMIT_AS, &lim);
-    }
-}
-
 /// The helper's whole life: read requests from stdin, answer on stdout, exit at end of input.
 pub fn helper_main() -> ! {
-    apply_limits();
+    crate::sys::limit_this_process(HELPER_AS_LIMIT);
     let shared = Arc::new(HShared { m: Mutex::new(HState::default()), cv: Condvar::new() });
     let s2 = shared.clone();
     std::thread::Builder::new().name("hl-reader".into()).spawn(move || read_requests(s2)).expect("reader");

@@ -1,0 +1,222 @@
+//! GUI tests of the data-safety fixes: a save never writes half an operation, a changed file
+//! is not overwritten unasked, unsaved text survives a failed restore, and a file system that
+//! does not answer cannot freeze the window.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use axross_notepad_core::doc::Kind;
+use axross_notepad_core::encoding::Encoding;
+use axross_notepad_core::fsops::{FsOps, RealFs};
+use axross_notepad_core::loader::{Loaded, Progress, Stamp};
+
+use crate::gui_tests::{Env, FRAME, H, harness, step, text, until};
+use crate::tab::{Body, Notice};
+
+fn tt<'a>(h: &'a mut H<'_>) -> &'a mut crate::tab::TextTab {
+    h.state_mut().text().unwrap()
+}
+
+/// A file system whose calls wait at a gate until it is opened: a mount that does not answer.
+struct Stall {
+    open: Arc<(Mutex<bool>, Condvar)>,
+    stalled_calls: Arc<AtomicBool>,
+}
+
+impl Stall {
+    fn wait(&self) {
+        self.stalled_calls.store(true, Ordering::Relaxed);
+        let (m, cv) = &*self.open;
+        let mut g = m.lock().unwrap();
+        while !*g {
+            g = cv.wait(g).unwrap();
+        }
+    }
+}
+
+impl FsOps for Stall {
+    fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
+        self.wait();
+        RealFs.canonicalize(p)
+    }
+    fn len(&self, p: &Path) -> io::Result<u64> {
+        self.wait();
+        RealFs.len(p)
+    }
+    fn ascii_compatible(&self, p: &Path) -> bool {
+        self.wait();
+        RealFs.ascii_compatible(p)
+    }
+    fn load(&self, p: &Path, f: Option<Encoding>, pr: &Progress) -> io::Result<Loaded> {
+        self.wait();
+        RealFs.load(p, f, pr)
+    }
+    fn stamp(&self, p: &Path) -> io::Result<Stamp> {
+        self.wait();
+        RealFs.stamp(p)
+    }
+}
+
+#[test]
+fn a_file_system_that_does_not_answer_never_freezes_the_window() {
+    let env = Env::new("stall");
+    let f = env.file("a.txt", b"hello\n");
+    let mut h = harness(&env, false);
+    h.state_mut().new_tab();
+    h.run_steps(2);
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let called = Arc::new(AtomicBool::new(false));
+    h.state_mut().fs = Arc::new(Stall { open: gate.clone(), stalled_calls: called.clone() });
+    h.state_mut().open_path(&f);
+    // a second of frames while the mount hangs: every one is quick, the tab says "Opening"
+    let t0 = Instant::now();
+    while t0.elapsed() < Duration::from_millis(1200) {
+        let d = step(&mut h);
+        assert!(d < Duration::from_millis(100), "a frame took {d:?} while the file system hung");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(called.load(Ordering::Relaxed), "the worker did reach the file system");
+    assert!(matches!(h.state().tabs.last().unwrap().body, Body::Loading(_)));
+    // the mount answers: the file opens
+    *gate.0.lock().unwrap() = true;
+    gate.1.notify_all();
+    until(&mut h, "load after the stall", 20, FRAME, |a| matches!(a.tabs.last().unwrap().body, Body::Text(_)));
+    assert_eq!(text(&h), "hello\n");
+}
+
+#[test]
+fn saving_during_a_sliced_undo_waits_and_writes_the_final_text() {
+    let env = Env::new("slicesave");
+    let f = env.file("a.txt", b"base\n");
+    let mut h = harness(&env, false);
+    h.state_mut().open_path(&f);
+    until(&mut h, "load", 20, FRAME, |a| matches!(a.tabs[0].body, Body::Text(_)));
+    {
+        let t = tt(&mut h);
+        let marker = t.doc.begin_batch();
+        for i in 0..1500 {
+            let n = t.doc.len_chars();
+            t.doc.apply(vec![(n..n, format!("line {i}\n"))], Kind::Other, None);
+        }
+        t.doc.end_batch(marker);
+        t.after_edit();
+    }
+    // save the full text first, then undo the whole batch in slices
+    h.state_mut().save(0, None);
+    until(
+        &mut h,
+        "first save",
+        20,
+        FRAME,
+        |a| matches!(&a.tabs[0].body, Body::Text(t) if t.save.is_none() && !t.doc.is_dirty()),
+    );
+    {
+        let t = tt(&mut h);
+        assert!(!t.doc.undo_sliced(Duration::ZERO), "the undo is half done");
+        assert!(t.doc.slicing());
+        t.after_edit();
+    }
+    let before = std::fs::read(&f).unwrap();
+    h.state_mut().save(0, None);
+    // not written now: queued
+    assert_eq!(std::fs::read(&f).unwrap(), before);
+    assert!(tt(&mut h).queued_save.is_some());
+    until(
+        &mut h,
+        "the undo and the save finish",
+        30,
+        FRAME,
+        |a| matches!(&a.tabs[0].body, Body::Text(t) if !t.doc.slicing() && t.queued_save.is_none() && t.save.is_none() && !t.doc.is_dirty()),
+    );
+    // the file holds the text after the undo (the original), and it is what the window shows
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), "base\n");
+    assert_eq!(text(&h), "base\n");
+}
+
+#[test]
+fn a_file_changed_on_disk_is_not_overwritten_unasked() {
+    let env = Env::new("extchange");
+    let f = env.file("a.txt", b"one\n");
+    let mut h = harness(&env, false);
+    h.state_mut().open_path(&f);
+    until(&mut h, "load", 20, FRAME, |a| matches!(a.tabs[0].body, Body::Text(_)));
+    {
+        let t = tt(&mut h);
+        t.doc.insert_text("mine ");
+        t.after_edit();
+    }
+    std::fs::write(&f, b"theirs, longer\n").unwrap();
+    h.state_mut().save(0, None);
+    until(
+        &mut h,
+        "save refused",
+        20,
+        FRAME,
+        |a| matches!(&a.tabs[0].body, Body::Text(t) if t.save.is_none() && t.notices.contains(&Notice::SaveChanged)),
+    );
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), "theirs, longer\n");
+    assert!(tt(&mut h).doc.is_dirty());
+    // the user says overwrite
+    tt(&mut h).force_overwrite = true;
+    h.state_mut().save(0, None);
+    until(
+        &mut h,
+        "overwritten",
+        20,
+        FRAME,
+        |a| matches!(&a.tabs[0].body, Body::Text(t) if t.save.is_none() && !t.doc.is_dirty()),
+    );
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), "mine one\n");
+}
+
+#[test]
+fn unsaved_text_survives_when_its_file_cannot_be_read_on_restore() {
+    let env = Env::new("restorefail");
+    let f = env.file("a.txt", "h\u{e9}llo\n".as_bytes());
+    {
+        let mut h = harness(&env, false);
+        h.state_mut().open_path(&f);
+        until(&mut h, "load", 20, FRAME, |a| matches!(a.tabs[0].body, Body::Text(_)));
+        let t = tt(&mut h);
+        t.doc.insert_text("unsaved words ");
+        t.after_edit();
+        h.state_mut().persist_now();
+    }
+    // meanwhile the file is replaced by one that is not UTF-8 (the restore forces UTF-8)
+    std::fs::write(&f, b"h\xe9llo caf\xe9\n").unwrap();
+    let mut h = harness(&env, true);
+    until(&mut h, "restore", 20, FRAME, |a| !a.tabs.is_empty() && !matches!(a.tabs[0].body, Body::Loading(_)));
+    assert!(matches!(h.state().tabs[0].body, Body::Text(_)), "not an error page");
+    assert!(text(&h).starts_with("unsaved words "), "the typed text is there: {:?}", text(&h));
+    assert!(tt(&mut h).doc.is_dirty());
+    // and it stays backed up: a persist round does not delete it
+    h.state_mut().persist_now();
+    let mut h2 = harness(&env, true);
+    until(&mut h2, "restore again", 20, FRAME, |a| !a.tabs.is_empty() && !matches!(a.tabs[0].body, Body::Loading(_)));
+    assert!(text(&h2).starts_with("unsaved words "));
+}
+
+#[test]
+fn a_session_that_does_not_parse_brings_the_unsaved_texts_back() {
+    let env = Env::new("badsession");
+    {
+        let mut h = harness(&env, false);
+        h.state_mut().new_tab();
+        h.run_steps(2);
+        let t = tt(&mut h);
+        t.doc.insert_text("precious");
+        t.after_edit();
+        h.state_mut().persist_now();
+    }
+    let store = env.dir.join("store").join("state");
+    std::fs::write(store.join("session.json"), r#"{"version":9,"tabs":"new format"}"#).unwrap();
+    let mut h = harness(&env, true);
+    h.run_steps(3);
+    assert_eq!(h.state().tabs.len(), 1);
+    assert_eq!(text(&h), "precious");
+    h.state_mut().persist_now();
+    assert!(std::fs::read_dir(store.join("backups")).unwrap().count() >= 1, "the backup is still there");
+}

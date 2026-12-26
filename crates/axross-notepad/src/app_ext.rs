@@ -115,7 +115,7 @@ impl App {
         let mut versions = HashMap::new();
         for t in &self.tabs {
             if let (Some(p), Body::Text(x)) = (&t.path, &t.body) {
-                let c = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+                let c = p.clone();
                 ropes.insert(c.clone(), x.doc.rope.clone());
                 versions.insert(c, x.doc.version);
             }
@@ -176,9 +176,7 @@ impl App {
             .tabs
             .iter()
             .filter_map(|t| match (&t.path, &t.body) {
-                (Some(p), Body::Text(x)) => {
-                    Some((t.id, std::fs::canonicalize(p).unwrap_or_else(|_| p.clone()), x.doc.version))
-                }
+                (Some(p), Body::Text(x)) => Some((t.id, p.clone(), x.doc.version)),
                 _ => None,
             })
             .collect();

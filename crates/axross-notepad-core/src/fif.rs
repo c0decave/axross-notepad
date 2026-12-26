@@ -266,14 +266,16 @@ pub fn read_text(path: &Path) -> io::Result<Text> {
     decode(&bytes, stamp)
 }
 
+const MAX_FILE_BYTES: u64 = 256 << 20;
+
 fn read_bytes(path: &Path) -> io::Result<(Vec<u8>, Stamp)> {
-    let mut f = fs::File::open(path)?;
-    let meta = f.metadata()?;
-    if !meta.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
+    let (f, meta) = loader::open_regular(path)?;
+    let mut bytes = Vec::with_capacity((meta.len() as usize).min(64 << 20));
+    // (a file that says it is empty and streams, such as one under /proc, is cut off)
+    f.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_FILE_BYTES {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "too big"));
     }
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    f.read_to_end(&mut bytes)?;
     Ok((bytes, Stamp::from_meta(&meta)))
 }
 
@@ -281,21 +283,44 @@ fn decode(bytes: &[u8], stamp: Stamp) -> io::Result<Text> {
     let sample = &bytes[..bytes.len().min(64 * 1024)];
     let detected = encoding::detect(sample, bytes.len() <= 64 * 1024);
     let binary = encoding::looks_binary(sample, detected);
-    let decode = |enc: Encoding| -> Result<(String, EolNormalizer), encoding::Malformed> {
+    // `keep`: the `\r` characters stay in the text (mixed endings, binary, not valid in its encoding),
+    // so that writing the text back writes the same bytes
+    let decode = |enc: Encoding, keep: bool| -> Result<(String, EolNormalizer), encoding::Malformed> {
         let mut dec = Decoder::new(enc);
         let mut raw = String::new();
         dec.decode(bytes, true, &mut raw)?;
         let mut norm = EolNormalizer::default();
+        if keep {
+            norm.count_only(&raw);
+            let mut sink = String::new();
+            norm.finish(&mut sink);
+            return Ok((raw, norm));
+        }
         let mut out = String::with_capacity(raw.len());
         norm.push(&raw, &mut out);
         norm.finish(&mut out);
         Ok((out, norm))
     };
-    let (enc, (text, norm)) = match decode(detected) {
-        Ok(r) => (detected, r),
-        Err(_) => (Encoding::WIN1252, decode(Encoding::WIN1252).map_err(|_| io::Error::other("cannot decode"))?),
+    let (enc, (text, norm), mut keep) = match decode(detected, binary) {
+        Ok(r) => (detected, r, binary),
+        Err(_) => {
+            (Encoding::WIN1252, decode(Encoding::WIN1252, true).map_err(|_| io::Error::other("cannot decode"))?, true)
+        }
     };
-    Ok(Text { text, encoding: enc, eol: norm.counts.dominant(), mixed_eol: norm.counts.mixed(), stamp, binary })
+    let mut text = text;
+    let mut norm = norm;
+    if !keep && norm.counts.mixed() {
+        keep = true;
+        (text, norm) = decode(enc, true).map_err(|_| io::Error::other("cannot decode"))?;
+    }
+    Ok(Text {
+        text,
+        encoding: enc,
+        eol: if keep { LineEnding::Lf } else { norm.counts.dominant() },
+        mixed_eol: norm.counts.mixed(),
+        stamp,
+        binary,
+    })
 }
 
 fn search_file(
@@ -327,7 +352,7 @@ fn search_file(
     }
     // a cheap look at the start first: a binary file is not read any further
     {
-        let mut f = fs::File::open(path).ok().or_else(|| {
+        let mut f = loader::open_regular(path).ok().map(|x| x.0).or_else(|| {
             c.skipped_error.fetch_add(1, Ordering::Relaxed);
             None
         })?;

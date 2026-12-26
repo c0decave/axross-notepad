@@ -252,9 +252,12 @@ impl Picker {
         }
         if let Some(name) = chosen_file {
             let path = self.dir.join(&name);
+            // (from the listing the worker made: no file-system call on the window's thread)
+            let known = self.entries.iter().find(|e| e.name == name);
+            let (is_dir, exists) = (known.is_some_and(|e| e.is_dir), known.is_some());
             match self.mode {
                 Mode::Open => {
-                    if path.is_dir() {
+                    if is_dir {
                         go = Some(path);
                     } else {
                         result = Some(Some(Done::Open(vec![path])));
@@ -262,9 +265,9 @@ impl Picker {
                 }
                 Mode::Folder => go = Some(path),
                 Mode::SaveAs => {
-                    if path.is_dir() {
+                    if is_dir {
                         go = Some(path);
-                    } else if path.exists() && !self.confirm_overwrite {
+                    } else if exists && !self.confirm_overwrite {
                         self.confirm_overwrite = true;
                     } else {
                         result = Some(Some(Done::Save(path)));
