@@ -388,8 +388,11 @@ fn recheck(target: &Path, expect: Option<&Expect>) -> io::Result<()> {
 }
 
 #[cfg(test)]
+type TestHook = Box<dyn Fn(&Path)>;
+
+#[cfg(test)]
 thread_local! {
-    static TEST_BEFORE_REPLACE: std::cell::RefCell<Option<Box<dyn Fn(&Path)>>> = const { std::cell::RefCell::new(None) };
+    static TEST_BEFORE_REPLACE: std::cell::RefCell<Option<TestHook>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Create the temporary file: new (never follows a planted link), with the mode of the file it

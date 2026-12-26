@@ -16,6 +16,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+type Waker = Arc<Mutex<Option<Box<dyn Fn() + Send>>>>;
+
 const MAX_MESSAGE: u64 = 4 << 20;
 const IO_TIMEOUT: Duration = Duration::from_secs(2);
 const LOCK_FILE: &str = "instance.lock";
@@ -53,7 +55,7 @@ pub enum Role {
 pub struct Primary {
     _lock: File,
     pub requests: Receiver<Request>,
-    waker: Arc<Mutex<Option<Box<dyn Fn() + Send>>>>,
+    waker: Waker,
     stop: Arc<std::sync::atomic::AtomicBool>,
     socket: Option<PathBuf>,
 }
@@ -135,7 +137,7 @@ fn socket_path(state: &Path, runtime: Option<&Path>) -> io::Result<PathBuf> {
 
 fn listen(state: &Path, runtime: Option<&Path>, transport: Transport, lock: File) -> io::Result<Primary> {
     let (tx, rx) = channel();
-    let waker: Arc<Mutex<Option<Box<dyn Fn() + Send>>>> = Arc::new(Mutex::new(None));
+    let waker: Waker = Arc::new(Mutex::new(None));
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let mut socket = None;
     match transport {
@@ -186,7 +188,7 @@ fn parse(bytes: &[u8]) -> Option<Request> {
 fn serve_socket(
     l: std::os::unix::net::UnixListener,
     tx: Sender<Request>,
-    waker: Arc<Mutex<Option<Box<dyn Fn() + Send>>>>,
+    waker: Waker,
     stop: Arc<std::sync::atomic::AtomicBool>,
 ) {
     for c in l.incoming() {
@@ -213,12 +215,7 @@ fn serve_socket(
     }
 }
 
-fn serve_inbox(
-    dir: PathBuf,
-    tx: Sender<Request>,
-    waker: Arc<Mutex<Option<Box<dyn Fn() + Send>>>>,
-    stop: Arc<std::sync::atomic::AtomicBool>,
-) {
+fn serve_inbox(dir: PathBuf, tx: Sender<Request>, waker: Waker, stop: Arc<std::sync::atomic::AtomicBool>) {
     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
         if let Ok(rd) = fs::read_dir(&dir) {
             for e in rd.flatten() {

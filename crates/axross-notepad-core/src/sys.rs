@@ -66,7 +66,6 @@ pub fn peak_rss_bytes() -> Option<u64> {
 
 /// True when `peak` is over the limit (the watchdog's rule).
 #[cfg_attr(not(any(target_os = "macos", target_os = "ios", test)), allow(dead_code))]
-#[cfg_attr(not(any(target_os = "macos", target_os = "ios", test)), allow(dead_code))]
 pub fn over_limit(peak: Option<u64>, limit: u64) -> bool {
     peak.is_some_and(|p| p > limit)
 }
@@ -166,7 +165,7 @@ mod tests {
     fn peak_resident_size_is_in_bytes() {
         let v = vec![1u8; 32 << 20];
         let peak = peak_rss_bytes().unwrap();
-        assert!(peak >= 32 << 20 && peak < (64u64 << 30), "{peak}");
+        assert!((32 << 20..64u64 << 30).contains(&peak), "{peak}");
         drop(v);
     }
 }

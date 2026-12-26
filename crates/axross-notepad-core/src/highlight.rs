@@ -110,7 +110,7 @@ impl Remap {
 
     fn map(&self, p: usize) -> usize {
         match self {
-            Remap::Naive(es) => es.iter().fold(p, |p, e| map_byte(p, e)),
+            Remap::Naive(es) => es.iter().fold(p, map_byte),
             Remap::Hunks(hs) => {
                 let i = hs.partition_point(|h| h.old_start < p);
                 match i.checked_sub(1).map(|i| &hs[i]) {
@@ -671,7 +671,7 @@ mod tests {
     }
 
     fn naive(p: usize, es: &[InputEdit]) -> usize {
-        es.iter().fold(p, |p, e| map_byte(p, e))
+        es.iter().fold(p, map_byte)
     }
 
     #[test]
