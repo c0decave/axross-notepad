@@ -74,6 +74,9 @@ pub struct Settings {
     pub large_file_bytes: u64,
     /// The minimap at the right of the text.
     pub minimap: bool,
+    /// Do not use Alt+drag and Ctrl+Alt+Up/Down (many window managers take them): column
+    /// selection is Alt+Shift+drag or the middle button, more cursors Ctrl+Shift+Alt+Up/Down.
+    pub wm_safe_keys: bool,
 }
 
 impl Default for Settings {
@@ -90,6 +93,7 @@ impl Default for Settings {
             restore_session: true,
             large_file_bytes: 128 << 20,
             minimap: true,
+            wm_safe_keys: false,
         }
     }
 }

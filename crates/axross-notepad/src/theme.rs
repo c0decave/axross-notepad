@@ -118,12 +118,12 @@ pub const SYN_DARK: Syntax = Syntax {
     type_: hex(0x4fd6be),
     string: hex(0x8fd49a),
     number: hex(0xd3a4ff),
-    comment: hex(0x80898f),
+    comment: hex(0xa3acb2),
     constant: hex(0xff9f7f),
     operator: hex(0xc3c8cc),
     property: hex(0xa9c9e8),
-    punctuation: hex(0x9da2a8),
-    tag: hex(0xf66d67),
+    punctuation: hex(0xb0b5ba),
+    tag: hex(0xff8480),
     attribute: hex(0xe3c274),
     escape: hex(0xffd479),
     title: hex(0xf7b83d),
@@ -143,20 +143,20 @@ pub const SYN_DARK: Syntax = Syntax {
 };
 
 pub const SYN_LIGHT: Syntax = Syntax {
-    keyword: hex(0x9a5600),
+    keyword: hex(0x8a4d00),
     function: hex(0x0465af),
-    type_: hex(0x00776a),
-    string: hex(0x1f7a37),
+    type_: hex(0x006a5e),
+    string: hex(0x1a6e31),
     number: hex(0x7a3db3),
-    comment: hex(0x6d665f),
-    constant: hex(0xb0452a),
+    comment: hex(0x5f5953),
+    constant: hex(0x9e3d24),
     operator: hex(0x37322e),
     property: hex(0x3c5f85),
     punctuation: hex(0x5a544f),
     tag: hex(0xb63132),
     attribute: hex(0x84560a),
     escape: hex(0x8a5a00),
-    title: hex(0xa15c00),
+    title: hex(0x8f5200),
     link: hex(0x0465af),
     gutter: hex(0x8b847d),
     gutter_active: hex(0x37322e),
@@ -366,6 +366,26 @@ mod tests {
             }
             assert!(contrast(s.gutter, p.paper2) >= 3.0);
             assert!(contrast(p.ink, s.selection) >= 7.0);
+            // every code colour stays readable on a selection (WCAG AA, 4.5:1)
+            for (name, c) in [
+                ("keyword", s.keyword),
+                ("function", s.function),
+                ("type", s.type_),
+                ("string", s.string),
+                ("number", s.number),
+                ("comment", s.comment),
+                ("constant", s.constant),
+                ("operator", s.operator),
+                ("property", s.property),
+                ("punctuation", s.punctuation),
+                ("tag", s.tag),
+                ("attribute", s.attribute),
+                ("escape", s.escape),
+                ("title", s.title),
+                ("link", s.link),
+            ] {
+                assert!(contrast(c, s.selection) >= 4.5, "{name} on the selection: {:.2}", contrast(c, s.selection));
+            }
             assert!(contrast(p.ink, s.match_active_bg) >= 7.0);
             for (name, bg) in [
                 ("mark", s.mark_bg),

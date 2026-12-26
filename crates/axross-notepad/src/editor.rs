@@ -410,6 +410,35 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         t.view.want_focus = false;
     }
     let focused = resp.has_focus() && !cx.keyboard_elsewhere;
+    // the canvas is one multi-line text input for a screen reader: its label, the line the caret is on, and where
+    {
+        let pr = t.doc.primary();
+        let (line, col) = t.doc.line_col(pr.head);
+        let cur: String =
+            t.doc.rope.line(line.min(t.doc.line_count() - 1)).chars().take(400).filter(|c| *c != '\n').collect();
+        let label = format!("Text editor{}", t.lang().map(|l| format!(", {}", l.name())).unwrap_or_default());
+        let pos = format!(
+            "Line {} of {}, column {}{}",
+            line + 1,
+            t.doc.line_count(),
+            col + 1,
+            if t.doc.sels.len() > 1 { format!(", {} cursors", t.doc.sels.len()) } else { String::new() }
+        );
+        let selected =
+            (!pr.is_empty()).then(|| t.doc.slice_string(pr.range().start..pr.range().end.min(pr.range().start + 200)));
+        ui.ctx().accesskit_node_builder(id, |n| {
+            n.set_role(egui::accesskit::Role::MultilineTextInput);
+            n.set_label(label);
+            n.set_value(cur);
+            n.set_description(match selected {
+                Some(sel) => format!("{pos}. Selected: {sel}"),
+                None => pos,
+            });
+            if t.read_only {
+                n.set_read_only();
+            }
+        });
+    }
     if focused {
         ui.memory_mut(|mem| {
             mem.set_focus_lock_filter(
@@ -438,7 +467,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         t.unfold_caret = false;
     }
     let lines = t.doc.line_count();
-    mouse(ui, &resp, t, &m, &g, tab, &mut out);
+    mouse(ui, &resp, t, &m, &g, tab, cx.s.wm_safe_keys, &mut out);
     let zoom = wheel(ui, g.rect, &m, &mut t.view.top, &mut t.view.left_px, &t.hidden, lines);
     out.font_delta += zoom;
     if keyed || t.view.reveal {
@@ -643,9 +672,11 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     }
     // gutter clicks: bookmarks, folds, and the chips of folded lines
     let clicked_at = ui.input(|i| {
-        (i.pointer.button_pressed(PointerButton::Primary) && !i.modifiers.alt)
-            .then(|| i.pointer.interact_pos())
-            .flatten()
+        (i.pointer.button_pressed(PointerButton::Primary)
+            && !i.modifiers.alt
+            && !i.pointer.button_down(PointerButton::Middle))
+        .then(|| i.pointer.interact_pos())
+        .flatten()
     });
     if let Some(pos) = clicked_at {
         if g.rect.contains(pos) && resp.hovered() {
@@ -731,15 +762,26 @@ fn pos_at(t: &TextTab, m: &Metrics, g: &Geo, tab: usize, pos: Pos2) -> (usize, (
     (t.doc.rope.line_to_char(l) + col.min(t.doc.line_len(l)), (l, vx))
 }
 
-fn mouse(ui: &mut Ui, resp: &egui::Response, t: &mut TextTab, m: &Metrics, g: &Geo, tab: usize, out: &mut Out) {
+fn mouse(
+    ui: &mut Ui,
+    resp: &egui::Response,
+    t: &mut TextTab,
+    m: &Metrics,
+    g: &Geo,
+    tab: usize,
+    wm_safe: bool,
+    out: &mut Out,
+) {
     let (pressed, down, pos, shift, ctrl, alt, dbl, tri) = ui.input(|i| {
         (
-            i.pointer.button_pressed(PointerButton::Primary),
-            i.pointer.button_down(PointerButton::Primary),
+            i.pointer.button_pressed(PointerButton::Primary) || i.pointer.button_pressed(PointerButton::Middle),
+            i.pointer.button_down(PointerButton::Primary) || i.pointer.button_down(PointerButton::Middle),
             i.pointer.interact_pos(),
             i.modifiers.shift,
             i.modifiers.command,
-            i.modifiers.alt,
+            // a column selection: the middle button, Alt+Shift, or (unless a window manager
+            // owns it) Alt
+            i.pointer.button_down(PointerButton::Middle) || (i.modifiers.alt && (i.modifiers.shift || !wm_safe)),
             i.pointer.button_double_clicked(PointerButton::Primary),
             i.pointer.button_triple_clicked(PointerButton::Primary),
         )
@@ -964,7 +1006,11 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                         continue;
                     }
                 }
-                if md.command && md.alt && matches!(key, Key::ArrowUp | Key::ArrowDown) {
+                if md.command
+                    && md.alt
+                    && (md.shift || !cx.s.wm_safe_keys)
+                    && matches!(key, Key::ArrowUp | Key::ArrowDown)
+                {
                     t.doc.add_caret_vertical(if key == Key::ArrowUp { -1 } else { 1 });
                     keyed = true;
                     continue;
@@ -1016,8 +1062,12 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                     }
                     Key::D if md.command && md.shift => run!(Command::DuplicateLine),
                     Key::K if md.command && md.shift => run!(Command::DeleteLine),
-                    Key::ArrowUp if md.alt || (md.command && md.shift) => run!(Command::MoveLines(-1)),
-                    Key::ArrowDown if md.alt || (md.command && md.shift) => run!(Command::MoveLines(1)),
+                    Key::ArrowUp if (md.alt && !md.command) || (md.command && md.shift && !md.alt) => {
+                        run!(Command::MoveLines(-1))
+                    }
+                    Key::ArrowDown if (md.alt && !md.command) || (md.command && md.shift && !md.alt) => {
+                        run!(Command::MoveLines(1))
+                    }
                     Key::Slash if md.command => {
                         if let Some(c) = t.hl.lang().and_then(|l| l.line_comment()) {
                             run!(Command::ToggleComment(c.to_string()));

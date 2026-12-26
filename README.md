@@ -47,4 +47,4 @@ axross-notepad --install-desktop-entry   # add the application menu entry and ic
 More: [docs/README-full.md](docs/README-full.md) (features, shortcuts, files, tests) and
 [docs/DESIGN.md](docs/DESIGN.md) (architecture, dependencies, risks).
 
-Licence: Apache-2.0.
+Licence: Apache-2.0. Notices of the bundled grammars and fonts: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

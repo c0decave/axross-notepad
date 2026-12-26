@@ -140,11 +140,11 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         app.select_all_occurrences();
                         ui.close();
                     }
-                    if ui.button("Column selection           Alt+drag, Alt+Shift+arrows").clicked() {
+                    if ui.button("Column selection           Alt+Shift+drag, middle drag, Alt+Shift+arrows").clicked() {
                         app.say("Hold Alt and drag, or Alt+Shift+arrow keys, to select a block");
                         ui.close();
                     }
-                    if ui.button("Cursor above / below       Ctrl+Alt+Up / Down").clicked() {
+                    if ui.button("Cursor above / below       Ctrl+Shift+Alt+Up / Down").clicked() {
                         if let Some(t) = app.text() {
                             t.doc.add_caret_vertical(1);
                         }
@@ -213,6 +213,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                 ui.menu_button("View", |ui| {
                     ui.checkbox(&mut app.settings.line_numbers, "Line numbers");
                     ui.checkbox(&mut app.settings.show_whitespace, "Show whitespace");
+                    ui.checkbox(&mut app.settings.wm_safe_keys, "Keep Alt+drag and Ctrl+Alt+arrows free");
                     ui.checkbox(&mut app.settings.highlight_current_line, "Highlight current line");
                     ui.checkbox(&mut app.settings.minimap, "Minimap");
                     ui.separator();
@@ -1247,8 +1248,8 @@ fn shortcuts_table(ui: &mut Ui, p: &theme::Palette) {
                 ("Ctrl+click", "Add a cursor"),
                 ("Ctrl+D", "Add the next occurrence of the selection"),
                 ("Ctrl+Shift+L", "Select all occurrences"),
-                ("Ctrl+Alt+Up / Down", "Add a cursor above, below"),
-                ("Alt+drag", "Column (block) selection"),
+                ("Ctrl+Shift+Alt+Up / Down", "Add a cursor above, below (also Ctrl+Alt+Up / Down)"),
+                ("Alt+Shift+drag, middle drag", "Column (block) selection (also Alt+drag)"),
                 ("Alt+Shift+arrows", "Column selection with the keys"),
                 ("Esc", "Back to one cursor"),
             ],

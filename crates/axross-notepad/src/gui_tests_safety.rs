@@ -279,3 +279,51 @@ fn type_text_(h: &mut H, s: &str) {
     h.event(egui::Event::Text(s.into()));
     h.step();
 }
+
+#[test]
+fn more_cursors_without_the_keys_a_window_manager_takes() {
+    let env = Env::new("wmkeys");
+    let mut h = harness(&env, false);
+    h.state_mut().new_tab();
+    h.run_steps(2);
+    type_text_(&mut h, "aa\nbb\ncc");
+    tt(&mut h).doc.sels = vec![axross_notepad_core::doc::Sel::caret(1)];
+    tt(&mut h).view.want_focus = true;
+    h.run_steps(3);
+    let m = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT | egui::Modifiers::ALT;
+    h.key_press_modifiers(m, egui::Key::ArrowDown);
+    h.step();
+    h.step();
+    assert_eq!(tt(&mut h).doc.sels.len(), 2, "Ctrl+Shift+Alt+Down adds a cursor");
+    // with the setting on, plain Ctrl+Alt+Down is left alone
+    h.state_mut().settings.wm_safe_keys = true;
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT, egui::Key::ArrowDown);
+    h.step();
+    assert_eq!(tt(&mut h).doc.sels.len(), 2);
+    h.key_press_modifiers(m, egui::Key::ArrowDown);
+    h.step();
+    assert_eq!(tt(&mut h).doc.sels.len(), 3);
+    type_text_(&mut h, "X");
+    assert_eq!(text(&h), "aXa\nbXb\ncXc");
+}
+
+#[test]
+fn the_editor_canvas_is_a_text_input_with_the_current_line_and_position() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let env = Env::new("a11y");
+    let mut h = harness(&env, false);
+    h.state_mut().new_tab();
+    h.run_steps(2);
+    tt(&mut h).view.want_focus = true;
+    h.run_steps(2);
+    type_text_(&mut h, "first line");
+    h.key_press(egui::Key::Enter);
+    h.step();
+    type_text_(&mut h, "second line here");
+    h.run_steps(3);
+    let node = h.get_by_role(egui::accesskit::Role::MultilineTextInput);
+    let n = node.accesskit_node();
+    assert!(n.label().is_some_and(|l| l.starts_with("Text editor")));
+    assert_eq!(n.value().as_deref(), Some("second line here"));
+    assert!(n.description().is_some_and(|d| d.contains("Line 2 of 2, column 17")), "{:?}", n.description());
+}
