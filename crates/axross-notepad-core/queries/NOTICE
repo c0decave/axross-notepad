@@ -1,0 +1,8 @@
+Highlight queries copied verbatim from the grammar crates below (their crates do not export them as constants).
+Each file is under the crate's licence (MIT); the copyright is that of the crate's authors.
+
+julia.scm   tree-sitter-julia 0.23.1   MIT   queries/highlights.scm
+d.scm       tree-sitter-d 0.8.2        MIT   queries/highlights.scm
+glsl.scm    tree-sitter-glsl 0.2.0     MIT   queries/highlights.scm
+nginx.scm   tree-sitter-nginx 1.0.1    MIT   queries/highlights.scm
+pascal.scm  tree-sitter-pascal 0.10.2  MIT   queries/highlights.scm

@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-diff",
+ "versions": {
+  "0.1.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "18a254a378ce4f7d865ab805e91c128f685eb80e12d68c7eff0018798128a101",
+     "bindings/rust/lib.rs": "5df26e82accd209dd6c065c88fefb79330b80c960172719386fe706630813f32"
+    },
+    "files": 14,
+    "links": "",
+    "manifest": "f8032f65108bfb2ba08bb9e5ec82eb27726c9854a36f91b89cfcaad9ad4ab89c",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 4
+    },
+    "proc_macro": false,
+    "sha256": "dfe1e5ca280a65dfe5ba4205c1bcc84edf486464fed315db53dee6da9a335889",
+    "vcs": {
+     "git": {
+      "sha1": "4867e8470e1b0ad7364c4e3ffab762c361bbb635"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "dfe1e5ca280a65dfe5ba4205c1bcc84edf486464fed315db53dee6da9a335889",
+    "crate_size": 19668,
+    "created_at": "2024-10-13T17:12:53.615864Z",
+    "description": "diff grammar for the tree-sitter parsing library",
+    "license": "MIT",
+    "published_by": "the-mikedavis",
+    "repository": "https://github.com/tree-sitter/tree-sitter-diff"
+   },
+   "name": "tree-sitter-diff",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.1.0"
+  }
+ }
+}

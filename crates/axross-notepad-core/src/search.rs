@@ -93,32 +93,57 @@ fn byte_to_char(s: &str, b: usize) -> usize {
     s[..b].chars().count()
 }
 
-/// First match starting at or after char `from`.
-pub fn find_next(rope: &Rope, re: &Regex, from: usize, cancel: &AtomicBool) -> Option<Range<usize>> {
+/// Answer of a search that may stop early.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Limited {
+    Found(Range<usize>),
+    /// No match from here to the end.
+    Missing,
+    /// Not decided yet: look again from this char.
+    More(usize),
+}
+
+/// Like [`find_next`], but looks at no more than `max_windows` windows (a few thousand lines
+/// each): a caller on the window's thread keeps its time budget and goes on next frame.
+pub fn find_next_limited(rope: &Rope, re: &Regex, from: usize, max_windows: usize, cancel: &AtomicBool) -> Limited {
     let from = from.min(rope.len_chars());
     let mut line = rope.char_to_line(from);
+    let first_line = line;
+    let mut windows = 0usize;
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return None;
+            return Limited::Missing;
         }
+        if windows >= max_windows {
+            return Limited::More(if line == first_line { from } else { rope.line_to_char(line) });
+        }
+        windows += 1;
         let w = window(rope, line);
-        let start_b = if line == rope.char_to_line(from) { char_to_byte(&w.text, from - w.base) } else { 0 };
+        let start_b = if line == first_line { char_to_byte(&w.text, from - w.base) } else { 0 };
         if let Some(m) = re.find_at(&w.text, start_b).filter(|m| m.start() < w.main_end || w.last) {
             let s = w.base + byte_to_char(&w.text, m.start());
             let e = s + w.text[m.start()..m.end()].chars().count();
-            return Some(s..e);
+            return Limited::Found(s..e);
         }
         // matches that start past main_end are searched from the next window
         if w.last {
-            return None;
+            return Limited::Missing;
         }
         let next = (line + WINDOW_LINES).min(rope.len_lines() - 1);
         // (a size-bounded window moved less: continue from where its main part ended)
         let main_end_line = rope.char_to_line((w.base + byte_to_char(&w.text, w.main_end)).min(rope.len_chars()));
         line = main_end_line.max(line + 1).min(next.max(line + 1));
         if line >= rope.len_lines() {
-            return None;
+            return Limited::Missing;
         }
+    }
+}
+
+/// First match starting at or after char `from`.
+pub fn find_next(rope: &Rope, re: &Regex, from: usize, cancel: &AtomicBool) -> Option<Range<usize>> {
+    match find_next_limited(rope, re, from, usize::MAX, cancel) {
+        Limited::Found(r) => Some(r),
+        _ => None,
     }
 }
 
@@ -158,6 +183,7 @@ pub fn find_prev(rope: &Rope, re: &Regex, before: usize, cancel: &AtomicBool) ->
 }
 
 /// All matches in `range` (chars), at most `cap` of them; the count goes on.
+/// One pass over the windows (each is copied once), not one search per match.
 pub fn find_all(
     rope: &Rope,
     re: &Regex,
@@ -167,17 +193,52 @@ pub fn find_all(
 ) -> (Vec<Range<usize>>, usize) {
     let mut out = vec![];
     let mut total = 0;
-    let mut at = range.start;
-    while let Some(m) = find_next(rope, re, at, cancel) {
-        if m.start >= range.end || m.end > range.end {
+    let len = rope.len_chars();
+    let (rs, re_end) = (range.start.min(len), range.end.min(len));
+    let mut line = rope.char_to_line(rs);
+    let first_line = line;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
             break;
         }
-        total += 1;
-        if out.len() < cap {
-            out.push(m.clone());
+        let w = window(rope, line);
+        let mut at = if line == first_line { char_to_byte(&w.text, rs - w.base) } else { 0 };
+        // running (byte, char) position inside the window
+        let (mut cb, mut cc) = (0usize, 0usize);
+        while let Some(m) = re.find_at(&w.text, at) {
+            if m.start() >= w.main_end && !w.last {
+                break;
+            }
+            cc += w.text[cb..m.start()].chars().count();
+            cb = m.start();
+            let s = w.base + cc;
+            let e = s + w.text[m.start()..m.end()].chars().count();
+            if e > re_end {
+                return (out, total);
+            }
+            total += 1;
+            if out.len() < cap {
+                out.push(s..e);
+            }
+            at = if m.is_empty() {
+                match w.text[m.end()..].chars().next() {
+                    Some(c) => m.end() + c.len_utf8(),
+                    None => break,
+                }
+            } else {
+                m.end()
+            };
+            if total % 4096 == 0 && cancel.load(Ordering::Relaxed) {
+                return (out, total);
+            }
         }
-        at = if m.end > m.start { m.end } else { m.end + 1 };
-        if at > rope.len_chars() {
+        if w.last {
+            break;
+        }
+        let next = (line + WINDOW_LINES).min(rope.len_lines() - 1);
+        let main_end_line = rope.char_to_line((w.base + byte_to_char(&w.text, w.main_end)).min(rope.len_chars()));
+        line = main_end_line.max(line + 1).min(next.max(line + 1));
+        if line >= rope.len_lines() {
             break;
         }
     }

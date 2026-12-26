@@ -1,0 +1,52 @@
+{
+ "name": "tree-sitter-ocaml",
+ "versions": {
+  "0.26.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "587085664369557ca69b484ccb52dab5103deee1adaf904c73a94aed204362f4",
+     "bindings/rust/lib.rs": "a801ecc5aa81aae025ca3d7daf0ce95c0317de2a30512d350aea4ca421117aa3"
+    },
+    "files": 38,
+    "links": "",
+    "manifest": "4548fa1be78e7d09bee294ba58d68dd5354ca15f7d603474e60c3f6234c4e1e3",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "common": 1,
+     "grammars": 15
+    },
+    "proc_macro": false,
+    "sha256": "43adb10fcccbcbbce0f4adc9dab7cd55f0a5eafc2d71bd4c03fcc5d6767066e0",
+    "vcs": {
+     "git": {
+      "sha1": "e3c9cf368f68bffd2f81188229aefa7b434eda65"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "43adb10fcccbcbbce0f4adc9dab7cd55f0a5eafc2d71bd4c03fcc5d6767066e0",
+    "crate_size": 2977739,
+    "created_at": "2026-09-13T14:43:25.713819Z",
+    "description": "OCaml grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "maxbrunsfeld",
+    "repository": "https://github.com/tree-sitter/tree-sitter-ocaml"
+   },
+   "name": "tree-sitter-ocaml",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.26.0"
+  }
+ }
+}

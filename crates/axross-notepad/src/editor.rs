@@ -5,9 +5,12 @@
 
 use std::ops::Range;
 
-use axross_notepad_core::doc::{Document, Motion, Sel};
+use axross_notepad_core::cols::column_sels;
+use axross_notepad_core::doc::{Motion, Sel};
+use axross_notepad_core::fold::Hidden;
 use axross_notepad_core::highlight::classes_for_line;
 use axross_notepad_core::lang::Class;
+use axross_notepad_core::macros::Command;
 use axross_notepad_core::session::Settings;
 use egui::{
     Align2, Color32, CornerRadius, Event, FontId, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Stroke, Ui, vec2,
@@ -32,6 +35,10 @@ pub struct Out {
     pub message: Option<String>,
     pub font_delta: f32,
     pub clicked: bool,
+    /// What the keys did, as editor commands (the macro recorder's input).
+    pub commands: Vec<Command>,
+    /// The view scrolled by itself (a click in the minimap, the caret): for synced scrolling.
+    pub scrolled: bool,
 }
 
 pub const GUTTER_PAD: f32 = 14.0;
@@ -50,22 +57,7 @@ pub fn metrics(ui: &Ui, size: f32) -> Metrics {
     Metrics { font, cw, lh: (row_h * 1.38).round().max(row_h + 2.0), row_h }
 }
 
-fn cell_w(c: char) -> usize {
-    match c as u32 {
-        0x0300..=0x036F | 0x200B..=0x200F | 0xFE00..=0xFE0F | 0x20D0..=0x20FF => 0,
-        0x1100..=0x115F
-        | 0x2E80..=0xA4CF
-        | 0xAC00..=0xD7A3
-        | 0xF900..=0xFAFF
-        | 0xFE30..=0xFE6F
-        | 0xFF00..=0xFF60
-        | 0xFFE0..=0xFFE6
-        | 0x1F300..=0x1F64F
-        | 0x1F900..=0x1F9FF
-        | 0x20000..=0x3FFFD => 2,
-        _ => 1,
-    }
-}
+use axross_notepad_core::cols::cell_w;
 
 pub struct Cell {
     pub ch: char,
@@ -91,37 +83,12 @@ pub fn cells(line: impl Iterator<Item = char>, tab: usize, v0: usize, v1: usize)
     out
 }
 
-/// Visual column of char column `col`.
-pub fn vcol_of(line: impl Iterator<Item = char>, tab: usize, col: usize) -> usize {
-    let mut v = 0;
-    for (i, ch) in line.enumerate() {
-        if i >= col {
-            break;
-        }
-        v += if ch == '\t' { tab - v % tab } else { cell_w(ch) };
-    }
-    v
-}
+pub use axross_notepad_core::cols::{col_at, vcol_of};
 
-/// The char column at visual position `x` (in cells, fractional).
-pub fn col_at(line: impl Iterator<Item = char>, tab: usize, x: f32) -> usize {
-    let mut v = 0usize;
-    let mut n = 0;
-    for (i, ch) in line.enumerate() {
-        let w = if ch == '\t' { tab - v % tab } else { cell_w(ch) };
-        if x < v as f32 + w as f32 / 2.0 {
-            return i;
-        }
-        v += w;
-        n = i + 1;
-    }
-    n
-}
+use axross_notepad_core::cols::line_chars;
 
-fn line_chars(doc: &Document, l: usize) -> impl Iterator<Item = char> + '_ {
-    let n = doc.line_len(l);
-    doc.rope.line(l).chars().take(n)
-}
+const BM_W: f32 = 14.0;
+const FOLD_W: f32 = 18.0;
 
 struct Geo {
     rect: Rect,
@@ -130,18 +97,44 @@ struct Geo {
     vbar: Rect,
     hbar: Rect,
     visible_lines: usize,
+    /// The minimap's place (empty when there is none).
+    mm: Rect,
+    /// Right edge of the line numbers; centres of the bookmark dot and the fold chevron.
+    num_right: f32,
+    bm_x: f32,
+    fold_x: f32,
 }
 
-fn geo(rect: Rect, m: &Metrics, line_count: u64, numbers: bool) -> Geo {
+/// `folds`: the gutter has a bookmark column and a fold column (the text editor); `mm_w`: room
+/// for the minimap.
+fn geo(rect: Rect, m: &Metrics, line_count: u64, numbers: bool, folds: bool, mm_w: f32) -> Geo {
     let digits = (line_count.max(1).to_string().len()).max(3) as f32;
-    let gutter_w = if numbers { digits * m.cw + GUTTER_PAD * 2.0 } else { GUTTER_PAD };
+    let gutter_w = match (folds, numbers) {
+        (true, true) => BM_W + digits * m.cw + 10.0 + FOLD_W,
+        (true, false) => BM_W + FOLD_W,
+        (false, true) => digits * m.cw + GUTTER_PAD * 2.0,
+        (false, false) => GUTTER_PAD,
+    };
+    let num_right = if folds { rect.left() + BM_W + digits * m.cw } else { rect.left() + gutter_w - GUTTER_PAD };
     let text = Rect::from_min_max(
         egui::pos2(rect.left() + gutter_w, rect.top()),
-        egui::pos2(rect.right() - BAR, rect.bottom() - BAR),
+        egui::pos2(rect.right() - BAR - mm_w, rect.bottom() - BAR),
     );
+    let mm = if mm_w > 0.0 {
+        Rect::from_min_max(
+            egui::pos2(rect.right() - BAR - mm_w, rect.top()),
+            egui::pos2(rect.right() - BAR, rect.bottom() - BAR),
+        )
+    } else {
+        Rect::NOTHING
+    };
     Geo {
         rect,
         gutter_w,
+        mm,
+        num_right,
+        bm_x: rect.left() + BM_W / 2.0 + 1.0,
+        fold_x: rect.left() + gutter_w - FOLD_W / 2.0,
         text,
         vbar: Rect::from_min_max(
             egui::pos2(rect.right() - BAR, rect.top()),
@@ -149,7 +142,7 @@ fn geo(rect: Rect, m: &Metrics, line_count: u64, numbers: bool) -> Geo {
         ),
         hbar: Rect::from_min_max(
             egui::pos2(rect.left() + gutter_w, rect.bottom() - BAR),
-            egui::pos2(rect.right() - BAR, rect.bottom()),
+            egui::pos2(rect.right() - BAR - mm_w, rect.bottom()),
         ),
         visible_lines: (text.height() / m.lh).ceil() as usize + 1,
     }
@@ -210,18 +203,52 @@ fn scrollbars(
     changed
 }
 
-fn wheel(ui: &Ui, rect: Rect, m: &Metrics, top: &mut f64, left: &mut f32) -> f32 {
+fn wheel(ui: &Ui, rect: Rect, m: &Metrics, top: &mut f64, left: &mut f32, hidden: &Hidden, lines: usize) -> f32 {
     let mut zoom = 0.0;
     if ui.rect_contains_pointer(rect) {
         let (d, ctrl) = ui.input(|i| (i.smooth_scroll_delta, i.modifiers.command));
         if ctrl {
             zoom = d.y.signum() * if d.y.abs() > 0.5 { 1.0 } else { 0.0 };
         } else {
-            *top -= (d.y / m.lh) as f64;
+            *top = scroll_rows(*top, -(d.y / m.lh) as f64, hidden, lines);
             *left -= d.x;
         }
     }
     zoom
+}
+
+/// Move the top of the view by `delta` rows (folded lines are not rows).
+pub fn scroll_rows(top: f64, delta: f64, hidden: &Hidden, lines: usize) -> f64 {
+    if hidden.is_empty() || delta == 0.0 {
+        return top + delta;
+    }
+    let first = hidden.visible_from(top.floor().max(0.0) as usize);
+    let frac = if first == top.floor() as usize { top - first as f64 } else { 0.0 };
+    let f = frac + delta;
+    let steps = f.floor();
+    let rem = f - steps;
+    let l = if steps >= 0.0 {
+        hidden.line_after_rows(first, steps as usize, lines)
+    } else {
+        hidden.line_before_rows(first, (-steps) as usize)
+    };
+    l as f64 + rem
+}
+
+pub fn paint_cells_pub(
+    ui: &Ui,
+    line_rect_y: f32,
+    m: &Metrics,
+    text_left: f32,
+    left_px: f32,
+    cl: &[Cell],
+    classes: &[Class],
+    first_col: usize,
+    syn: &theme::Syntax,
+    ink: Color32,
+    clip: Rect,
+) {
+    paint_cells(ui, line_rect_y, m, text_left, left_px, cl, classes, first_col, syn, ink, false, clip)
 }
 
 fn paint_cells(
@@ -305,6 +332,44 @@ fn paint_cells(
 
 // ------------------------------------------------------------------------ the text editor
 
+/// The first visible line of the view and the fraction of it that is scrolled off.
+pub fn view_first(top: f64, hidden: &Hidden, lines: usize) -> (usize, f32) {
+    let t = top.floor().max(0.0) as usize;
+    let first = hidden.visible_from(t).min(lines.saturating_sub(1));
+    let frac = if first == t { (top - first as f64) as f32 } else { 0.0 };
+    (first, frac.clamp(0.0, 1.0))
+}
+
+/// The visible lines of the view, from the top.
+fn visible_rows(first: usize, count: usize, hidden: &Hidden, lines: usize) -> Vec<usize> {
+    let mut rows = Vec::with_capacity(count);
+    let mut l = first;
+    rows.push(l);
+    while rows.len() < count {
+        match hidden.next(l, lines) {
+            Some(n) => {
+                rows.push(n);
+                l = n;
+            }
+            None => break,
+        }
+    }
+    rows
+}
+
+fn hidden_hash(h: &Hidden) -> usize {
+    h.ranges.iter().fold(h.ranges.len(), |a, (x, y)| a.wrapping_mul(31).wrapping_add(x * 7 + y))
+}
+
+fn chevron(painter: &egui::Painter, c: egui::Pos2, open: bool, col: Color32) {
+    let pts = if open {
+        vec![c + vec2(-3.5, -2.0), c + vec2(3.5, -2.0), c + vec2(0.0, 2.5)]
+    } else {
+        vec![c + vec2(-2.0, -3.5), c + vec2(2.5, 0.0), c + vec2(-2.0, 3.5)]
+    };
+    painter.add(egui::Shape::convex_polygon(pts, col, Stroke::NONE));
+}
+
 pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     let mut out = Out::default();
     let p = if cx.dark { &theme::DARK } else { &theme::LIGHT };
@@ -315,8 +380,10 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     let size = ui.available_size_before_wrap();
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let id = resp.id;
-    let g = geo(rect, &m, t.doc.line_count() as u64, cx.s.line_numbers);
+    let mm_w = if cx.s.minimap && rect.width() > 360.0 { crate::minimap_view::PANEL_W } else { 0.0 };
+    let g = geo(rect, &m, t.doc.line_count() as u64, cx.s.line_numbers, true, mm_w);
     ui.painter().rect_filled(rect, 0.0, ground);
+    t.update_folds(ui.ctx(), tab);
     if t.view.want_focus && !cx.keyboard_elsewhere {
         resp.request_focus();
         t.view.want_focus = false;
@@ -338,9 +405,16 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     } else if focused {
         keyed = handle_read_only(ui, t, &mut out);
     }
+    // a caret inside a fold opens it
+    if keyed || t.view.reveal {
+        if let Some(s) = t.doc.sels.last().copied() {
+            let l = t.doc.line_col(s.head).0;
+            t.reveal_line(l);
+        }
+    }
     let lines = t.doc.line_count();
     mouse(ui, &resp, t, &m, &g, tab, &mut out);
-    let zoom = wheel(ui, g.rect, &m, &mut t.view.top, &mut t.view.left_px);
+    let zoom = wheel(ui, g.rect, &m, &mut t.view.top, &mut t.view.left_px, &t.hidden, lines);
     out.font_delta += zoom;
     if keyed || t.view.reveal {
         reveal(t, &m, &g, tab);
@@ -353,29 +427,41 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     t.view.left_px = t.view.left_px.clamp(0.0, max_left);
 
     // ---- paint
-    let first = t.view.top.floor() as usize;
-    let frac = (t.view.top - first as f64) as f32;
-    let last = (first + g.visible_lines).min(lines);
+    let (first, frac) = view_first(t.view.top, &t.hidden, lines);
+    let rows = visible_rows(first, g.visible_lines, &t.hidden, lines);
+    let last = rows.last().map(|l| l + 1).unwrap_or(first);
     let origin_y = g.text.top() - frac * m.lh;
-    // highlight spans of the visible lines (cached while nothing changes)
-    let (b0, b1) = (
-        t.doc.rope.line_to_byte(first),
-        if last >= lines { t.doc.rope.len_bytes() } else { t.doc.rope.line_to_byte(last) },
-    );
-    let key = (t.hl.generation, t.doc.version, first, last);
-    if t.span_cache.as_ref().map(|c| c.key) != Some(key) {
-        t.span_cache = Some(SpanCache { key, spans: t.hl.spans(&t.doc.rope, b0..b1) });
+    // highlight spans of the visible lines (cached while nothing changes); a fold in view splits them
+    let key = (t.hl.generation, t.doc.version, first, last, hidden_hash(&t.hidden));
+    if t.view.span_cache.as_ref().map(|c| c.key) != Some(key) {
+        let mut spans = vec![];
+        let mut i = 0;
+        while i < rows.len() {
+            let mut j = i;
+            while j + 1 < rows.len() && rows[j + 1] == rows[j] + 1 {
+                j += 1;
+            }
+            let (l0, l1) = (rows[i], rows[j] + 1);
+            let b0 = t.doc.rope.line_to_byte(l0);
+            let b1 = if l1 >= lines { t.doc.rope.len_bytes() } else { t.doc.rope.line_to_byte(l1) };
+            spans.extend(t.hl.spans(&t.doc.rope, b0..b1));
+            i = j + 1;
+        }
+        t.view.span_cache = Some(SpanCache { key, spans });
     }
-    let spans = &t.span_cache.as_ref().unwrap().spans;
+    let spans = &t.view.span_cache.as_ref().unwrap().spans;
     let text_clip = g.text;
     let painter = ui.painter_at(g.rect);
     let sels = t.doc.sels.clone();
     let head_lines: Vec<usize> = sels.iter().map(|s| t.doc.line_col(s.head).0).collect();
+    let bookmarks = t.doc.bookmark_lines();
     let v0 = (t.view.left_px / m.cw).floor() as usize;
     let v1 = v0 + (g.text.width() / m.cw).ceil() as usize + 2;
     let mut max_v = t.view.max_vcols;
-    for l in first..last {
-        let y = origin_y + (l - first) as f32 * m.lh;
+    let mut chips: Vec<(Rect, usize)> = vec![];
+    let pointer = ui.input(|i| i.pointer.hover_pos());
+    for (ri, &l) in rows.iter().enumerate() {
+        let y = origin_y + ri as f32 * m.lh;
         let row = Rect::from_min_max(egui::pos2(g.text.left(), y), egui::pos2(g.text.right(), y + m.lh));
         if cx.s.highlight_current_line
             && head_lines.contains(&l)
@@ -383,22 +469,28 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         {
             painter.rect_filled(row.intersect(g.text), 0.0, syn.current_line);
         }
-        // selections and search matches on this line
+        // marks, search matches and selections on this line
         let ls = t.doc.rope.line_to_char(l);
         let ll = t.doc.line_len(l);
         let x_of_col =
             |col: usize| g.text.left() + vcol_of(line_chars(&t.doc, l), tab, col) as f32 * m.cw - t.view.left_px;
-        for r in cx.matches {
+        let band = |r: &Range<usize>, col: Color32, inset: f32, rounding: u8| {
             if r.end > ls && r.start <= ls + ll {
                 let (a, b) = (r.start.max(ls) - ls, (r.end.min(ls + ll)) - ls);
-                let col = if cx.active_match.as_ref() == Some(r) { syn.match_active_bg } else { syn.match_bg };
                 painter.rect_filled(
-                    Rect::from_min_max(egui::pos2(x_of_col(a), y + 1.0), egui::pos2(x_of_col(b), y + m.lh - 1.0))
+                    Rect::from_min_max(egui::pos2(x_of_col(a), y + inset), egui::pos2(x_of_col(b), y + m.lh - inset))
                         .intersect(text_clip),
-                    CornerRadius::same(2),
+                    CornerRadius::same(rounding),
                     col,
                 );
             }
+        };
+        for r in &t.doc.anchors.marks {
+            band(r, syn.mark_bg, 1.0, 2);
+        }
+        for r in cx.matches {
+            let col = if cx.active_match.as_ref() == Some(r) { syn.match_active_bg } else { syn.match_bg };
+            band(r, col, 1.0, 2);
         }
         for s in &sels {
             if s.is_empty() || s.end() <= ls || s.start() > ls + ll {
@@ -435,17 +527,52 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
                 text_clip,
             );
         }
-        max_v = max_v.max(if ll < 4000 { vcol_of(line_chars(&t.doc, l), tab, ll) } else { v1 });
-        // gutter number
+        let line_v = if ll < 4000 { vcol_of(line_chars(&t.doc, l), tab, ll) } else { v1 };
+        max_v = max_v.max(line_v);
+        // a folded line: how much is behind it
+        let fold = t.folds.binary_search_by_key(&l, |f| f.start).ok().map(|i| t.folds[i]);
+        let folded = fold.filter(|f| t.hidden.is_hidden(f.start + 1) && t.hidden.owner(f.start + 1) == Some(f.start));
+        if let Some(f) = folded {
+            let label = format!("{} lines", f.hide_to - f.start);
+            let w = (label.chars().count() + 3) as f32 * m.cw * 0.8 + 10.0;
+            let x = g.text.left() + (line_v as f32 + 2.0) * m.cw - t.view.left_px;
+            let r = Rect::from_min_size(egui::pos2(x, y + 3.0), vec2(w, m.lh - 6.0));
+            if r.right() > g.text.left() && r.left() < g.text.right() {
+                painter.rect_filled(r.intersect(text_clip), CornerRadius::same(4), syn.fold_chip);
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    format!("\u{22EF} {label}"),
+                    egui::FontId::proportional((m.row_h * 0.78).max(10.0)),
+                    p.ink2,
+                );
+                chips.push((r, f.start));
+            }
+        }
+        // the gutter: bookmark, number, fold chevron
+        if bookmarks.binary_search(&l).is_ok() {
+            painter.circle_filled(egui::pos2(g.bm_x, y + m.lh / 2.0), 4.2, syn.bookmark);
+        }
         if cx.s.line_numbers {
             let active = head_lines.contains(&l);
             painter.text(
-                egui::pos2(g.rect.left() + g.gutter_w - GUTTER_PAD, y + (m.lh - m.row_h) / 2.0),
+                egui::pos2(g.num_right, y + (m.lh - m.row_h) / 2.0),
                 Align2::RIGHT_TOP,
                 (l + 1).to_string(),
                 m.font.clone(),
                 if active { syn.gutter_active } else { syn.gutter },
             );
+        }
+        if fold.is_some() {
+            let hot = pointer.is_some_and(|q| q.y >= y && q.y < y + m.lh && q.x < g.text.left());
+            let col = if folded.is_some() {
+                p.accent
+            } else if hot {
+                syn.gutter_active
+            } else {
+                syn.gutter
+            };
+            chevron(&painter, egui::pos2(g.fold_x, y + m.lh / 2.0), folded.is_none(), col);
         }
     }
     t.view.max_vcols = max_v;
@@ -464,11 +591,9 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         if on {
             for (i, s) in sels.iter().enumerate() {
                 let (l, c) = t.doc.line_col(s.head);
-                if l < first || l >= last {
-                    continue;
-                }
+                let Some(ri) = rows.iter().position(|r| *r == l) else { continue };
                 let x = g.text.left() + vcol_of(line_chars(&t.doc, l), tab, c) as f32 * m.cw - t.view.left_px;
-                let y = origin_y + (l - first) as f32 * m.lh;
+                let y = origin_y + ri as f32 * m.lh;
                 let primary = i + 1 == sels.len();
                 let col = if primary { p.accent } else { p.accent.gamma_multiply(0.75) };
                 painter.rect_filled(
@@ -479,9 +604,48 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
             }
         }
     }
+    // gutter clicks: bookmarks, folds, and the chips of folded lines
+    let clicked_at = ui.input(|i| {
+        (i.pointer.button_pressed(PointerButton::Primary) && !i.modifiers.alt)
+            .then(|| i.pointer.interact_pos())
+            .flatten()
+    });
+    if let Some(pos) = clicked_at {
+        if g.rect.contains(pos) && resp.hovered() {
+            let row = ((pos.y - g.text.top()) / m.lh + frac).floor();
+            let line = (row >= 0.0).then(|| rows.get(row as usize).copied()).flatten();
+            if let Some(l) = line {
+                if pos.x < g.rect.left() + BM_W + 2.0 {
+                    t.doc.toggle_bookmark(l);
+                    out.clicked = true;
+                } else if pos.x >= g.text.left() - FOLD_W - 2.0 && pos.x < g.text.left() {
+                    t.toggle_fold(l);
+                    out.clicked = true;
+                }
+            }
+            if let Some((_, start)) = chips.iter().find(|(r, _)| r.contains(pos)) {
+                t.toggle_fold(*start);
+                out.clicked = true;
+            }
+        }
+    }
+    // the minimap
+    if g.mm.width() > 0.0 {
+        let visible = rows.len().min(g.visible_lines) as f64;
+        let geom = crate::minimap_view::Geometry { rect: g.mm, top: t.view.top, visible_lines: visible };
+        let (version, tabw) = (t.doc.version, tab);
+        if let Some(new_top) = t.mini.show(ui, &geom, &t.doc.rope, version, &t.hl, tabw, cx.dark) {
+            t.view.top = new_top;
+            out.scrolled = true;
+        }
+    }
     // scrollbars
     let page = (g.text.height() / m.lh) as f64;
+    let top_before = t.view.top;
     scrollbars(ui, id, &g, p, &mut t.view.top, max_top, page, &mut t.view.left_px, max_left, content_w);
+    if t.view.top != top_before {
+        out.scrolled = true;
+    }
     ui.painter().rect_filled(
         Rect::from_min_max(egui::pos2(g.rect.right() - BAR, g.rect.bottom() - BAR), g.rect.max),
         0.0,
@@ -493,11 +657,16 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
 fn reveal(t: &mut TextTab, m: &Metrics, g: &Geo, tab: usize) {
     let Some(s) = t.doc.sels.last().copied() else { return };
     let (l, c) = t.doc.line_col(s.head);
-    let page = (g.text.height() / m.lh) as f64;
-    if (l as f64) < t.view.top {
+    let lines = t.doc.line_count();
+    let page = ((g.text.height() / m.lh) as usize).max(1);
+    let (first, _) = view_first(t.view.top, &t.hidden, lines);
+    if l < first || (l == first && t.view.top > first as f64) {
         t.view.top = l as f64;
-    } else if (l as f64 + 1.0) > t.view.top + page {
-        t.view.top = l as f64 + 1.0 - page;
+    } else {
+        let rows_below = t.hidden.rows_between(first, l);
+        if rows_below + 1 > page {
+            t.view.top = t.hidden.line_before_rows(l, page.saturating_sub(1)) as f64;
+        }
     }
     let x = vcol_of(line_chars(&t.doc, l), tab, c) as f32 * m.cw;
     let w = g.text.width();
@@ -508,33 +677,58 @@ fn reveal(t: &mut TextTab, m: &Metrics, g: &Geo, tab: usize) {
     }
 }
 
-fn pos_at(t: &TextTab, m: &Metrics, g: &Geo, tab: usize, pos: Pos2) -> usize {
+/// The text position at a point; the line and visual column too.
+fn pos_at(t: &TextTab, m: &Metrics, g: &Geo, tab: usize, pos: Pos2) -> (usize, (usize, usize)) {
     let lines = t.doc.line_count();
-    let rel = ((pos.y - g.text.top()) / m.lh) as f64 + t.view.top;
-    let l = (rel.floor().max(0.0) as usize).min(lines - 1);
+    let (first, frac) = view_first(t.view.top, &t.hidden, lines);
+    let rel = ((pos.y - g.text.top()) / m.lh + frac).floor();
+    let l = if rel < 0.0 {
+        t.hidden.line_before_rows(first, (-rel) as usize)
+    } else {
+        t.hidden.line_after_rows(first, rel as usize, lines)
+    }
+    .min(lines - 1);
     let x = (pos.x - g.text.left() + t.view.left_px) / m.cw;
     let col = col_at(line_chars(&t.doc, l), tab, x.max(0.0));
-    t.doc.rope.line_to_char(l) + col.min(t.doc.line_len(l))
+    let vx = x.round().max(0.0) as usize;
+    (t.doc.rope.line_to_char(l) + col.min(t.doc.line_len(l)), (l, vx))
 }
 
 fn mouse(ui: &mut Ui, resp: &egui::Response, t: &mut TextTab, m: &Metrics, g: &Geo, tab: usize, out: &mut Out) {
-    let (pressed, down, pos, shift, ctrl, dbl, tri) = ui.input(|i| {
+    let (pressed, down, pos, shift, ctrl, alt, dbl, tri) = ui.input(|i| {
         (
             i.pointer.button_pressed(PointerButton::Primary),
             i.pointer.button_down(PointerButton::Primary),
             i.pointer.interact_pos(),
             i.modifiers.shift,
             i.modifiers.command,
+            i.modifiers.alt,
             i.pointer.button_double_clicked(PointerButton::Primary),
             i.pointer.button_triple_clicked(PointerButton::Primary),
         )
     });
     let Some(pos) = pos else { return };
-    let in_text = g.text.contains(pos) || (pos.x < g.text.left() && g.rect.contains(pos) && pos.y < g.text.bottom());
+    // the bookmark and fold columns do not move the caret
+    let in_text = g.text.contains(pos)
+        || (pos.x < g.text.left() - FOLD_W - 2.0
+            && pos.x >= g.rect.left() + BM_W + 2.0
+            && g.rect.contains(pos)
+            && pos.y < g.text.bottom());
     if pressed && in_text && resp.hovered() {
         out.clicked = true;
         resp.request_focus();
-        let at = pos_at(t, m, g, tab, Pos2::new(pos.x.max(g.text.left()), pos.y));
+        let (at, corner) = pos_at(t, m, g, tab, Pos2::new(pos.x.max(g.text.left()), pos.y));
+        if alt && !tri && !dbl {
+            // a column selection: from here to wherever the pointer goes
+            t.view.block = Some((corner, corner));
+            t.view.block_drag = true;
+            t.doc.sels = column_sels(&t.doc, corner, corner, tab);
+            t.view.block_sels = t.doc.sels.clone();
+            t.doc.goal_col = None;
+            t.view.dragging = true;
+            return;
+        }
+        t.view.block_drag = false;
         let doc = &mut t.doc;
         if tri {
             let (l, _) = doc.line_col(at);
@@ -556,14 +750,25 @@ fn mouse(ui: &mut Ui, resp: &egui::Response, t: &mut TextTab, m: &Metrics, g: &G
         doc.goal_col = None;
         t.view.dragging = true;
     } else if down && t.view.dragging {
-        let at = pos_at(t, m, g, tab, Pos2::new(pos.x.max(g.text.left()), pos.y.clamp(g.text.top(), g.text.bottom())));
+        let (at, corner) =
+            pos_at(t, m, g, tab, Pos2::new(pos.x.max(g.text.left()), pos.y.clamp(g.text.top(), g.text.bottom())));
         // keep dragging past the edge: scroll
         if pos.y < g.text.top() {
-            t.view.top -= ((g.text.top() - pos.y) / m.lh).min(3.0) as f64 * 0.3 + 0.05;
+            t.view.top = (t.view.top - (((g.text.top() - pos.y) / m.lh).min(3.0) as f64 * 0.3 + 0.05)).max(0.0);
             ui.ctx().request_repaint();
         } else if pos.y > g.text.bottom() {
             t.view.top += ((pos.y - g.text.bottom()) / m.lh).min(3.0) as f64 * 0.3 + 0.05;
             ui.ctx().request_repaint();
+        }
+        if t.view.block_drag {
+            if let Some((a, _)) = t.view.block {
+                let vx = ((pos.x - g.text.left() + t.view.left_px) / m.cw).round().max(0.0) as usize;
+                let head = (corner.0, vx);
+                t.view.block = Some((a, head));
+                t.doc.sels = column_sels(&t.doc, a, head, tab);
+                t.view.block_sels = t.doc.sels.clone();
+            }
+            return;
         }
         if let Some(s) = t.doc.sels.last_mut() {
             s.head = at;
@@ -571,6 +776,7 @@ fn mouse(ui: &mut Ui, resp: &egui::Response, t: &mut TextTab, m: &Metrics, g: &G
         t.doc.normalize_keep_last();
     } else if !down {
         t.view.dragging = false;
+        t.view.block_drag = false;
     }
 }
 
@@ -596,6 +802,12 @@ fn handle_read_only(ui: &mut Ui, t: &mut TextTab, out: &mut Out) -> bool {
 }
 
 fn motion(key: Key, m: Modifiers) -> Option<Motion> {
+    if m.alt && m.shift {
+        return None; // a column selection
+    }
+    if m.command && m.alt {
+        return None; // carets above and below
+    }
     Some(match key {
         Key::ArrowLeft if m.command => Motion::WordLeft,
         Key::ArrowRight if m.command => Motion::WordRight,
@@ -631,29 +843,69 @@ fn copy(ui: &Ui, t: &mut TextTab, out: &mut Out, cut: bool) {
     ui.ctx().copy_text(text);
     if cut && !t.read_only {
         t.doc.backspace();
+        out.commands.push(Command::Backspace);
         out.edited = true;
     } else if whole_line {
         t.doc.sels = saved;
     }
 }
 
+/// Move the corner of a column selection with the keys and make its selections.
+fn block_key(t: &mut TextTab, key: Key, tab: usize) {
+    let doc = &t.doc;
+    let live = t.view.block.is_some() && doc.sels == t.view.block_sels && !t.view.block_sels.is_empty();
+    let (a, mut head) = if live {
+        t.view.block.unwrap()
+    } else {
+        let h = doc.sels.last().map(|s| s.head).unwrap_or(0);
+        let (l, c) = doc.line_col(h);
+        let corner = (l, vcol_of(line_chars(doc, l), tab, c));
+        (corner, corner)
+    };
+    match key {
+        Key::ArrowLeft => head.1 = head.1.saturating_sub(1),
+        Key::ArrowRight => head.1 += 1,
+        Key::ArrowUp => head.0 = head.0.saturating_sub(1),
+        Key::ArrowDown => head.0 = (head.0 + 1).min(doc.line_count() - 1),
+        Key::Home => head.1 = 0,
+        Key::End => {
+            let (lo, hi) = (a.0.min(head.0), a.0.max(head.0));
+            head.1 = (lo..=hi).map(|l| vcol_of(line_chars(doc, l), tab, doc.line_len(l))).max().unwrap_or(0);
+        }
+        _ => {}
+    }
+    t.view.block = Some((a, head));
+    t.doc.sels = column_sels(&t.doc, a, head, tab);
+    t.view.block_sels = t.doc.sels.clone();
+    t.doc.goal_col = None;
+}
+
 fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, out: &mut Out) -> bool {
     let events = ui.input(|i| i.events.clone());
     let mut keyed = false;
     let page = (g.text.height() / m.lh) as usize;
+    let tab = cx.s.tab_width.max(1) as usize;
     let v_before = t.doc.version;
     for ev in events {
+        // one command: run it and let the recorder know
+        macro_rules! run {
+            ($c:expr) => {{
+                let c: Command = $c;
+                axross_notepad_core::macros::exec(&mut t.doc, &c, page);
+                out.commands.push(c);
+            }};
+        }
         match ev {
             Event::Text(s) | Event::Ime(egui::ImeEvent::Commit(s)) => {
                 let s: String = s.chars().filter(|c| !c.is_control() || *c == '\t').collect();
                 if !s.is_empty() {
-                    t.doc.insert_text(&s);
+                    run!(Command::Insert(s));
                     keyed = true;
                 }
             }
             Event::Paste(s) => {
                 let s = s.replace("\r\n", "\n").replace('\r', "\n");
-                t.doc.insert_text(&s);
+                run!(Command::Insert(s));
                 keyed = true;
             }
             Event::Copy => copy(ui, t, out, false),
@@ -662,40 +914,67 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                 keyed = true;
             }
             Event::Key { key, pressed: true, modifiers: md, .. } => {
-                let d = &mut t.doc;
-                if let Some(mo) = motion(key, md) {
-                    d.move_sels(mo, md.shift, page);
+                if md.alt && md.shift && !md.command {
+                    if matches!(
+                        key,
+                        Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown | Key::Home | Key::End
+                    ) {
+                        block_key(t, key, tab);
+                        keyed = true;
+                        continue;
+                    }
+                }
+                if md.command && md.alt && matches!(key, Key::ArrowUp | Key::ArrowDown) {
+                    t.doc.add_caret_vertical(if key == Key::ArrowUp { -1 } else { 1 });
                     keyed = true;
+                    continue;
+                }
+                if let Some(mo) = motion(key, md) {
+                    run!(Command::Move { motion: mo, extend: md.shift });
+                    keyed = true;
+                    // a caret never rests inside a fold: go on to the line after it (or back to its start)
+                    let l = t.doc.sels.last().map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
+                    if t.hidden.is_hidden(l) {
+                        let down = matches!(mo, Motion::Down | Motion::PageDown | Motion::Right | Motion::DocEnd);
+                        let target = if down {
+                            t.hidden.visible_from(l).min(t.doc.line_count() - 1)
+                        } else {
+                            t.hidden.visible_back(l)
+                        };
+                        let col = t.doc.goal_col.unwrap_or(0);
+                        let at = t.doc.pos(target, col);
+                        if let Some(s) = t.doc.sels.last_mut() {
+                            s.head = at;
+                            if !md.shift {
+                                s.anchor = at;
+                            }
+                        }
+                    }
                     continue;
                 }
                 keyed = true;
                 match key {
-                    Key::Backspace if md.command => d.delete_word_back(),
-                    Key::Backspace => d.backspace(),
-                    Key::Delete if md.command => d.delete_word_forward(),
-                    Key::Delete => d.delete_forward(),
-                    Key::Enter => d.newline(),
-                    Key::Tab => d.tab(md.shift),
-                    Key::A if md.command => d.select_all(),
-                    Key::Z if md.command && md.shift => {
-                        d.redo();
-                    }
-                    Key::Z if md.command => {
-                        d.undo();
-                    }
-                    Key::Y if md.command => {
-                        d.redo();
-                    }
-                    Key::D if md.command => d.duplicate_line(),
-                    Key::K if md.command && md.shift => d.delete_line(),
-                    Key::ArrowUp if md.alt || (md.command && md.shift) => d.move_lines(-1),
-                    Key::ArrowDown if md.alt || (md.command && md.shift) => d.move_lines(1),
+                    Key::Backspace if md.command => run!(Command::DeleteWordBack),
+                    Key::Backspace => run!(Command::Backspace),
+                    Key::Delete if md.command => run!(Command::DeleteWordForward),
+                    Key::Delete => run!(Command::DeleteForward),
+                    Key::Enter => run!(Command::Newline),
+                    Key::Tab => run!(if md.shift { Command::Outdent } else { Command::Tab }),
+                    Key::A if md.command => run!(Command::SelectAll),
+                    Key::Z if md.command && md.shift => run!(Command::Redo),
+                    Key::Z if md.command => run!(Command::Undo),
+                    Key::Y if md.command => run!(Command::Redo),
+                    Key::D if md.command && md.shift => run!(Command::DuplicateLine),
+                    Key::K if md.command && md.shift => run!(Command::DeleteLine),
+                    Key::ArrowUp if md.alt || (md.command && md.shift) => run!(Command::MoveLines(-1)),
+                    Key::ArrowDown if md.alt || (md.command && md.shift) => run!(Command::MoveLines(1)),
                     Key::Slash if md.command => {
                         if let Some(c) = t.hl.lang().and_then(|l| l.line_comment()) {
-                            d.toggle_comment(c);
+                            run!(Command::ToggleComment(c.to_string()));
                         }
                     }
                     Key::Escape => {
+                        let d = &mut t.doc;
                         if d.sels.len() > 1 {
                             let l = *d.sels.last().unwrap();
                             d.sels = vec![l];
@@ -713,7 +992,6 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
         out.edited = true;
         t.after_edit();
     }
-    let _ = cx;
     keyed
 }
 
@@ -727,7 +1005,7 @@ pub fn large_viewer(ui: &mut Ui, t: &mut LargeTab, cx: &Ctx) -> Out {
     let size = ui.available_size_before_wrap();
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let lines = t.file.line_count();
-    let g = geo(rect, &m, lines, true);
+    let g = geo(rect, &m, lines, true, false, 0.0);
     ui.painter().rect_filled(rect, 0.0, theme::editor_bg(cx.dark));
     if resp.clicked() {
         resp.request_focus();
@@ -753,7 +1031,7 @@ pub fn large_viewer(ui: &mut Ui, t: &mut LargeTab, cx: &Ctx) -> Out {
             }
         }
     }
-    out.font_delta += wheel(ui, g.rect, &m, &mut t.top, &mut t.left_px);
+    out.font_delta += wheel(ui, g.rect, &m, &mut t.top, &mut t.left_px, &Hidden::default(), usize::MAX);
     let max_top = lines.saturating_sub(1) as f64;
     t.top = t.top.clamp(0.0, max_top);
     let content_w = (t.max_vcols as f32 + 4.0) * m.cw;
@@ -784,7 +1062,7 @@ pub fn large_viewer(ui: &mut Ui, t: &mut LargeTab, cx: &Ctx) -> Out {
             );
         }
         painter.text(
-            egui::pos2(g.rect.left() + g.gutter_w - GUTTER_PAD, y + (m.lh - m.row_h) / 2.0),
+            egui::pos2(g.num_right, y + (m.lh - m.row_h) / 2.0),
             Align2::RIGHT_TOP,
             (l + 1).to_string(),
             m.font.clone(),

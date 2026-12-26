@@ -1,0 +1,58 @@
+{
+ "name": "similar",
+ "versions": {
+  "3.2.1": {
+   "accepted_findings": [
+    "yara|capability_process_spawn|src/algorithms/histogram.rs|307145c7ed614c8f"
+   ],
+   "archive": {
+    "build_scripts": {},
+    "files": 36,
+    "links": "",
+    "manifest": "6a3d883d3d480b6dabfa2aafa8286391d5dbea250457aa1dd4bcd7586b2e96d6",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "d2f8bec09ae8fae0f4f265a4559a9334be3929d8504e9b536df0a41302bd1733",
+    "vcs": {
+     "git": {
+      "sha1": "71d4831349a61efa5c9fe521a344d8b335844d3a"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "d2f8bec09ae8fae0f4f265a4559a9334be3929d8504e9b536df0a41302bd1733",
+    "crate_size": 119496,
+    "created_at": "2026-10-24T09:57:54.800945Z",
+    "description": "A diff library for Rust",
+    "license": "Apache-2.0",
+    "repository": "https://github.com/mitsuhiko/similar",
+    "rust_version": "1.85",
+    "trustpub": {
+     "provider": "github",
+     "repository": "mitsuhiko/similar",
+     "run_id": "40083996020",
+     "sha": "71d4831349a61efa5c9fe521a344d8b335844d3a"
+    }
+   },
+   "name": "similar",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "Apache-2.0 diff library (mitsuhiko, GitHub trusted publishing, 49 days old): no build script, no unsafe-process/net/env/fs code in src (the yara capability_process_spawn hit is a thread::Builder::spawn in a #[cfg(test)] helper); default features only (std, text); bstr is an optional dependency that is not enabled"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [
+     "yara|capability_process_spawn|src/algorithms/histogram.rs|307145c7ed614c8f"
+    ],
+    "yara": [
+     "capability_process_spawn:capability_process_spawn src/algorithms/histogram.rs"
+    ]
+   },
+   "version": "3.2.1"
+  }
+ }
+}

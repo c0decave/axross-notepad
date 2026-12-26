@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-nginx",
+ "versions": {
+  "1.0.1": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "14a8916446a31b2a02abdbd1d952e1ddc1c44828d5a28367aa4571a359c88179",
+     "bindings/rust/lib.rs": "d967534d4fc0474c02672f9ccd7769c28f188de363a51fc5b1a0c10fca2f3829"
+    },
+    "files": 20,
+    "links": "",
+    "manifest": "2d2a67c9c71dec5849f9284c75920f93484528f3168a87501e6fd5099341f939",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "ad358057b6fa3bd3acaab22ab1c866d4746a2417d9f70b7e91cc7cc8732a5716",
+    "vcs": {
+     "git": {
+      "sha1": "47ade644d754cce57974aac44d2c9450e823d4f4"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "ad358057b6fa3bd3acaab22ab1c866d4746a2417d9f70b7e91cc7cc8732a5716",
+    "crate_size": 42424,
+    "created_at": "2026-01-02T03:23:47.27766Z",
+    "description": "Grammar for NGinx config",
+    "license": "MIT",
+    "published_by": "opa-oz",
+    "repository": "https://github.com/opa-oz/tree-sitter-nginx"
+   },
+   "name": "tree-sitter-nginx",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "1.0.1"
+  }
+ }
+}

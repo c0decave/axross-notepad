@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-glsl",
+ "versions": {
+  "0.2.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "ce36521e5c493c48794a4f91dc1b412d08587fbd96f2ddb09ac4b17297a1ce8a",
+     "bindings/rust/lib.rs": "b41445790a15bbdfea7c7db4d1a7853e5fde92aed48acdf8dd90fa7a665f63e9"
+    },
+    "files": 16,
+    "links": "",
+    "manifest": "b47bbf8a2a5c50893c0eb36246e50104d41c88b731a32a1e0d042d9329d43da2",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "df0ee57cbf4c2b35d3a7f17a01bf33c0ef2e85987cb85e516ac8c6904c4e62ac",
+    "vcs": {
+     "git": {
+      "sha1": "a6a297b59bd615589d55f4529313dc2c87e815b8"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "df0ee57cbf4c2b35d3a7f17a01bf33c0ef2e85987cb85e516ac8c6904c4e62ac",
+    "crate_size": 348917,
+    "created_at": "2025-03-16T17:10:22.996028Z",
+    "description": "GLSL grammar for the tree-sitter parsing library",
+    "license": "MIT",
+    "published_by": "theHamsta",
+    "repository": "https://github.com/theHamsta/tree-sitter-glsl"
+   },
+   "name": "tree-sitter-glsl",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.2.0"
+  }
+ }
+}

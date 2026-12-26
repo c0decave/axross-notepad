@@ -426,6 +426,61 @@ mod tests {
     }
 
     #[test]
+    fn the_other_languages_highlight_something_too() {
+        let samples: &[(Lang, &str)] = &[
+            (Lang::CSharp, "using System;\nclass A { public static void Main() { int x = 1; } }"),
+            (Lang::Cmake, "cmake_minimum_required(VERSION 3.10)\nproject(x)\nadd_executable(x main.c)"),
+            (Lang::Dart, "void main() { var x = 1; print('hi $x'); }"),
+            (Lang::Diff, "--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-old\n+new\n"),
+            (Lang::Elixir, "defmodule A do\n  def f(x), do: x + 1\nend"),
+            (Lang::Erb, "<p><%= name %></p>"),
+            (Lang::Erlang, "-module(a).\nf(X) -> X + 1."),
+            (Lang::Fortran, "program p\n  integer :: i\n  i = 1\nend program p"),
+            (Lang::Haskell, "module A where\nf :: Int -> Int\nf x = x + 1"),
+            (Lang::Ini, "[core]\nname = value\n; comment"),
+            (Lang::Lua, "local function f(a) return a + 1 end"),
+            (Lang::Make, "all: x\n\tcc -o x x.c\n.PHONY: all"),
+            (Lang::Nix, "{ pkgs }: let x = 1; in pkgs.hello"),
+            (Lang::ObjC, "@interface A : NSObject\n- (void)f;\n@end"),
+            (Lang::OCaml, "let f x = x + 1\nlet () = print_endline \"hi\""),
+            (Lang::Php, "<?php\nfunction f($a) { return $a + 1; }"),
+            (Lang::PowerShell, "function F { param($a) Write-Host \"hi $a\" }"),
+            (Lang::Proto, "syntax = \"proto3\";\nmessage A { int32 x = 1; }"),
+            (Lang::R, "f <- function(x) { x + 1 }\nprint(\"a\")"),
+            (Lang::Ruby, "class A\n  def f(x)\n    x + 1\n  end\nend"),
+            (Lang::Scala, "object A { def f(x: Int): Int = x + 1 }"),
+            (Lang::Swift, "func f(x: Int) -> Int { return x + 1 }"),
+            (Lang::Zig, "const std = @import(\"std\");\npub fn main() void {}"),
+            (Lang::Julia, "function f(x)\n    return x + 1\nend"),
+            (Lang::D, "import std.stdio;\nvoid main() { writeln(\"hi\"); }"),
+            (Lang::Glsl, "#version 330\nvoid main() { gl_Position = vec4(0.0); }"),
+            (Lang::Nginx, "server {\n  listen 80;\n  server_name example.com;\n}"),
+            (Lang::Gleam, "pub fn main() { io.println(\"hi\") }"),
+            (Lang::Odin, "package main\nmain :: proc() { x := 1 }"),
+            (Lang::Elm, "module A exposing (f)\nf x = x + 1"),
+            (Lang::Jsonnet, "local a = 1; { b: a, c: 'x' }"),
+            (Lang::Typst, "= Title\n#let x = 1\nSome *bold* text"),
+            (Lang::Vhdl, "entity e is port (a : in bit); end entity e;"),
+            (Lang::Pascal, "program P;\nbegin\n  writeln('hi');\nend."),
+        ];
+        let mut bad = vec![];
+        for (l, src) in samples {
+            let rope = Rope::from_str(src);
+            match parse_now(*l, &rope) {
+                None => bad.push(format!("{}: no parse", l.name())),
+                Some(t) => {
+                    if spans(*l, &t, &rope, 0..rope.len_bytes()).is_empty() {
+                        bad.push(format!("{}: no spans", l.name()));
+                    }
+                }
+            }
+        }
+        // every language has a sample (the 18 above and these)
+        assert_eq!(samples.len() + 18, Lang::ALL.len());
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
     fn worker_parses_and_follows_edits() {
         let mut d = Document::from_str("fn a() {}\nfn b() {}\n");
         let mut h = Highlighter::new(|| {});

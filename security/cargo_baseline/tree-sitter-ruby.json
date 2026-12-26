@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-ruby",
+ "versions": {
+  "0.23.1": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "58cfadea70b4b5f4054b87b0610680fd5f16c077a15875b42cc1f9cf58b53c07",
+     "bindings/rust/lib.rs": "96a7ac7cd9a54f62e5829944f60ee634b7fafd6ca4a9d5a50eb671c34e4b5ddb"
+    },
+    "files": 18,
+    "links": "",
+    "manifest": "d9a276b3f42efb6edfa0f6614aa8dd56bb990eac015c259720d05e993eee4fcc",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "be0484ea4ef6bb9c575b4fdabde7e31340a8d2dbc7d52b321ac83da703249f95",
+    "vcs": {
+     "git": {
+      "sha1": "71bd32fb7607035768799732addba884a37a6210"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "be0484ea4ef6bb9c575b4fdabde7e31340a8d2dbc7d52b321ac83da703249f95",
+    "crate_size": 512753,
+    "created_at": "2024-11-11T04:49:11.570551Z",
+    "description": "Ruby grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "maxbrunsfeld",
+    "repository": "https://github.com/tree-sitter/tree-sitter-ruby"
+   },
+   "name": "tree-sitter-ruby",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.23.1"
+  }
+ }
+}

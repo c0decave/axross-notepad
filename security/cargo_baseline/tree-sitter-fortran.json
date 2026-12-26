@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-fortran",
+ "versions": {
+  "0.6.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "34014f8f63d215e7d78abd95fc08fee34fd5d24d0ff14d3606a35267ee536228",
+     "bindings/rust/lib.rs": "056ea47c6f84db88c461318677130c7ab8d1424cb9f8df897948a59548d325e3"
+    },
+    "files": 20,
+    "links": "",
+    "manifest": "55e7317e273d8bb63ab54716ed7d079f23b1366132feac2409751ea21ecc1993",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "ea5fea41363a9b59666001dc26c4b356d4e164da27c6ce31145e00aba6bf9b16",
+    "vcs": {
+     "git": {
+      "sha1": "48593829df8a929bfe58528eedcf405171921005"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "ea5fea41363a9b59666001dc26c4b356d4e164da27c6ce31145e00aba6bf9b16",
+    "crate_size": 1478810,
+    "created_at": "2026-04-24T14:12:41.275631Z",
+    "description": "fortran grammar for the tree-sitter parsing library",
+    "license": "MIT",
+    "published_by": "stadelmanma",
+    "repository": "https://github.com/stadelmanma/tree-sitter-fortran"
+   },
+   "name": "tree-sitter-fortran",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.6.0"
+  }
+ }
+}

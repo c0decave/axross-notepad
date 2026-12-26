@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-haskell",
+ "versions": {
+  "0.24.1": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "ea5f63728090e0d756513ea78d970f274ea06a9b1131e7c2ffa87e0c33896fa8",
+     "bindings/rust/lib.rs": "3d656783d7992ee9eea9ba485aaf102435f915ecf877a90586c91643643d16f1"
+    },
+    "files": 21,
+    "links": "",
+    "manifest": "82ab320115fe91a3741f98ccc66b029463cc8b694acfaa9969bbad83437126cc",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 6
+    },
+    "proc_macro": false,
+    "sha256": "781de30e0d1ec8e6db4ed799d36ce1cedaf4684374dada45ebe2a8ea44c3f814",
+    "vcs": {
+     "git": {
+      "sha1": "97288e585b0bd44199720280d067fa35bacd81ff"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "781de30e0d1ec8e6db4ed799d36ce1cedaf4684374dada45ebe2a8ea44c3f814",
+    "crate_size": 853842,
+    "created_at": "2026-09-30T15:37:50.825787Z",
+    "description": "Haskell grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "maxbrunsfeld",
+    "repository": "https://github.com/tree-sitter/tree-sitter-haskell"
+   },
+   "name": "tree-sitter-haskell",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.24.1"
+  }
+ }
+}

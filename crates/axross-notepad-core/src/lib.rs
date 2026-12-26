@@ -2,12 +2,19 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::collapsible_if)]
 
+pub mod cols;
+pub mod diff;
 pub mod doc;
 pub mod encoding;
+pub mod fif;
+pub mod fold;
+pub mod glob;
 pub mod highlight;
 pub mod lang;
 pub mod large;
 pub mod loader;
+pub mod macros;
+pub mod minimap;
 pub mod search;
 pub mod session;
 pub use regex;

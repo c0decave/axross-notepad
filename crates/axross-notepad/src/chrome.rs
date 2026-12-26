@@ -5,6 +5,8 @@ use axross_notepad_core::lang::Lang;
 use axross_notepad_core::session::Theme;
 use egui::{Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, RichText, Sense, Stroke, Ui, vec2};
 
+use axross_notepad_core::macros::Repeat;
+
 use crate::app::{App, Modal};
 use crate::picker::{Mode, Picker};
 use crate::tab::Body;
@@ -92,7 +94,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         }
                         ui.close();
                     }
-                    if ui.button("Duplicate line      Ctrl+D").clicked() {
+                    if ui.button("Duplicate line      Ctrl+Shift+D").clicked() {
                         if let Some(t) = app.text() {
                             t.doc.duplicate_line();
                             t.after_edit();
@@ -129,6 +131,25 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         }
                         ui.close();
                     }
+                    ui.separator();
+                    if ui.button("Add next occurrence        Ctrl+D").clicked() {
+                        app.add_next_occurrence();
+                        ui.close();
+                    }
+                    if ui.button("Select all occurrences     Ctrl+Shift+L").clicked() {
+                        app.select_all_occurrences();
+                        ui.close();
+                    }
+                    if ui.button("Column selection           Alt+drag, Alt+Shift+arrows").clicked() {
+                        app.say("Hold Alt and drag, or Alt+Shift+arrow keys, to select a block");
+                        ui.close();
+                    }
+                    if ui.button("Cursor above / below       Ctrl+Alt+Up / Down").clicked() {
+                        if let Some(t) = app.text() {
+                            t.doc.add_caret_vertical(1);
+                        }
+                        ui.close();
+                    }
                 });
                 ui.menu_button("Search", |ui| {
                     if ui.button("Find...          Ctrl+F").clicked() {
@@ -148,6 +169,42 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         ui.close();
                     }
                     ui.separator();
+                    if ui.button("Find in files...      Ctrl+Shift+F").clicked() {
+                        app.open_fif();
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Mark all matches      Ctrl+M").clicked() {
+                        app.mark_all();
+                        ui.close();
+                    }
+                    if ui.button("Clear marks           Ctrl+Shift+M").clicked() {
+                        app.clear_marks();
+                        ui.close();
+                    }
+                    ui.separator();
+                    if ui.button("Toggle bookmark       Ctrl+F2").clicked() {
+                        app.toggle_bookmark();
+                        ui.close();
+                    }
+                    if ui.button("Next bookmark         F2").clicked() {
+                        app.goto_bookmark(true);
+                        ui.close();
+                    }
+                    if ui.button("Previous bookmark     Shift+F2").clicked() {
+                        app.goto_bookmark(false);
+                        ui.close();
+                    }
+                    if ui.button("Clear bookmarks       Ctrl+Shift+F2").clicked() {
+                        app.clear_bookmarks_here();
+                        ui.close();
+                    }
+                    if ui.button("List bookmarks").clicked() {
+                        app.results.open = true;
+                        app.results.tab = crate::results::ResTab::Bookmarks;
+                        ui.close();
+                    }
+                    ui.separator();
                     if ui.button("Go to line...    Ctrl+G").clicked() {
                         app.modal = Some(Modal::Goto(String::new()));
                         ui.close();
@@ -157,6 +214,58 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     ui.checkbox(&mut app.settings.line_numbers, "Line numbers");
                     ui.checkbox(&mut app.settings.show_whitespace, "Show whitespace");
                     ui.checkbox(&mut app.settings.highlight_current_line, "Highlight current line");
+                    ui.checkbox(&mut app.settings.minimap, "Minimap");
+                    ui.separator();
+                    if ui.button("Fold all            Alt+0").clicked() {
+                        app.fold_all(true);
+                        ui.close();
+                    }
+                    if ui.button("Unfold all          Alt+Shift+0").clicked() {
+                        app.fold_all(false);
+                        ui.close();
+                    }
+                    if ui.button("Fold / unfold here").clicked() {
+                        app.toggle_fold_here();
+                        ui.close();
+                    }
+                    ui.separator();
+                    let split_on = app.split.is_some();
+                    if ui
+                        .button(if split_on { "Close split         Ctrl+\\" } else { "Split right         Ctrl+\\" })
+                        .clicked()
+                    {
+                        if split_on {
+                            app.split = None;
+                        } else {
+                            app.split_same(true);
+                        }
+                        ui.close();
+                    }
+                    if ui.add_enabled(!split_on, egui::Button::new("Split down")).clicked() {
+                        app.split_same(false);
+                        ui.close();
+                    }
+                    ui.menu_button("Show another file beside", |ui| {
+                        let others: Vec<(u64, String)> = app
+                            .tabs
+                            .iter()
+                            .enumerate()
+                            .filter(|(i, t)| *i != app.active && matches!(t.body, Body::Text(_)))
+                            .map(|(_, t)| (t.id, t.title.clone()))
+                            .collect();
+                        if others.is_empty() {
+                            ui.label("No other text tab is open");
+                        }
+                        for (id, title) in others {
+                            if ui.button(title).clicked() {
+                                app.split_with(id, true);
+                                ui.close();
+                            }
+                        }
+                    });
+                    if let Some(sp) = app.split.as_mut() {
+                        ui.checkbox(&mut sp.sync, "Synchronised scrolling");
+                    }
                     ui.separator();
                     if ui.button("Larger text    Ctrl++").clicked() {
                         app.settings.font_size = (app.settings.font_size + 1.0).min(40.0);
@@ -168,7 +277,119 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         app.settings.font_size = 14.0;
                     }
                 });
+                ui.menu_button("Macro", |ui| {
+                    let rec = app.recorder.is_some();
+                    if ui
+                        .button(if rec {
+                            "Stop recording        Ctrl+Shift+R"
+                        } else {
+                            "Start recording       Ctrl+Shift+R"
+                        })
+                        .clicked()
+                    {
+                        app.toggle_recording();
+                        ui.close();
+                    }
+                    let have = app.last_macro.is_some();
+                    if ui.add_enabled(have && !rec, egui::Button::new("Play back             Ctrl+Shift+P")).clicked() {
+                        app.play_last_macro(Repeat::Times(1));
+                        ui.close();
+                    }
+                    if ui.add_enabled(have && !rec, egui::Button::new("Run multiple times...")).clicked() {
+                        app.modal = Some(Modal::MacroRepeat { times: "10".into(), to_end: false });
+                        ui.close();
+                    }
+                    if ui.add_enabled(have && !rec, egui::Button::new("Run to the end of the file")).clicked() {
+                        app.play_last_macro(Repeat::ToEnd);
+                        ui.close();
+                    }
+                    if ui.add_enabled(have && !rec, egui::Button::new("Save the recorded macro...")).clicked() {
+                        app.modal = Some(Modal::MacroName(String::new()));
+                        ui.close();
+                    }
+                    if app.macro_run.is_some() && ui.button("Stop the running macro   Esc").clicked() {
+                        app.cancel_macro();
+                        ui.close();
+                    }
+                    ui.separator();
+                    if app.macros.is_empty() {
+                        ui.label(RichText::new("No saved macros").color(p.muted));
+                    }
+                    let mut run = None;
+                    let mut delete = None;
+                    for (i, m) in app.macros.iter().enumerate() {
+                        ui.horizontal(|ui| {
+                            if ui.button(format!("{}  ({} steps)", m.name, m.commands.len())).clicked() {
+                                run = Some(i);
+                            }
+                            if ui.small_button("x").on_hover_text("Delete this macro").clicked() {
+                                delete = Some(i);
+                            }
+                        });
+                    }
+                    if let Some(i) = run {
+                        let c = app.macros[i].commands.clone();
+                        app.last_macro = Some(c.clone());
+                        app.play_macro(c, Repeat::Times(1));
+                        ui.close();
+                    }
+                    if let Some(i) = delete {
+                        app.delete_macro(i);
+                    }
+                });
+                ui.menu_button("Compare", |ui| {
+                    let text_tab = matches!(app.tab().map(|t| &t.body), Some(Body::Text(_)));
+                    if ui
+                        .add_enabled(
+                            text_tab && app.tab().is_some_and(|t| t.path.is_some()),
+                            egui::Button::new("With the file on disk"),
+                        )
+                        .clicked()
+                    {
+                        app.compare_with_disk();
+                        ui.close();
+                    }
+                    ui.add_enabled_ui(text_tab, |ui| {
+                        ui.menu_button("With another tab", |ui| {
+                            let others: Vec<(usize, String)> = app
+                                .tabs
+                                .iter()
+                                .enumerate()
+                                .filter(|(i, t)| *i != app.active && matches!(t.body, Body::Text(_)))
+                                .map(|(i, t)| (i, t.title.clone()))
+                                .collect();
+                            if others.is_empty() {
+                                ui.label("No other text tab is open");
+                            }
+                            for (i, title) in others {
+                                if ui.button(title).clicked() {
+                                    app.compare_with_tab(i);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    });
+                    if ui.add_enabled(text_tab, egui::Button::new("With a file...")).clicked() {
+                        app.compare_pick_file();
+                        ui.close();
+                    }
+                    ui.separator();
+                    let diff = matches!(app.tab().map(|t| &t.body), Some(Body::Diff(_)));
+                    if ui.add_enabled(diff, egui::Button::new("Next change        Alt+Down")).clicked() {
+                        app.diff_step(true);
+                        ui.close();
+                    }
+                    if ui.add_enabled(diff, egui::Button::new("Previous change    Alt+Up")).clicked() {
+                        app.diff_step(false);
+                        ui.close();
+                    }
+                });
                 ui.menu_button("Help", |ui| {
+                    if ui.button("Keyboard shortcuts   F1").clicked() {
+                        app.modal = Some(Modal::Shortcuts);
+                        ui.close();
+                    }
+                    ui.separator();
                     if ui.button("Preferences...").clicked() {
                         app.modal = Some(Modal::Prefs);
                         ui.close();
@@ -215,7 +436,11 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         for (i, t) in app.tabs.iter().enumerate() {
-                            let dirty = matches!(&t.body, Body::Text(x) if x.doc.is_dirty());
+                            let dirty = match &t.body {
+                                Body::Text(x) => x.doc.is_dirty(),
+                                Body::Diff(d) => d.left.doc.is_dirty() || d.right.doc.is_dirty(),
+                                _ => false,
+                            };
                             let active = i == app.active;
                             let font = FontId::proportional(13.5);
                             let galley = ui.painter().layout_no_wrap(
@@ -312,6 +537,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
     let mut eol = None;
     let mut lang_set: Option<Option<Lang>> = None;
     let mut reopen = None;
+    let mut stop_macro = false;
     egui::Panel::bottom("status")
         .show_separator_line(false)
         .frame(egui::Frame::new().fill(p.paper2).inner_margin(Margin::symmetric(12, 3)))
@@ -401,6 +627,18 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                             }));
                         });
                     }
+                    Some(Body::Diff(d)) => {
+                        ui.label(small(format!("{} changes", d.change_count())));
+                        ui.label(
+                            RichText::new(format!(
+                                "{} lines   {} lines",
+                                d.left.doc.line_count(),
+                                d.right.doc.line_count()
+                            ))
+                            .size(12.5)
+                            .color(p.muted),
+                        );
+                    }
                     Some(Body::Large(l)) => {
                         ui.label(small(format!(
                             "{} lines{}",
@@ -423,6 +661,27 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                         ui.label(RichText::new("axross-notepad").color(p.muted).size(12.5));
                     }
                 }
+                if app.recorder.is_some() {
+                    let (r, _) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                    ui.painter().circle_filled(r.center(), 5.0, p.bad);
+                    ui.label(RichText::new("REC").color(p.bad).size(12.5));
+                }
+                if let Some(j) = &app.macro_run {
+                    let t = match (j.run.progress(), j.total) {
+                        (Some(f), Some(n)) => format!("macro {} / {n}", (f * n as f32).round() as usize),
+                        _ => format!("macro: pass {}", j.run.passes + 1),
+                    };
+                    ui.label(RichText::new(t).color(p.accent).size(12.5));
+                    if ui.small_button("Stop").clicked() {
+                        stop_macro = true;
+                    }
+                }
+                if let Some((done, total)) = app.edit_progress() {
+                    ui.add(
+                        egui::ProgressBar::new(done as f32 / total.max(1) as f32).desired_width(90.0).fill(p.accent),
+                    );
+                    ui.label(RichText::new(format!("replacing {done} / {total}")).color(p.accent).size(12.5));
+                }
                 if let Some((m, _)) = &app.toast {
                     ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                         ui.add_space(12.0);
@@ -431,6 +690,9 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
                 }
             });
         });
+    if stop_macro {
+        app.cancel_macro();
+    }
     if let Some(l) = lang_set {
         if let Some(t) = app.text() {
             t.set_lang(l);
@@ -681,6 +943,135 @@ pub fn modals(app: &mut App, ui: &mut Ui) {
                     });
                 });
         }
+        Modal::Shortcuts => {
+            let mut open = true;
+            egui::Window::new("Keyboard shortcuts")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .open(&mut open)
+                .show(&ctx, |ui| shortcuts_table(ui, p));
+            if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                keep = None;
+            }
+        }
+        Modal::MacroRepeat { times, to_end } => {
+            let mut run: Option<Repeat> = None;
+            let mut cancel = false;
+            egui::Window::new("Run the macro")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(&ctx, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("Run it");
+                        let r = ui.add(egui::TextEdit::singleline(times).desired_width(70.0));
+                        ui.label("times");
+                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            run = Some(Repeat::Times(times.trim().parse().unwrap_or(1)));
+                        }
+                    });
+                    ui.checkbox(to_end, "until the end of the file");
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new("Run").color(p.accent_ink))
+                                    .fill(p.accent)
+                                    .min_size(vec2(90.0, 30.0)),
+                            )
+                            .clicked()
+                        {
+                            run = Some(if *to_end {
+                                Repeat::ToEnd
+                            } else {
+                                Repeat::Times(times.trim().parse().unwrap_or(1))
+                            });
+                        }
+                        if ui.add(egui::Button::new("Cancel").min_size(vec2(90.0, 30.0))).clicked() {
+                            cancel = true;
+                        }
+                    });
+                });
+            if let Some(r) = run {
+                keep = None;
+                app.play_last_macro(r);
+            } else if cancel || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                keep = None;
+            }
+        }
+        Modal::MacroName(name) => {
+            let mut save = false;
+            let mut open = true;
+            egui::Window::new("Save the macro")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .open(&mut open)
+                .show(&ctx, |ui| {
+                    ui.label(RichText::new("Name").color(p.muted));
+                    let r = ui.add(egui::TextEdit::singleline(name).desired_width(240.0));
+                    r.request_focus();
+                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                        save = true;
+                    }
+                    ui.add_space(6.0);
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new("Save").color(p.accent_ink))
+                                .fill(p.accent)
+                                .min_size(vec2(90.0, 30.0)),
+                        )
+                        .clicked()
+                    {
+                        save = true;
+                    }
+                });
+            if save {
+                let n = std::mem::take(name);
+                keep = None;
+                app.save_last_macro(n);
+            } else if !open {
+                keep = None;
+            }
+        }
+        Modal::ConfirmCloseDiff(id) => {
+            let id = *id;
+            let mut act = 2u8;
+            egui::Window::new("Unsaved changes")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(&ctx, |ui| {
+                    ui.label("This comparison has changes that are not saved to the files.");
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new("Close and discard").color(p.accent_ink))
+                                    .fill(p.bad)
+                                    .min_size(vec2(130.0, 30.0)),
+                            )
+                            .clicked()
+                        {
+                            act = 0;
+                        }
+                        if ui.add(egui::Button::new("Keep it open").min_size(vec2(110.0, 30.0))).clicked()
+                            || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        {
+                            act = 1;
+                        }
+                    });
+                });
+            if act < 2 {
+                keep = None;
+                if act == 0 {
+                    if let Some(i) = app.tabs.iter().position(|t| t.id == id) {
+                        app.close_tab(i, true);
+                    }
+                }
+            }
+        }
         Modal::Prefs => {
             let mut open = true;
             {
@@ -802,4 +1193,80 @@ pub fn modals(app: &mut App, ui: &mut Ui) {
         }
     }
     app.modal = keep;
+}
+
+/// The shortcut reference of the Help menu.
+fn shortcuts_table(ui: &mut Ui, p: &theme::Palette) {
+    const SECTIONS: &[(&str, &[(&str, &str)])] = &[
+        (
+            "File and tabs",
+            &[
+                ("Ctrl+N / Ctrl+O", "New, open"),
+                ("Ctrl+S / Ctrl+Shift+S", "Save, save as"),
+                ("Ctrl+W", "Close tab"),
+                ("Ctrl+Tab / Ctrl+Shift+Tab", "Next, previous tab"),
+                ("Ctrl+G", "Go to line (line or line:column)"),
+            ],
+        ),
+        (
+            "Editing",
+            &[
+                ("Ctrl+Z / Ctrl+Y", "Undo, redo"),
+                ("Ctrl+Shift+D", "Duplicate line"),
+                ("Ctrl+Shift+K", "Delete line"),
+                ("Ctrl+Shift+Up / Down", "Move line up, down"),
+                ("Ctrl+/", "Toggle line comment"),
+                ("Tab / Shift+Tab", "Indent, outdent"),
+                ("Ctrl++ / Ctrl+- / Ctrl+0", "Text size"),
+            ],
+        ),
+        (
+            "Cursors and selections",
+            &[
+                ("Ctrl+click", "Add a cursor"),
+                ("Ctrl+D", "Add the next occurrence of the selection"),
+                ("Ctrl+Shift+L", "Select all occurrences"),
+                ("Ctrl+Alt+Up / Down", "Add a cursor above, below"),
+                ("Alt+drag", "Column (block) selection"),
+                ("Alt+Shift+arrows", "Column selection with the keys"),
+                ("Esc", "Back to one cursor"),
+            ],
+        ),
+        (
+            "Search",
+            &[
+                ("Ctrl+F / Ctrl+H", "Find, replace"),
+                ("F3 / Shift+F3", "Find next, previous"),
+                ("Ctrl+Shift+F", "Find in files (and replace in files)"),
+                ("Ctrl+M / Ctrl+Shift+M", "Mark all matches, clear marks"),
+                ("Ctrl+F2 / F2 / Shift+F2", "Toggle bookmark, next, previous"),
+                ("Ctrl+Shift+F2", "Clear all bookmarks"),
+            ],
+        ),
+        (
+            "View",
+            &[("Alt+0 / Alt+Shift+0", "Fold all, unfold all"), ("Ctrl+\\", "Split the view"), ("F1", "This list")],
+        ),
+        (
+            "Macros and compare",
+            &[
+                ("Ctrl+Shift+R", "Start / stop recording"),
+                ("Ctrl+Shift+P", "Play the macro back"),
+                ("Esc", "Stop a running macro"),
+                ("Alt+Down / Alt+Up", "Next, previous change in a comparison"),
+            ],
+        ),
+    ];
+    egui::Grid::new("shortcuts").num_columns(2).spacing([28.0, 4.0]).show(ui, |ui| {
+        for (title, rows) in SECTIONS {
+            ui.label(RichText::new(*title).strong().color(p.accent));
+            ui.label("");
+            ui.end_row();
+            for (k, d) in *rows {
+                ui.label(RichText::new(*k).monospace().size(12.5).color(p.ink));
+                ui.label(RichText::new(*d).size(13.0).color(p.ink2));
+                ui.end_row();
+            }
+        }
+    });
 }

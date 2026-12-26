@@ -1,0 +1,53 @@
+{
+ "name": "tree-sitter-php",
+ "versions": {
+  "0.25.2": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "2d9a7727678b86a09867cb645cac237f815d899a1f29168e6e9e908685861457",
+     "bindings/rust/lib.rs": "2364956181569496395fbbdeeb47801734d9bd9e723cab13192dd75bfbea9932"
+    },
+    "files": 32,
+    "links": "",
+    "manifest": "3cfc5bb217d251d5349b949488a35a904856be4f2be07c15576b1837f0b94e95",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "common": 1,
+     "php": 5,
+     "php_only": 5
+    },
+    "proc_macro": false,
+    "sha256": "5be68f5b75fc311f7bef753d164d7bb891e5b63cb036c27899ca86c1d0a57c0a",
+    "vcs": {
+     "git": {
+      "sha1": "c1e13490bd656b8869cd47e6f74997ed46750a08"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "5be68f5b75fc311f7bef753d164d7bb891e5b63cb036c27899ca86c1d0a57c0a",
+    "crate_size": 648214,
+    "created_at": "2026-11-19T16:26:27.98872Z",
+    "description": "PHP grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "maxbrunsfeld",
+    "repository": "https://github.com/tree-sitter/tree-sitter-php"
+   },
+   "name": "tree-sitter-php",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.25.2"
+  }
+ }
+}

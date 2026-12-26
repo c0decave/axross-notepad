@@ -1,0 +1,52 @@
+{
+ "name": "tree-sitter-swift",
+ "versions": {
+  "0.7.4": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "0b33a0c436b781f93037411cc1fd1d8536268e616949a222bf6b8d34dcc5366e",
+     "bindings/rust/lib.rs": "6d20c388c0d9da1af82304151cfd852955838ad456adc96864fe3016fc35ef92"
+    },
+    "files": 27,
+    "links": "",
+    "manifest": "91acd5899944f8992ea3fd0a6f2bab77022f0b71d5892c875dc67ecb15aa4c68",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "2688c06564afa397313e0db17d140a73e2c6a47f3884794614246167c9dd5dfd",
+    "vcs": {
+     "git": {
+      "dirty": true,
+      "sha1": "171fa3bc343233fe07f5e17205aaada33d778825"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "2688c06564afa397313e0db17d140a73e2c6a47f3884794614246167c9dd5dfd",
+    "crate_size": 1195129,
+    "created_at": "2026-10-04T03:16:16.674254Z",
+    "description": "swift grammar for the tree-sitter parsing library",
+    "license": "MIT",
+    "published_by": "alex-pinkus",
+    "repository": "https://github.com/alex-pinkus/tree-sitter-swift"
+   },
+   "name": "tree-sitter-swift",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.7.4"
+  }
+ }
+}

@@ -1,0 +1,56 @@
+{
+ "name": "tree-sitter-cmake",
+ "versions": {
+  "0.7.6": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "677c2149cd1412cf8f922828a72f45eebfdac34ebadc01899ae4e969632f058d",
+     "bindings/rust/lib.rs": "45944ece6b1a1cab48797b3f9cd54e6feb70b62d540ff17a07494c55c47ff7db"
+    },
+    "files": 21,
+    "links": "",
+    "manifest": "07b418225116a8c180674a4a63eb35238bf45b97d95f45fc96ea223c0ee99d0c",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "4af210143be775f7ceede9e5ff6340d348945b42a2bace67a93cb7808c0083f8",
+    "vcs": {
+     "git": {
+      "sha1": "a3ec2b2144daf7132e7ee824d8cab9610523d10f"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "4af210143be775f7ceede9e5ff6340d348945b42a2bace67a93cb7808c0083f8",
+    "crate_size": 51146,
+    "created_at": "2026-10-30T23:08:19.4549Z",
+    "description": "CMake grammar for tree-sitter",
+    "license": "MIT",
+    "repository": "https://github.com/uyha/tree-sitter-cmake",
+    "trustpub": {
+     "provider": "github",
+     "repository": "uyha/tree-sitter-cmake",
+     "run_id": "41142508656",
+     "sha": "a3ec2b2144daf7132e7ee824d8cab9610523d10f"
+    }
+   },
+   "name": "tree-sitter-cmake",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.7.6"
+  }
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-proto",
+ "versions": {
+  "0.6.1": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "76617d3d28ab56511953f9b7e1c609e4d2e80ff83f5a96005dd426e51206f539",
+     "bindings/rust/lib.rs": "dfa78ab2f2b982c3f392c1ab0a7ec3bf8b3809e1e44f6750f6921e735f2bcf6b"
+    },
+    "files": 20,
+    "links": "",
+    "manifest": "2c086dd8d469b25c3b53214b35b04eec4c9392cc3d3300f884f3500252fdd1fe",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 4
+    },
+    "proc_macro": false,
+    "sha256": "968b11baece8316bb26363c0c2c54900c35b71d4e85e5617dda2687bc4368c2d",
+    "vcs": {
+     "git": {
+      "sha1": "68a898a1715f1b0fce0d21ae6d1f4e24c60fcb2c"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "968b11baece8316bb26363c0c2c54900c35b71d4e85e5617dda2687bc4368c2d",
+    "crate_size": 44872,
+    "created_at": "2026-11-17T10:41:46.990404Z",
+    "description": "Parser for proto2 and proto3 files",
+    "license": "MIT",
+    "published_by": "coder3101",
+    "repository": "https://github.com/coder3101/tree-sitter-proto"
+   },
+   "name": "tree-sitter-proto",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.6.1"
+  }
+ }
+}

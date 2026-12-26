@@ -31,6 +31,15 @@ pub struct TabState {
     pub dirty: bool,
     pub stamp: Option<Stamp>,
     pub pinned: bool,
+    /// Bookmarked lines (0-based).
+    #[serde(default)]
+    pub bookmarks: Vec<usize>,
+    /// Marked ranges (char indices).
+    #[serde(default)]
+    pub marks: Vec<(usize, usize)>,
+    /// Folded lines (the line that stays visible).
+    #[serde(default)]
+    pub folded: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
@@ -63,6 +72,8 @@ pub struct Settings {
     pub restore_session: bool,
     /// Files above this many bytes open in the large-file viewer.
     pub large_file_bytes: u64,
+    /// The minimap at the right of the text.
+    pub minimap: bool,
 }
 
 impl Default for Settings {
@@ -78,6 +89,7 @@ impl Default for Settings {
             highlight_current_line: true,
             restore_session: true,
             large_file_bytes: 128 << 20,
+            minimap: true,
         }
     }
 }
@@ -160,6 +172,16 @@ impl Store {
             .unwrap_or_default()
     }
 
+    /// The saved macros (`macros.json` in the config folder).
+    pub fn load_macros(&self) -> Vec<crate::macros::Macro> {
+        fs::read(self.config.join("macros.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn save_macros(&self, m: &[crate::macros::Macro]) -> io::Result<()> {
+        let json = serde_json::to_vec_pretty(m).map_err(io::Error::other)?;
+        Self::write_atomic(&self.config.join("macros.json"), |w| w.write_all(&json))
+    }
+
     pub fn write_backup(&self, id: u64, rope: &Rope) -> io::Result<()> {
         Self::write_atomic(&self.backups().join(format!("{id}.txt")), |w| {
             for c in rope.chunks() {
@@ -219,6 +241,9 @@ mod tests {
                 dirty: true,
                 stamp: Some(Stamp { mtime_ns: 5, len: 9 }),
                 pinned: false,
+                bookmarks: vec![2, 40],
+                marks: vec![(1, 4)],
+                folded: vec![0],
             }],
             active: 0,
             next_id: 8,
@@ -228,6 +253,14 @@ mod tests {
         assert_eq!(st.load_session().unwrap(), s);
         st.write_backup(7, &Rope::from_str("unsaved \u{20ac}\ntext")).unwrap();
         assert_eq!(st.read_backup(7).unwrap().to_string(), "unsaved \u{20ac}\ntext");
+        // macros
+        let m = crate::macros::Macro {
+            name: "m".into(),
+            commands: vec![crate::macros::Command::Insert("x".into()), crate::macros::Command::Newline],
+            shortcut: None,
+        };
+        st.save_macros(std::slice::from_ref(&m)).unwrap();
+        assert_eq!(st.load_macros(), vec![m]);
         st.write_backup(9, &Rope::from_str("old")).unwrap();
         st.gc_backups(&[7]);
         assert!(st.read_backup(9).is_none() && st.read_backup(7).is_some());

@@ -5,10 +5,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use axross_notepad_core::doc::{Document, Kind};
+use axross_notepad_core::doc::{Document, Kind, Sel};
 use axross_notepad_core::encoding::{Encoding, LineEnding};
 use axross_notepad_core::lang::Lang;
 use axross_notepad_core::loader::{self, Progress, Stamp};
+use axross_notepad_core::macros::{Command, Macro, Recorder, Run};
 use axross_notepad_core::ropey::Rope;
 use axross_notepad_core::session::{SessionData, Settings, Store, TabState, Theme};
 
@@ -16,8 +17,33 @@ use crate::bg::Bg;
 use crate::editor::{self, Ctx};
 use crate::find::{self, Find, Step};
 use crate::picker::{Done, Mode, Picker};
-use crate::tab::{Body, LargeTab, Notice, Tab, TextTab, restore_selection, selection_state, start_load};
+use crate::tab::{
+    Body, LargeTab, Notice, Tab, TextTab, restore_anchors, restore_selection, selection_state, start_load,
+};
 use crate::theme;
+
+#[path = "app_ext.rs"]
+mod ext;
+
+/// The two panes' rectangles and the divider between them.
+fn split_rects(full: egui::Rect, side_by_side: bool, ratio: f32) -> (egui::Rect, egui::Rect, egui::Rect) {
+    const W: f32 = 5.0;
+    if side_by_side {
+        let x = (full.left() + (full.width() - W) * ratio).round();
+        (
+            egui::Rect::from_min_max(full.min, egui::pos2(x, full.bottom())),
+            egui::Rect::from_min_max(egui::pos2(x + W, full.top()), full.max),
+            egui::Rect::from_min_max(egui::pos2(x, full.top()), egui::pos2(x + W, full.bottom())),
+        )
+    } else {
+        let y = (full.top() + (full.height() - W) * ratio).round();
+        (
+            egui::Rect::from_min_max(full.min, egui::pos2(full.right(), y)),
+            egui::Rect::from_min_max(egui::pos2(full.left(), y + W), full.max),
+            egui::Rect::from_min_max(egui::pos2(full.left(), y), egui::pos2(full.right(), y + W)),
+        )
+    }
+}
 
 pub type DeskResult = (Result<crate::desktop_entry::Report, String>, crate::desktop_entry::State);
 type DiskStamps = Vec<(u64, Option<Stamp>)>;
@@ -26,8 +52,62 @@ pub type LargeFind = std::io::Result<Option<(u64, u64)>>;
 pub enum Modal {
     Goto(String),
     ConfirmClose(u64),
+    /// A compare tab with changed sides: discard them?
+    ConfirmCloseDiff(u64),
     Prefs,
     About,
+    Shortcuts,
+    /// Run the macro: how many times, or to the end of the file.
+    MacroRepeat {
+        times: String,
+        to_end: bool,
+    },
+    /// Name the recorded macro to keep it.
+    MacroName(String),
+}
+
+/// The pane next to the one of the active tab.
+pub struct Split {
+    /// Another tab's text; `None`: the same text again (own scroll position).
+    pub other: Option<u64>,
+    /// Side by side (a vertical divider) or one above the other.
+    pub side_by_side: bool,
+    pub ratio: f32,
+    pub sync: bool,
+    pub last_tops: (f64, f64),
+}
+
+/// A macro being replayed on a tab, a slice of a frame at a time.
+pub struct MacroJob {
+    pub tab_id: u64,
+    pub run: Run,
+    pub total: Option<usize>,
+}
+
+/// Where the edits of a sliced job go when it is done.
+pub enum EditDone {
+    ReplaceAll,
+    /// The file of the results list: its group is marked.
+    FifFile(PathBuf),
+}
+
+/// Edits applied a few milliseconds a frame, from the end of the text to the start (so the
+/// coordinates of the ones still waiting stay valid), as one undo step.
+pub struct EditJob {
+    pub tab_id: u64,
+    pub edits: Vec<(std::ops::Range<usize>, String)>,
+    /// Edits `0..end` are still to do.
+    pub end: usize,
+    pub total: usize,
+    pub marker: usize,
+    pub done: EditDone,
+}
+
+pub struct CompareLoad {
+    pub left: crate::diff_view::Side,
+    pub right_title: String,
+    pub path: PathBuf,
+    pub job: Bg<std::io::Result<loader::Loaded>>,
 }
 
 pub struct App {
@@ -48,6 +128,23 @@ pub struct App {
     disk_check: Option<Bg<DiskStamps>>,
     last_disk_check: Instant,
     pub large_find: Option<Bg<LargeFind>>,
+    pub results: crate::results::Results,
+    pub split: Option<Split>,
+    pub recorder: Option<Recorder>,
+    pub last_macro: Option<Vec<Command>>,
+    pub macros: Vec<Macro>,
+    pub macro_run: Option<MacroJob>,
+    pub edit_jobs: Vec<EditJob>,
+    /// Add (not replace) the selection when the next find step lands (Ctrl+D).
+    pub add_mode: bool,
+    pub occ_job: Option<Bg<(u64, u64, Vec<std::ops::Range<usize>>, usize)>>,
+    pub mark_job: Option<Bg<(u64, u64, Vec<std::ops::Range<usize>>)>>,
+    pub open_replace: Vec<(PathBuf, u64, u64, Bg<(Vec<(std::ops::Range<usize>, String)>, usize)>)>,
+    pub compare_load: Option<CompareLoad>,
+    /// The open-file dialog was asked for by "Compare with file...".
+    pub compare_pick: bool,
+    /// The dialog is choosing the folder for find in files.
+    pub folder_pick: bool,
     pub quit: bool,
     /// Tabs to close as soon as their save is done.
     pub pending_close: Vec<u64>,
@@ -82,12 +179,27 @@ impl App {
             disk_check: None,
             last_disk_check: Instant::now(),
             large_find: None,
+            results: Default::default(),
+            split: None,
+            recorder: None,
+            last_macro: None,
+            macros: vec![],
+            macro_run: None,
+            edit_jobs: vec![],
+            add_mode: false,
+            occ_job: None,
+            mark_job: None,
+            open_replace: vec![],
+            compare_load: None,
+            compare_pick: false,
+            folder_pick: false,
             quit: false,
             pending_close: vec![],
             desk_state: None,
             desk_task: None,
             desk_op: None,
         };
+        a.macros = a.store.load_macros();
         if restore && a.settings.restore_session {
             a.restore_session();
         }
@@ -133,7 +245,14 @@ impl App {
         let mut t = TextTab::new(Document::from_str(""), None, &self.ctx, &self.settings);
         t.doc.mark_clean();
         let id = self.alloc_id();
-        self.tabs.push(Tab { id, title: untitled_name(n), path: None, body: Body::Text(Box::new(t)), pinned: false });
+        self.tabs.push(Tab {
+            id,
+            title: untitled_name(n),
+            path: None,
+            body: Body::Text(Box::new(t)),
+            pinned: false,
+            jump: None,
+        });
         self.active = self.tabs.len() - 1;
         self.session_dirty = true;
     }
@@ -160,7 +279,7 @@ impl App {
         } else {
             Body::Loading(start_load(&self.ctx, &path, force, restore))
         };
-        self.tabs.push(Tab { id, title, path: Some(path), body, pinned: false });
+        self.tabs.push(Tab { id, title, path: Some(path), body, pinned: false, jump: None });
         self.active = self.tabs.len() - 1;
         self.session_dirty = true;
     }
@@ -189,6 +308,9 @@ impl App {
                 dirty: false,
                 stamp: None,
                 pinned: false,
+                bookmarks: x.doc.bookmark_lines(),
+                marks: x.doc.anchors.marks.iter().map(|r| (r.start, r.end)).collect(),
+                folded: crate::tab::folded_lines(&x.doc),
             }),
             _ => None,
         };
@@ -233,6 +355,7 @@ impl App {
                         }
                     }
                     restore_selection(&mut t.doc, &s.sels);
+                    restore_anchors(&mut t.doc, &s);
                     t.view.top = s.scroll_line;
                     t.view.left_px = s.scroll_col as f32;
                     t.view.reveal = false;
@@ -291,6 +414,14 @@ impl App {
 
     pub fn close_tab(&mut self, i: usize, force: bool) {
         let Some(t) = self.tabs.get(i) else { return };
+        if let Body::Diff(d) = &t.body {
+            if !force && (d.left.doc.is_dirty() || d.right.doc.is_dirty()) {
+                let id = t.id;
+                self.active = i;
+                self.modal_close_diff(id);
+                return;
+            }
+        }
         let dirty = matches!(&t.body, Body::Text(x) if x.doc.is_dirty());
         if dirty && !force {
             self.active = i;
@@ -299,6 +430,9 @@ impl App {
         }
         let id = t.id;
         self.tabs.remove(i);
+        if self.split.as_ref().is_some_and(|s| s.other == Some(id)) {
+            self.split = None;
+        }
         self.store.remove_backup(id);
         if (self.active >= self.tabs.len() && self.active > 0) || i < self.active {
             self.active -= 1;
@@ -333,6 +467,7 @@ impl App {
                             path: Some(p),
                             body: Body::Text(Box::new(t)),
                             pinned: ts.pinned,
+                            jump: None,
                         });
                     }
                 }
@@ -348,6 +483,7 @@ impl App {
                             path: None,
                             body: Body::Text(Box::new(t)),
                             pinned: ts.pinned,
+                            jump: None,
                         });
                     }
                 }
@@ -361,6 +497,14 @@ impl App {
             .tabs
             .iter()
             .filter_map(|t| {
+                let (bookmarks, marks, folded) = match &t.body {
+                    Body::Text(x) => (
+                        x.doc.bookmark_lines(),
+                        x.doc.anchors.marks.iter().map(|r| (r.start, r.end)).collect::<Vec<_>>(),
+                        crate::tab::folded_lines(&x.doc),
+                    ),
+                    _ => (vec![], vec![], vec![]),
+                };
                 let (sels, top, left, lang, enc, eol, dirty, stamp) = match &t.body {
                     Body::Text(x) => (
                         selection_state(&x.doc),
@@ -377,7 +521,7 @@ impl App {
                         Some(r) => return Some(r.clone()),
                         None => (vec![], 0.0, 0.0, None, None, None, false, None),
                     },
-                    Body::Failed(_) => return None,
+                    Body::Failed(_) | Body::Diff(_) => return None,
                 };
                 if t.path.is_none() && !dirty {
                     return None;
@@ -395,6 +539,9 @@ impl App {
                     dirty,
                     stamp,
                     pinned: t.pinned,
+                    bookmarks,
+                    marks,
+                    folded,
                 })
             })
             .collect();
@@ -465,6 +612,7 @@ impl App {
         }
         for (i, r, restore) in finished.into_iter().rev() {
             self.finish_load(i, r, restore);
+            self.apply_pending_jump(i);
         }
         // saves
         let mut notes = vec![];
@@ -524,6 +672,7 @@ impl App {
         }
         // find
         self.poll_find();
+        self.poll_more();
         // disk changes
         if let Some(j) = self.disk_check.as_mut() {
             if let Some(res) = j.poll() {
@@ -658,14 +807,33 @@ impl App {
                 self.find.step = None;
                 match r {
                     Step::Found { range, wrapped } => {
+                        let add = std::mem::take(&mut self.add_mode);
+                        let mut note = if wrapped { "wrapped around".to_string() } else { String::new() };
                         if let Some(Body::Text(t)) = self.tabs.get_mut(self.active).map(|t| &mut t.body) {
-                            t.doc.sels = vec![axross_notepad_core::doc::Sel { anchor: range.start, head: range.end }];
+                            if add {
+                                if t.doc.sels.iter().any(|s| s.range() == range) {
+                                    note = "no other occurrence".into();
+                                } else {
+                                    t.doc.add_selection(range);
+                                }
+                            } else {
+                                t.doc.sels = vec![Sel { anchor: range.start, head: range.end }];
+                            }
                             t.view.reveal = true;
                         }
-                        self.find.status = if wrapped { "wrapped around".into() } else { String::new() };
+                        if !note.is_empty() && add {
+                            self.say(note.clone());
+                        }
+                        self.find.status = note;
                     }
-                    Step::NotFound => self.find.status = "no match".into(),
-                    Step::Cancelled => self.find.status = String::new(),
+                    Step::NotFound => {
+                        self.add_mode = false;
+                        self.find.status = "no match".into()
+                    }
+                    Step::Cancelled => {
+                        self.add_mode = false;
+                        self.find.status = String::new()
+                    }
                 }
             }
         }
@@ -700,11 +868,18 @@ impl App {
             if let Some((version, edits)) = j.poll() {
                 self.find.replace_all = None;
                 let n = edits.len();
-                if let Some(Body::Text(t)) = self.tabs.get_mut(self.active).map(|t| &mut t.body) {
+                if let Some(Tab { id, body: Body::Text(t), .. }) = self.tabs.get_mut(self.active) {
                     if t.doc.version == version && n > 0 {
-                        t.doc.apply(edits, Kind::Other, None);
-                        t.after_edit();
-                        self.find.status = format!("replaced {n}");
+                        let (id, marker) = (*id, t.doc.begin_batch());
+                        self.edit_jobs.push(EditJob {
+                            tab_id: id,
+                            end: n,
+                            total: n,
+                            edits,
+                            marker,
+                            done: EditDone::ReplaceAll,
+                        });
+                        self.find.status = format!("replacing {n}...");
                     } else if n == 0 {
                         self.find.status = "no match".into();
                     } else {
@@ -803,6 +978,7 @@ impl App {
         if self.find.open {
             crate::chrome::find_bar(self, ui);
         }
+        self.results_panel(ui);
         let mut view_chars = None;
         egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::editor_bg(self.dark()))).show(ui, |ui| {
             view_chars = self.body(ui);
@@ -812,18 +988,36 @@ impl App {
         if let Some(d) = self.picker.take() {
             let mut d = d;
             let mut done = None;
-            egui::Window::new(if d.mode == Mode::Open { "Open file" } else { "Save as" })
-                .collapsible(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-                .fixed_size([560.0, 480.0])
-                .show(ui.ctx(), |ui| {
-                    done = d.ui(ui, self.dark());
-                });
+            egui::Window::new(match d.mode {
+                Mode::Open if self.compare_pick => "Compare with file",
+                Mode::Open => "Open file",
+                Mode::Folder => "Choose a folder",
+                Mode::SaveAs => "Save as",
+            })
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .fixed_size([560.0, 480.0])
+            .show(ui.ctx(), |ui| {
+                done = d.ui(ui, self.dark());
+            });
             match done {
                 None => self.picker = Some(d),
-                Some(None) => {}
+                Some(None) => {
+                    self.compare_pick = false;
+                    self.folder_pick = false;
+                }
+                Some(Some(Done::Open(v))) if self.compare_pick => {
+                    self.compare_pick = false;
+                    if let Some(p) = v.first() {
+                        self.compare_with_file(p, false);
+                    }
+                }
                 Some(Some(Done::Open(v))) => v.iter().for_each(|p| self.open_path(p)),
+                Some(Some(Done::Folder(p))) => {
+                    self.folder_pick = false;
+                    self.results.fif.folder = p.display().to_string();
+                }
                 Some(Some(Done::Save(p))) => {
                     let i = self.active;
                     self.save(i, Some(p));
@@ -837,7 +1031,11 @@ impl App {
 
     fn body(&mut self, ui: &mut egui::Ui) -> Option<(usize, usize)> {
         let dark = self.dark();
-        let keyboard_elsewhere = self.modal.is_some() || self.picker.is_some() || (self.find.open && self.find.focus);
+        let keyboard_elsewhere = self.modal.is_some()
+            || self.picker.is_some()
+            || (self.find.open && self.find.focus)
+            || self.macro_run.is_some()
+            || !self.edit_jobs.is_empty();
         let find_open = self.find.open;
         let active_i = self.active;
         let ctx = ui.ctx().clone();
@@ -849,7 +1047,20 @@ impl App {
         let mut message = None;
         let mut start_large_edit = None;
         let mut reload = None;
+        let mut rec_cmds: Vec<Command> = vec![];
+        let mut save_side = None;
         let p = if dark { &theme::DARK } else { &theme::LIGHT };
+        // the other text of a split is taken out of its tab while both panes are drawn
+        let mut other_taken: Option<(usize, Body)> = None;
+        if let Some(oid) = self.split.as_ref().and_then(|s| s.other) {
+            if let Some(j) = self.tabs.iter().position(|t| t.id == oid) {
+                if j != active_i && active_i < self.tabs.len() && matches!(self.tabs[j].body, Body::Text(_)) {
+                    other_taken = Some((j, std::mem::replace(&mut self.tabs[j].body, Body::Failed(String::new()))));
+                }
+            }
+        }
+        let split_cfg = self.split.as_ref().map(|s| (s.side_by_side, s.ratio, s.sync));
+        let mut new_ratio = None;
         let Some(tab) = self.tabs.get_mut(active_i) else {
             crate::chrome::welcome(self, ui);
             return None;
@@ -923,6 +1134,13 @@ impl App {
                 font_delta = o.inner.font_delta;
                 clicked = o.inner.clicked;
             }
+            Body::Diff(d) => {
+                let o = crate::diff_view::show(ui, d, dark, &settings);
+                font_delta = o.font_delta;
+                message = o.message;
+                save_side = o.save;
+                clicked = true;
+            }
             Body::Text(t) => {
                 // notices
                 let mut dismiss = None;
@@ -977,10 +1195,69 @@ impl App {
                     active_match: t.doc.sels.last().map(|s| s.range()),
                     keyboard_elsewhere,
                 };
-                let o = editor::text_editor(ui, t, &cx);
+                let mut o = match split_cfg {
+                    None => editor::text_editor(ui, t, &cx),
+                    Some((side_by_side, ratio, _sync)) => {
+                        let full = ui.available_rect_before_wrap();
+                        let (ra, rb, div) = split_rects(full, side_by_side, ratio);
+                        let o1 = ui
+                            .scope_builder(egui::UiBuilder::new().id_salt("pane-a").max_rect(ra), |ui| {
+                                editor::text_editor(ui, t, &cx)
+                            })
+                            .inner;
+                        let o2;
+                        if let Some((_, Body::Text(ot))) = other_taken.as_mut() {
+                            let cx2 = Ctx {
+                                s: &settings,
+                                dark,
+                                matches: &[],
+                                active_match: ot.doc.sels.last().map(|s| s.range()),
+                                keyboard_elsewhere,
+                            };
+                            o2 = ui
+                                .scope_builder(egui::UiBuilder::new().id_salt("pane-b").max_rect(rb), |ui| {
+                                    editor::text_editor(ui, ot, &cx2)
+                                })
+                                .inner;
+                        } else {
+                            std::mem::swap(&mut t.view, &mut t.view2);
+                            o2 = ui
+                                .scope_builder(egui::UiBuilder::new().id_salt("pane-b").max_rect(rb), |ui| {
+                                    editor::text_editor(ui, t, &cx)
+                                })
+                                .inner;
+                            std::mem::swap(&mut t.view, &mut t.view2);
+                        }
+                        // the divider
+                        let r = ui.interact(div, ui.scope_id().with("split-divider"), egui::Sense::drag());
+                        let col = if r.hovered() || r.dragged() { p.accent } else { p.rule };
+                        ui.painter().rect_filled(div, 0.0, col);
+                        if r.hovered() || r.dragged() {
+                            ui.ctx().set_cursor_icon(if side_by_side {
+                                egui::CursorIcon::ResizeHorizontal
+                            } else {
+                                egui::CursorIcon::ResizeVertical
+                            });
+                        }
+                        if r.dragged() {
+                            let total = if side_by_side { full.width() } else { full.height() };
+                            let d = if side_by_side { r.drag_delta().x } else { r.drag_delta().y };
+                            new_ratio = Some((ratio + d / total).clamp(0.15, 0.85));
+                        }
+                        ui.allocate_rect(full, egui::Sense::hover());
+                        let mut o = o1;
+                        o.edited |= o2.edited;
+                        o.clicked |= o2.clicked;
+                        o.font_delta += o2.font_delta;
+                        o.message = o.message.or(o2.message);
+                        o.commands.extend(o2.commands);
+                        o
+                    }
+                };
                 font_delta = o.font_delta;
                 clicked = o.clicked;
-                message = o.message;
+                message = o.message.take();
+                rec_cmds = std::mem::take(&mut o.commands);
                 if o.edited {
                     self.session_dirty = true;
                     self.find.visible_key = None;
@@ -993,6 +1270,25 @@ impl App {
                 view_chars = Some((a, b));
                 if find_open && !visible.is_empty() {}
             }
+        }
+        if let Some((j, b)) = other_taken {
+            if let Some(tb) = self.tabs.get_mut(j) {
+                tb.body = b;
+            }
+        }
+        if let Some(r) = new_ratio {
+            if let Some(sp) = self.split.as_mut() {
+                sp.ratio = r;
+            }
+        }
+        self.sync_split_scroll();
+        if let Some(r) = self.recorder.as_mut() {
+            for c in rec_cmds {
+                r.push(c);
+            }
+        }
+        if let Some(right) = save_side {
+            self.save_diff_side(active_i, right);
         }
         if let Some(m) = message {
             self.say(m);
@@ -1012,6 +1308,48 @@ impl App {
             self.find.focus = false;
         }
         view_chars
+    }
+
+    /// Synchronised scrolling of the two panes: whichever moved drags the other by the same amount.
+    fn sync_split_scroll(&mut self) {
+        let Some(sp) = self.split.as_ref() else { return };
+        let (other, sync) = (sp.other, sp.sync);
+        let Some(ai) = self.tabs.get(self.active).map(|_| self.active) else { return };
+        let oj = other.and_then(|id| self.tabs.iter().position(|t| t.id == id));
+        let tops = match (&self.tabs[ai].body, oj.map(|j| &self.tabs[j].body)) {
+            (Body::Text(t), Some(Body::Text(o))) => Some((t.view.top, o.view.top)),
+            (Body::Text(t), None) if other.is_none() => Some((t.view.top, t.view2.top)),
+            _ => None,
+        };
+        let Some((a, b)) = tops else { return };
+        let last = sp.last_tops;
+        let (da, db) = (a - last.0, b - last.1);
+        let (mut na, mut nb) = (a, b);
+        if sync {
+            if da != 0.0 && db == 0.0 {
+                nb = (b + da).max(0.0);
+            } else if db != 0.0 && da == 0.0 {
+                na = (a + db).max(0.0);
+            }
+            if na != a || nb != b {
+                match (oj, &mut self.tabs[ai].body) {
+                    (None, Body::Text(t)) => {
+                        t.view.top = na;
+                        t.view2.top = nb;
+                    }
+                    (Some(j), Body::Text(t)) => {
+                        t.view.top = na;
+                        if let Body::Text(o) = &mut self.tabs[j].body {
+                            o.view.top = nb;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(sp) = self.split.as_mut() {
+            sp.last_tops = (na, nb);
+        }
     }
 
     fn shortcuts(&mut self, ui: &mut egui::Ui) {
@@ -1043,7 +1381,10 @@ impl App {
             let i = self.active;
             self.close_tab(i, false);
         }
-        if hit(cmd, Key::F) {
+        let wants_text = ctx.egui_wants_keyboard_input();
+        if hit(cmd_shift, Key::F) {
+            self.open_fif();
+        } else if hit(cmd, Key::F) {
             self.open_find(false);
         }
         if hit(cmd, Key::H) {
@@ -1052,11 +1393,62 @@ impl App {
         if hit(cmd, Key::G) {
             self.modal = Some(Modal::Goto(String::new()));
         }
-        if hit(M::NONE, Key::F3) {
+        if hit(M::SHIFT, Key::F3) {
+            self.record(Command::FindPrev);
+            self.find_step(false);
+        } else if hit(M::NONE, Key::F3) {
+            self.record(Command::FindNext);
             self.find_step(true);
         }
-        if hit(M::SHIFT, Key::F3) {
-            self.find_step(false);
+        // bookmarks, marks, more cursors, folds, macros, split (Notepad++'s keys where it has them)
+        if hit(M::CTRL | M::SHIFT, Key::F2) {
+            self.clear_bookmarks_here();
+        } else if hit(M::CTRL, Key::F2) {
+            self.toggle_bookmark();
+        } else if hit(M::SHIFT, Key::F2) {
+            self.goto_bookmark(false);
+        } else if hit(M::NONE, Key::F2) {
+            self.goto_bookmark(true);
+        }
+        if !wants_text {
+            if hit(cmd_shift, Key::D) {
+                if let Some(t) = self.text() {
+                    t.doc.duplicate_line();
+                    t.after_edit();
+                }
+                self.record(Command::DuplicateLine);
+            } else if hit(cmd, Key::D) {
+                self.add_next_occurrence();
+            }
+            if hit(cmd_shift, Key::L) {
+                self.select_all_occurrences();
+            }
+            if hit(cmd_shift, Key::M) {
+                self.clear_marks();
+            } else if hit(cmd, Key::M) {
+                self.mark_all();
+            }
+            if hit(M::ALT | M::SHIFT, Key::Num0) {
+                self.fold_all(false);
+            } else if hit(M::ALT, Key::Num0) {
+                self.fold_all(true);
+            }
+            if hit(cmd_shift, Key::R) {
+                self.toggle_recording();
+            }
+            if hit(cmd_shift, Key::P) {
+                self.play_last_macro(axross_notepad_core::macros::Repeat::Times(1));
+            }
+            if hit(cmd, Key::Backslash) {
+                if self.split.is_some() {
+                    self.split = None;
+                } else {
+                    self.split_same(true);
+                }
+            }
+        }
+        if hit(M::NONE, Key::F1) {
+            self.modal = Some(Modal::Shortcuts);
         }
         if hit(M::CTRL, Key::Tab) && self.tabs.len() > 1 {
             self.active = (self.active + 1) % self.tabs.len();
@@ -1072,6 +1464,9 @@ impl App {
         }
         if hit(cmd, Key::Num0) {
             self.settings.font_size = 14.0;
+        }
+        if self.macro_run.is_some() && hit(M::NONE, Key::Escape) {
+            self.cancel_macro();
         }
         if self.find.open && hit(M::NONE, Key::Escape) {
             self.find.open = false;

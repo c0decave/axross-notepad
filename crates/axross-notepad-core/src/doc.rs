@@ -50,6 +50,9 @@ pub enum Kind {
 
 struct Group {
     changes: Vec<Change>,
+    /// Further steps of a composite group (a macro run, a sliced replace-all), in the order
+    /// they were applied; each step's changes are in the coordinates after the one before.
+    tail: Vec<Vec<Change>>,
     before: Vec<Sel>,
     after: Vec<Sel>,
     kind: Kind,
@@ -58,7 +61,8 @@ struct Group {
 
 impl Group {
     fn bytes(&self) -> usize {
-        self.changes.iter().map(|c| c.removed.len() + c.inserted.len() + 32).sum()
+        let f = |v: &Vec<Change>| v.iter().map(|c| c.removed.len() + c.inserted.len() + 32).sum::<usize>();
+        f(&self.changes) + self.tail.iter().map(f).sum::<usize>()
     }
 }
 
@@ -88,8 +92,65 @@ impl Indent {
     }
 }
 
+/// Positions that follow the text through every edit: bookmarks (the start of a line),
+/// marks (ranges painted by "mark all") and folded lines (the start of the line that is folded).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Anchors {
+    pub bookmarks: Vec<usize>,
+    pub marks: Vec<Range<usize>>,
+    pub folded: Vec<usize>,
+}
+
+fn map_start(p: usize, at: usize, removed: usize, inserted: usize) -> usize {
+    if p < at {
+        p
+    } else if p >= at + removed {
+        p - removed + inserted
+    } else {
+        at
+    }
+}
+
+fn map_end(p: usize, at: usize, removed: usize, inserted: usize) -> usize {
+    if p <= at {
+        p
+    } else if p >= at + removed {
+        p - removed + inserted
+    } else {
+        at
+    }
+}
+
+impl Anchors {
+    pub fn is_empty(&self) -> bool {
+        self.bookmarks.is_empty() && self.marks.is_empty() && self.folded.is_empty()
+    }
+
+    fn shift(&mut self, at: usize, removed: usize, inserted: usize) {
+        if self.is_empty() {
+            return;
+        }
+        for p in self.bookmarks.iter_mut().chain(self.folded.iter_mut()) {
+            // an insertion exactly at the line start pushes the anchor on with its text
+            *p = map_start(*p, at, removed, inserted);
+        }
+        let mut dropped = false;
+        for r in &mut self.marks {
+            r.start = map_start(r.start, at, removed, inserted);
+            r.end = map_end(r.end, at, removed, inserted);
+            dropped |= r.start >= r.end;
+        }
+        if dropped {
+            self.marks.retain(|r| r.start < r.end);
+        }
+        self.bookmarks.dedup();
+        self.folded.dedup();
+    }
+}
+
 pub struct Document {
     pub rope: Rope,
+    pub anchors: Anchors,
     pub sels: Vec<Sel>,
     /// The column up/down keep (chars), until a horizontal move.
     pub goal_col: Option<usize>,
@@ -112,6 +173,7 @@ impl Document {
     pub fn new(rope: Rope) -> Document {
         Document {
             rope,
+            anchors: Anchors::default(),
             sels: vec![Sel::caret(0)],
             goal_col: None,
             indent: Indent::Spaces(4),
@@ -227,7 +289,7 @@ impl Document {
         self.normalize();
         let after = self.sels.clone();
         self.goal_col = None;
-        self.push_group(Group { changes, before, after, kind, at: Instant::now() });
+        self.push_group(Group { changes, tail: vec![], before, after, kind, at: Instant::now() });
     }
 
     fn push_group(&mut self, g: Group) {
@@ -243,6 +305,7 @@ impl Document {
         let not_clean_here = self.clean_at != Some(self.undo.len());
         if let Some(last) = self.undo.last_mut() {
             let mergeable = g.kind != Kind::Other
+                && last.tail.is_empty()
                 && last.kind == g.kind
                 && g.at.duration_since(last.at) < MERGE_WINDOW
                 && last.after == g.before
@@ -335,6 +398,7 @@ impl Document {
         if !c.inserted.is_empty() {
             self.rope.insert(c.at, &c.inserted);
         }
+        self.anchors.shift(c.at, removed_chars, c.inserted.chars().count());
         self.version += 1;
         self.ts_edits.push(TsEdit {
             start_byte,
@@ -391,13 +455,11 @@ impl Document {
 
     // ---------------------------------------------------------------- undo / redo
 
-    pub fn undo(&mut self) -> bool {
-        let Some(g) = self.undo.pop() else { return false };
-        self.history_bytes = self.history_bytes.saturating_sub(g.bytes());
-        // invert: the changes are in original coordinates; undo them back to front of the *new* coordinates
+    /// Undo one step's changes (they are in the coordinates before the step).
+    fn unapply_step(&mut self, changes: &[Change]) {
         let mut shift: isize = 0;
-        let mut inv = Vec::with_capacity(g.changes.len());
-        for c in &g.changes {
+        let mut inv = Vec::with_capacity(changes.len());
+        for c in changes {
             let at = (c.at as isize + shift) as usize;
             inv.push(Change { at, removed: c.inserted.clone(), inserted: c.removed.clone() });
             shift += c.inserted.chars().count() as isize - c.removed.chars().count() as isize;
@@ -405,6 +467,21 @@ impl Document {
         for c in inv.iter().rev() {
             self.apply_change(c);
         }
+    }
+
+    fn reapply_step(&mut self, changes: &[Change]) {
+        for c in changes.iter().rev() {
+            self.apply_change(c);
+        }
+    }
+
+    pub fn undo(&mut self) -> bool {
+        let Some(g) = self.undo.pop() else { return false };
+        self.history_bytes = self.history_bytes.saturating_sub(g.bytes());
+        for step in g.tail.iter().rev() {
+            self.unapply_step(step);
+        }
+        self.unapply_step(&g.changes);
         self.sels = g.before.clone();
         self.normalize();
         self.goal_col = None;
@@ -414,8 +491,9 @@ impl Document {
 
     pub fn redo(&mut self) -> bool {
         let Some(g) = self.redo.pop() else { return false };
-        for c in g.changes.iter().rev() {
-            self.apply_change(c);
+        self.reapply_step(&g.changes);
+        for step in &g.tail {
+            self.reapply_step(step);
         }
         self.sels = g.after.clone();
         self.normalize();
@@ -423,6 +501,35 @@ impl Document {
         self.history_bytes += g.bytes();
         self.undo.push(g);
         true
+    }
+
+    /// Start a run of edits (a macro replay, a sliced replace-all) that undo takes back in one
+    /// step: the marker is given to [`Document::end_batch`].
+    pub fn begin_batch(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Merge every undo step made since `marker` into one.
+    pub fn end_batch(&mut self, marker: usize) {
+        if self.undo.len() <= marker + 1 {
+            return;
+        }
+        let rest = self.undo.split_off(marker);
+        let n = rest.len();
+        let mut it = rest.into_iter();
+        let mut first = it.next().unwrap();
+        for g in it {
+            first.tail.push(g.changes);
+            first.tail.extend(g.tail);
+            first.after = g.after;
+            first.at = g.at;
+        }
+        first.kind = Kind::Other;
+        // (a clean state inside the merged steps cannot be reached any more)
+        if self.clean_at.is_some_and(|c| c > marker) {
+            self.clean_at = if self.clean_at == Some(marker + n) { Some(marker + 1) } else { None };
+        }
+        self.undo.push(first);
     }
 
     // ---------------------------------------------------------------- editing commands
@@ -866,7 +973,93 @@ impl Document {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// Bookmarks, marks and the carets added from several places.
+impl Document {
+    /// The bookmarked lines, ascending, each once.
+    pub fn bookmark_lines(&self) -> Vec<usize> {
+        let mut v: Vec<usize> =
+            self.anchors.bookmarks.iter().map(|&p| self.rope.char_to_line(p.min(self.len_chars()))).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    pub fn has_bookmark(&self, line: usize) -> bool {
+        self.bookmark_lines().binary_search(&line).is_ok()
+    }
+
+    /// Set or clear the bookmark of a line; returns whether it is set now.
+    pub fn toggle_bookmark(&mut self, line: usize) -> bool {
+        let line = line.min(self.line_count().saturating_sub(1));
+        if self.has_bookmark(line) {
+            let rope = &self.rope;
+            self.anchors.bookmarks.retain(|&p| rope.char_to_line(p.min(rope.len_chars())) != line);
+            false
+        } else {
+            let p = self.rope.line_to_char(line);
+            self.anchors.bookmarks.push(p);
+            self.anchors.bookmarks.sort_unstable();
+            self.anchors.bookmarks.dedup();
+            true
+        }
+    }
+
+    pub fn clear_bookmarks(&mut self) {
+        self.anchors.bookmarks.clear();
+    }
+
+    /// The next (or previous) bookmarked line after `line`, wrapping round.
+    pub fn next_bookmark(&self, line: usize, forward: bool) -> Option<usize> {
+        let v = self.bookmark_lines();
+        if forward {
+            v.iter().copied().find(|&l| l > line).or(v.first().copied())
+        } else {
+            v.iter().rev().copied().find(|&l| l < line).or(v.last().copied())
+        }
+    }
+
+    /// Replace the marks by these ranges (chars).
+    pub fn set_marks(&mut self, r: Vec<Range<usize>>) {
+        self.anchors.marks = r;
+    }
+
+    /// Add a caret one line above or below the last one, in the same column.
+    pub fn add_caret_vertical(&mut self, dir: i32) {
+        let Some(last) = self.sels.last().copied() else { return };
+        let (line, col) = self.line_col(last.head);
+        let col = self.goal_col.unwrap_or(col);
+        let target = if dir < 0 { line.checked_sub(1) } else { (line + 1 < self.line_count()).then_some(line + 1) };
+        let Some(t) = target else { return };
+        let at = self.pos(t, col);
+        self.sels.push(Sel::caret(at));
+        self.normalize_keep_last();
+        self.goal_col = Some(col);
+    }
+
+    /// Make every empty selection the word it is in or next to. True when any changed.
+    pub fn select_words_at_carets(&mut self) -> bool {
+        let mut changed = false;
+        for i in 0..self.sels.len() {
+            let s = self.sels[i];
+            if s.is_empty() {
+                let w = self.word_at(s.head);
+                if w.start < w.end && self.rope.slice(w.clone()).chars().any(|c| c.is_alphanumeric() || c == '_') {
+                    self.sels[i] = Sel { anchor: w.start, head: w.end };
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    /// Add a selection (the new last one, the one the view follows).
+    pub fn add_selection(&mut self, r: Range<usize>) {
+        self.sels.push(Sel { anchor: r.start, head: r.end });
+        self.normalize_keep_last();
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Motion {
     Left,
     Right,
@@ -1079,5 +1272,93 @@ mod tests {
             while d.redo() {}
             assert_eq!(d.text(), end);
         }
+    }
+
+    #[test]
+    fn bookmarks_and_marks_follow_edits() {
+        let mut d = doc("a\nb\nc\nd\n");
+        assert!(d.toggle_bookmark(2));
+        assert!(d.toggle_bookmark(0));
+        assert_eq!(d.bookmark_lines(), vec![0, 2]);
+        // a line inserted above pushes the bookmark down
+        d.sels = vec![Sel::caret(0)];
+        d.insert_text("new\n");
+        assert_eq!(d.bookmark_lines(), vec![1, 3]);
+        // typing at the start of the bookmarked line keeps it on that line
+        d.sels = vec![Sel::caret(d.pos(3, 0))];
+        d.insert_text("xx");
+        assert_eq!(d.bookmark_lines(), vec![1, 3]);
+        // Enter at the start of the line: the bookmark goes with its text
+        d.sels = vec![Sel::caret(d.pos(3, 0))];
+        d.newline();
+        assert_eq!(d.bookmark_lines(), vec![1, 4]);
+        // undo puts it back, redo again
+        d.undo();
+        assert_eq!(d.bookmark_lines(), vec![1, 3]);
+        d.redo();
+        assert_eq!(d.bookmark_lines(), vec![1, 4]);
+        assert_eq!(d.next_bookmark(1, true), Some(4));
+        assert_eq!(d.next_bookmark(4, true), Some(1), "wraps");
+        assert_eq!(d.next_bookmark(1, false), Some(4), "wraps");
+        assert!(!d.toggle_bookmark(1));
+        assert_eq!(d.bookmark_lines(), vec![4]);
+        // marks: a range follows, and vanishes with its text
+        d.set_marks(vec![d.pos(2, 0)..d.pos(2, 1)]);
+        d.sels = vec![Sel::caret(0)];
+        d.insert_text("12");
+        assert_eq!(d.anchors.marks, vec![d.pos(2, 0)..d.pos(2, 1)]);
+        d.sels = vec![Sel { anchor: d.pos(2, 0), head: d.pos(2, 1) }];
+        d.backspace();
+        assert!(d.anchors.marks.is_empty());
+    }
+
+    #[test]
+    fn a_batch_is_one_undo_step_even_with_moving_coordinates() {
+        let mut d = doc("one\ntwo\nthree");
+        let before = d.text();
+        let m = d.begin_batch();
+        d.sels = vec![Sel::caret(0)];
+        d.insert_text("A");
+        d.sels = vec![Sel::caret(d.pos(1, 0))];
+        d.insert_text("BB");
+        d.sels = vec![Sel::caret(d.len_chars())];
+        d.insert_text("!");
+        d.sels = vec![Sel { anchor: 0, head: 2 }];
+        d.backspace();
+        d.end_batch(m);
+        let after = d.text();
+        assert_ne!(after, before);
+        assert!(d.undo());
+        assert_eq!(d.text(), before);
+        assert!(!d.can_undo());
+        assert!(d.redo());
+        assert_eq!(d.text(), after);
+        // saved state inside a batch is not reachable, the one before and after are
+        let mut d = doc("x");
+        d.mark_clean();
+        let m = d.begin_batch();
+        d.insert_text("1");
+        d.insert_text("\n");
+        d.end_batch(m);
+        assert!(d.is_dirty());
+        d.undo();
+        assert!(!d.is_dirty());
+    }
+
+    #[test]
+    fn carets_above_and_below_and_words() {
+        let mut d = doc("abc def\nxy\nlonger line");
+        d.sels = vec![Sel::caret(5)];
+        d.add_caret_vertical(1);
+        d.add_caret_vertical(1);
+        assert_eq!(d.sels.len(), 3);
+        assert_eq!(d.line_col(d.sels[1].head), (1, 2), "short line: caret at its end");
+        assert_eq!(d.line_col(d.sels[2].head).0, 2);
+        d.sels = vec![Sel::caret(1)];
+        assert!(d.select_words_at_carets());
+        assert_eq!(d.selected_text(), "abc");
+        d.add_selection(8..10);
+        assert_eq!(d.sels.len(), 2);
+        assert_eq!(d.sels.last().unwrap().range(), 8..10);
     }
 }

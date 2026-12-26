@@ -27,14 +27,50 @@ pub enum Lang {
     Css,
     Sql,
     Xml,
+    CSharp,
+    Cmake,
+    Dart,
+    Diff,
+    Elixir,
+    Erb,
+    Erlang,
+    Fortran,
+    Haskell,
+    Ini,
+    Lua,
+    Make,
+    Nix,
+    ObjC,
+    OCaml,
+    Php,
+    PowerShell,
+    Proto,
+    R,
+    Ruby,
+    Scala,
+    Swift,
+    Zig,
+    Julia,
+    D,
+    Glsl,
+    Nginx,
+    Gleam,
+    Odin,
+    Elm,
+    Jsonnet,
+    Typst,
+    Vhdl,
+    Pascal,
 }
 
 use Lang::*;
 
 impl Lang {
-    pub const ALL: [Lang; 18] = [
+    pub const ALL: [Lang; 52] = [
         Rust, Python, JavaScript, TypeScript, Tsx, C, Cpp, Java, Go, Bash, Json, Yaml, Toml, Markdown, Html, Css, Sql,
-        Xml,
+        Xml, CSharp, Cmake, Dart, Diff, Elixir, Erb, Erlang, Fortran, Haskell, Ini, Lua, Make, Nix, ObjC, OCaml, Php,
+        PowerShell, Proto, R, Ruby, Scala, Swift, Zig, Julia, D, Glsl, Nginx, Gleam, Odin, Elm, Jsonnet, Typst, Vhdl,
+        Pascal,
     ];
 
     pub fn name(&self) -> &'static str {
@@ -57,6 +93,40 @@ impl Lang {
             Css => "CSS",
             Sql => "SQL",
             Xml => "XML",
+            CSharp => "C#",
+            Cmake => "CMake",
+            Dart => "Dart",
+            Diff => "Diff",
+            Elixir => "Elixir",
+            Erb => "ERB / EJS",
+            Erlang => "Erlang",
+            Fortran => "Fortran",
+            Haskell => "Haskell",
+            Ini => "INI",
+            Lua => "Lua",
+            Make => "Makefile",
+            Nix => "Nix",
+            ObjC => "Objective-C",
+            OCaml => "OCaml",
+            Php => "PHP",
+            PowerShell => "PowerShell",
+            Proto => "Protocol Buffers",
+            R => "R",
+            Ruby => "Ruby",
+            Scala => "Scala",
+            Swift => "Swift",
+            Zig => "Zig",
+            Julia => "Julia",
+            D => "D",
+            Glsl => "GLSL",
+            Nginx => "Nginx config",
+            Gleam => "Gleam",
+            Odin => "Odin",
+            Elm => "Elm",
+            Jsonnet => "Jsonnet",
+            Typst => "Typst",
+            Vhdl => "VHDL",
+            Pascal => "Pascal",
         }
     }
 
@@ -67,6 +137,13 @@ impl Lang {
             ".bashrc" | ".bash_profile" | ".profile" | ".zshrc" | "pkgbuild" | ".bash_aliases" => return Some(Bash),
             "cargo.lock" => return Some(Toml),
             ".babelrc" | ".eslintrc" | "composer.lock" => return Some(Json),
+            "cmakelists.txt" => return Some(Cmake),
+            ".gitconfig" => return Some(Ini),
+            "makefile" => return Some(Make),
+            "gnumakefile" => return Some(Make),
+            "rakefile" => return Some(Ruby),
+            "gemfile" => return Some(Ruby),
+            "nginx.conf" => return Some(Nginx),
             _ => {}
         }
         let ext = p.extension()?.to_str()?.to_ascii_lowercase();
@@ -89,6 +166,39 @@ impl Lang {
             "css" => Css,
             "sql" => Sql,
             "xml" | "xsd" | "xsl" | "xslt" | "svg" | "rss" | "plist" | "xaml" | "csproj" | "gpx" | "kml" => Xml,
+            "cs" | "csx" => CSharp,
+            "cmake" => Cmake,
+            "dart" => Dart,
+            "diff" | "patch" => Diff,
+            "ex" | "exs" => Elixir,
+            "erb" | "ejs" => Erb,
+            "erl" | "hrl" => Erlang,
+            "f90" | "f95" | "f03" | "f08" | "f" | "for" => Fortran,
+            "hs" | "lhs" => Haskell,
+            "ini" | "cfg" | "properties" | "desktop" | "editorconfig" => Ini,
+            "lua" => Lua,
+            "mk" | "mak" => Make,
+            "nix" => Nix,
+            "m" | "mm" => ObjC,
+            "ml" | "mli" => OCaml,
+            "php" | "phtml" | "php5" | "php7" => Php,
+            "ps1" | "psm1" | "psd1" => PowerShell,
+            "proto" => Proto,
+            "r" => R,
+            "rb" | "rake" | "gemspec" | "ru" => Ruby,
+            "scala" | "sc" | "sbt" => Scala,
+            "swift" => Swift,
+            "zig" => Zig,
+            "jl" => Julia,
+            "d" => D,
+            "glsl" | "vert" | "frag" | "geom" | "comp" => Glsl,
+            "gleam" => Gleam,
+            "odin" => Odin,
+            "elm" => Elm,
+            "jsonnet" | "libsonnet" => Jsonnet,
+            "typ" => Typst,
+            "vhd" | "vhdl" => Vhdl,
+            "pas" | "pp" | "dpr" => Pascal,
             _ => return None,
         })
     }
@@ -141,6 +251,40 @@ impl Lang {
             Css => tree_sitter_css::LANGUAGE.into(),
             Sql => tree_sitter_sequel::LANGUAGE.into(),
             Xml => tree_sitter_xml::LANGUAGE_XML.into(),
+            CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
+            Cmake => tree_sitter_cmake::LANGUAGE.into(),
+            Dart => tree_sitter_dart::LANGUAGE.into(),
+            Diff => tree_sitter_diff::LANGUAGE.into(),
+            Elixir => tree_sitter_elixir::LANGUAGE.into(),
+            Erb => tree_sitter_embedded_template::LANGUAGE.into(),
+            Erlang => tree_sitter_erlang::LANGUAGE.into(),
+            Fortran => tree_sitter_fortran::LANGUAGE.into(),
+            Haskell => tree_sitter_haskell::LANGUAGE.into(),
+            Ini => tree_sitter_ini::LANGUAGE.into(),
+            Lua => tree_sitter_lua::LANGUAGE.into(),
+            Make => tree_sitter_make::LANGUAGE.into(),
+            Nix => tree_sitter_nix::LANGUAGE.into(),
+            ObjC => tree_sitter_objc::LANGUAGE.into(),
+            OCaml => tree_sitter_ocaml::LANGUAGE_OCAML.into(),
+            Php => tree_sitter_php::LANGUAGE_PHP.into(),
+            PowerShell => tree_sitter_powershell::LANGUAGE.into(),
+            Proto => tree_sitter_proto::LANGUAGE.into(),
+            R => tree_sitter_r::LANGUAGE.into(),
+            Ruby => tree_sitter_ruby::LANGUAGE.into(),
+            Scala => tree_sitter_scala::LANGUAGE.into(),
+            Swift => tree_sitter_swift::LANGUAGE.into(),
+            Zig => tree_sitter_zig::LANGUAGE.into(),
+            Julia => tree_sitter_julia::LANGUAGE.into(),
+            D => tree_sitter_d::LANGUAGE.into(),
+            Glsl => tree_sitter_glsl::LANGUAGE_GLSL.into(),
+            Nginx => tree_sitter_nginx::LANGUAGE.into(),
+            Gleam => tree_sitter_gleam::LANGUAGE.into(),
+            Odin => tree_sitter_odin::LANGUAGE.into(),
+            Elm => tree_sitter_elm::LANGUAGE.into(),
+            Jsonnet => tree_sitter_jsonnet::LANGUAGE.into(),
+            Typst => tree_sitter_typst::LANGUAGE.into(),
+            Vhdl => tree_sitter_vhdl::LANGUAGE.into(),
+            Pascal => tree_sitter_pascal::LANGUAGE.into(),
         }
     }
 
@@ -166,6 +310,40 @@ impl Lang {
             Css => tree_sitter_css::HIGHLIGHTS_QUERY.into(),
             Sql => tree_sitter_sequel::HIGHLIGHTS_QUERY.into(),
             Xml => tree_sitter_xml::XML_HIGHLIGHT_QUERY.into(),
+            CSharp => tree_sitter_c_sharp::HIGHLIGHTS_QUERY.into(),
+            Cmake => tree_sitter_cmake::HIGHLIGHTS_QUERY.into(),
+            Dart => tree_sitter_dart::HIGHLIGHTS_QUERY.into(),
+            Diff => tree_sitter_diff::HIGHLIGHTS_QUERY.into(),
+            Elixir => tree_sitter_elixir::HIGHLIGHTS_QUERY.into(),
+            Erb => tree_sitter_embedded_template::HIGHLIGHTS_QUERY.into(),
+            Erlang => tree_sitter_erlang::HIGHLIGHTS_QUERY.into(),
+            Fortran => tree_sitter_fortran::HIGHLIGHTS_QUERY.into(),
+            Haskell => tree_sitter_haskell::HIGHLIGHTS_QUERY.into(),
+            Ini => tree_sitter_ini::HIGHLIGHTS_QUERY.into(),
+            Lua => tree_sitter_lua::HIGHLIGHTS_QUERY.into(),
+            Make => tree_sitter_make::HIGHLIGHTS_QUERY.into(),
+            Nix => tree_sitter_nix::HIGHLIGHTS_QUERY.into(),
+            ObjC => tree_sitter_objc::HIGHLIGHTS_QUERY.into(),
+            OCaml => tree_sitter_ocaml::HIGHLIGHTS_QUERY.into(),
+            Php => tree_sitter_php::HIGHLIGHTS_QUERY.into(),
+            PowerShell => tree_sitter_powershell::HIGHLIGHTS_QUERY.into(),
+            Proto => tree_sitter_proto::HIGHLIGHTS_QUERY.into(),
+            R => tree_sitter_r::HIGHLIGHTS_QUERY.into(),
+            Ruby => tree_sitter_ruby::HIGHLIGHTS_QUERY.into(),
+            Scala => tree_sitter_scala::HIGHLIGHTS_QUERY.into(),
+            Swift => tree_sitter_swift::HIGHLIGHTS_QUERY.into(),
+            Zig => tree_sitter_zig::HIGHLIGHTS_QUERY.into(),
+            Julia => include_str!("../queries/julia.scm").into(),
+            D => include_str!("../queries/d.scm").into(),
+            Glsl => include_str!("../queries/glsl.scm").into(),
+            Nginx => include_str!("../queries/nginx.scm").into(),
+            Gleam => tree_sitter_gleam::HIGHLIGHT_QUERY.into(),
+            Odin => tree_sitter_odin::HIGHLIGHTS_QUERY.into(),
+            Elm => tree_sitter_elm::HIGHLIGHTS_QUERY.into(),
+            Jsonnet => tree_sitter_jsonnet::HIGHLIGHTS_QUERY.into(),
+            Typst => tree_sitter_typst::HIGHLIGHTS_QUERY.into(),
+            Vhdl => tree_sitter_vhdl::HIGHLIGHTS_QUERY.into(),
+            Pascal => include_str!("../queries/pascal.scm").into(),
         }
     }
 
@@ -175,6 +353,14 @@ impl Lang {
             Rust | JavaScript | TypeScript | Tsx | C | Cpp | Java | Go => Some("//"),
             Python | Bash | Yaml | Toml => Some("#"),
             Sql => Some("--"),
+            Gleam | Odin | Jsonnet | Typst | Pascal => Some("//"),
+            Elm | Vhdl => Some("--"),
+            CSharp | Dart | ObjC | Php | Proto | Scala | Swift | Zig | D | Glsl => Some("//"),
+            Cmake | Elixir | Make | Nix | PowerShell | R | Ruby | Julia | Nginx => Some("#"),
+            Erlang => Some("%"),
+            Fortran => Some("!"),
+            Haskell | Lua => Some("--"),
+            Ini => Some(";"),
             _ => None,
         }
     }
@@ -272,19 +458,23 @@ impl Class {
 pub struct LangData {
     pub language: Language,
     pub query: Option<Query>,
+    /// Why the highlight query did not compile (it is then plain text).
+    pub query_error: Option<String>,
     pub classes: Vec<Option<Class>>,
 }
 
-static DATA: [OnceLock<LangData>; 18] = [const { OnceLock::new() }; 18];
+static DATA: [OnceLock<LangData>; Lang::ALL.len()] = [const { OnceLock::new() }; Lang::ALL.len()];
 
 pub fn data(l: Lang) -> &'static LangData {
     let i = Lang::ALL.iter().position(|x| *x == l).unwrap();
     DATA[i].get_or_init(|| {
         let language = l.language();
+        let mut query_error = None;
         let query = match Query::new(&language, &l.query_text()) {
             Ok(q) => Some(q),
             Err(e) => {
                 log::warn!("highlight query of {} does not compile: {e}", l.name());
+                query_error = Some(e.to_string());
                 None
             }
         };
@@ -292,7 +482,7 @@ pub fn data(l: Lang) -> &'static LangData {
             .as_ref()
             .map(|q| q.capture_names().iter().map(|n| Class::from_capture(n)).collect())
             .unwrap_or_default();
-        LangData { language, query, classes }
+        LangData { language, query, query_error, classes }
     })
 }
 
@@ -302,13 +492,20 @@ mod tests {
 
     #[test]
     fn every_language_has_a_grammar_and_a_working_query() {
+        let mut bad = vec![];
         for l in Lang::ALL {
             let d = data(l);
-            assert!(d.query.is_some(), "{} query", l.name());
+            if d.query.is_none() {
+                bad.push(format!("{} query: {:?}", l.name(), d.query_error));
+                continue;
+            }
             let mut p = tree_sitter::Parser::new();
             p.set_language(&d.language).unwrap_or_else(|e| panic!("{}: {e}", l.name()));
-            assert!(d.classes.iter().any(|c| c.is_some()), "{} maps no capture", l.name());
+            if !d.classes.iter().any(|c| c.is_some()) {
+                bad.push(format!("{} maps no capture", l.name()));
+            }
         }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 
     #[test]

@@ -1,0 +1,64 @@
+{
+ "name": "bstr",
+ "versions": {
+  "1.14.0": {
+   "accepted_findings": [
+    "rs-include-bytes|src/unicode/fsm/grapheme_break_fwd.rs|62a19da4ef89a86c",
+    "rs-include-bytes|src/unicode/fsm/grapheme_break_fwd.rs|a985563fffec6ddc",
+    "rs-include-bytes|src/unicode/fsm/grapheme_break_rev.rs|60ce3c53145b7644",
+    "rs-include-bytes|src/unicode/fsm/grapheme_break_rev.rs|b419fb2e1aa76e27",
+    "rs-include-bytes|src/unicode/fsm/regional_indicator_rev.rs|19e72615726de100",
+    "rs-include-bytes|src/unicode/fsm/regional_indicator_rev.rs|41a3c570d33bfa46",
+    "rs-include-bytes|src/unicode/fsm/sentence_break_fwd.rs|13a753a5ee8d3b2b",
+    "rs-include-bytes|src/unicode/fsm/sentence_break_fwd.rs|67bda88fec3f9a09",
+    "rs-include-bytes|src/unicode/fsm/simple_word_fwd.rs|2c6649be3ce6d9c3",
+    "rs-include-bytes|src/unicode/fsm/simple_word_fwd.rs|baaa48e1af21d2a7",
+    "rs-include-bytes|src/unicode/fsm/whitespace_anchored_fwd.rs|16966eacbdf673c7",
+    "rs-include-bytes|src/unicode/fsm/whitespace_anchored_fwd.rs|24356def68664859",
+    "rs-include-bytes|src/unicode/fsm/whitespace_anchored_rev.rs|5c0402c22c0ab8d1",
+    "rs-include-bytes|src/unicode/fsm/whitespace_anchored_rev.rs|a01a874f0389d8ee",
+    "rs-include-bytes|src/unicode/fsm/word_break_fwd.rs|173f3efef2c5141f",
+    "rs-include-bytes|src/unicode/fsm/word_break_fwd.rs|2237f191fa179d79"
+   ],
+   "archive": {
+    "build_scripts": {},
+    "files": 62,
+    "links": "",
+    "manifest": "2da7c2e6720c8309d357fa7f99b2d7467a5da4bb0401a2cfb6f6acf00aad5662",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214",
+    "vcs": {
+     "git": {
+      "sha1": "cb7e1d40741ce6415233d1cd4e211c0cae179165"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214",
+    "crate_size": 365442,
+    "created_at": "2026-11-18T21:18:55.768412Z",
+    "description": "A string type that is not required to be valid UTF-8.",
+    "license": "MIT OR Apache-2.0",
+    "published_by": "BurntSushi",
+    "repository": "https://github.com/BurntSushi/bstr",
+    "rust_version": "1.65"
+   },
+   "name": "bstr",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT OR Apache-2.0 (BurntSushi); pulled into the lock only as an optional dependency of similar's off-by-default 'bytes' feature, not compiled; include_bytes of precompiled regex-automata DFA tables (the same tables as in regex-automata); no build script, no process/net/env use"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "1.14.0"
+  }
+ }
+}

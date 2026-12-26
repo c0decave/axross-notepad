@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-ini",
+ "versions": {
+  "1.4.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "18a254a378ce4f7d865ab805e91c128f685eb80e12d68c7eff0018798128a101",
+     "bindings/rust/lib.rs": "e1add2c386eabd2ff59f9eb626c07eee67a99bbbc9d9c025599ee9e0b058a7bf"
+    },
+    "files": 18,
+    "links": "",
+    "manifest": "f2f40e1409624272daaa87d22a2a47155b40adbc83c3b2920f598c5b9c62651d",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 4
+    },
+    "proc_macro": false,
+    "sha256": "387f79682cd53b7c0a5777c96e601a02b9965a787984ef86dbb8952bdab2d62f",
+    "vcs": {
+     "git": {
+      "sha1": "d1f6ae18e86de3c21bb6ab634ff9ab549ceb1249"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "387f79682cd53b7c0a5777c96e601a02b9965a787984ef86dbb8952bdab2d62f",
+    "crate_size": 18598,
+    "created_at": "2025-12-08T12:32:45.604864Z",
+    "description": "Ini grammar for tree-sitter",
+    "license": "Apache-2.0",
+    "published_by": "wetneb",
+    "repository": "https://github.com/justinmk/tree-sitter-ini"
+   },
+   "name": "tree-sitter-ini",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "1.4.0"
+  }
+ }
+}

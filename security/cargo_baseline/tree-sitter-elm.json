@@ -1,0 +1,57 @@
+{
+ "name": "tree-sitter-elm",
+ "versions": {
+  "5.9.4": {
+   "accepted_findings": [
+    "yara|capability_filesystem_write_executable|grammar.js|5df73d3839151f22"
+   ],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "d59910cb412d71a51aff6ae9db89db7a7235d923e3f666d483e13bc07702118d",
+     "bindings/rust/lib.rs": "e3d9b930f1a3983214ec8514c4c6417c4950bebf30fb19fded9ff3369094534d"
+    },
+    "files": 21,
+    "links": "",
+    "manifest": "3194f6d39112f7c658874b43de0418e520cbc0a0d45588dd8b5f85264d248cd7",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "807f387a83c88d894b978edeff024f26a2935505de83237f57c77f9aa2de4ee7",
+    "vcs": {
+     "git": {
+      "sha1": "34815684e37cf299477e86a7d1e10d3ecb5486f9"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "807f387a83c88d894b978edeff024f26a2935505de83237f57c77f9aa2de4ee7",
+    "crate_size": 128583,
+    "created_at": "2026-07-08T10:02:54.938016Z",
+    "description": "Elm grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "razzeee",
+    "repository": "https://github.com/elm-tooling/tree-sitter-elm"
+   },
+   "name": "tree-sitter-elm",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [
+     "yara|capability_filesystem_write_executable|grammar.js|5df73d3839151f22"
+    ],
+    "yara": [
+     "capability_filesystem_write_executable:capability_filesystem_write_executable grammar.js"
+    ]
+   },
+   "version": "5.9.4"
+  }
+ }
+}

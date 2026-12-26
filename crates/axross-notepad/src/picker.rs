@@ -16,11 +16,14 @@ pub struct Entry {
 pub enum Mode {
     Open,
     SaveAs,
+    /// Choose a folder: the one shown.
+    Folder,
 }
 
 pub enum Done {
     Open(Vec<PathBuf>),
     Save(PathBuf),
+    Folder(PathBuf),
 }
 
 pub struct Picker {
@@ -210,6 +213,7 @@ impl Picker {
         ui.horizontal(|ui| {
             let label = match self.mode {
                 Mode::Open => "Open",
+                Mode::Folder => "Use this folder",
                 Mode::SaveAs if self.confirm_overwrite => "Overwrite",
                 Mode::SaveAs => "Save",
             };
@@ -218,6 +222,7 @@ impl Picker {
                     self.selected.as_ref().is_some_and(|n| self.entries.iter().any(|e| &e.name == n && !e.is_dir))
                 }
                 Mode::SaveAs => !self.name.trim().is_empty(),
+                Mode::Folder => true,
             };
             if ui
                 .add_enabled(
@@ -226,10 +231,14 @@ impl Picker {
                 )
                 .clicked()
             {
-                chosen_file = Some(match self.mode {
-                    Mode::Open => self.selected.clone().unwrap_or_default(),
-                    Mode::SaveAs => self.name.clone(),
-                });
+                if self.mode == Mode::Folder {
+                    result = Some(Some(Done::Folder(self.dir.clone())));
+                } else {
+                    chosen_file = Some(match self.mode {
+                        Mode::Open => self.selected.clone().unwrap_or_default(),
+                        _ => self.name.clone(),
+                    });
+                }
             }
             if ui.button("Cancel").clicked() {
                 result = Some(None);
@@ -251,6 +260,7 @@ impl Picker {
                         result = Some(Some(Done::Open(vec![path])));
                     }
                 }
+                Mode::Folder => go = Some(path),
                 Mode::SaveAs => {
                     if path.is_dir() {
                         go = Some(path);

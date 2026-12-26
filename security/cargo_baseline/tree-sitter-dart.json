@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-dart",
+ "versions": {
+  "0.3.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "b87ce252877a2aa5b6a9b144835e3d3c36c7a375c6eaf1edfbb845b4a1f3b1af",
+     "bindings/rust/lib.rs": "1cacf6fc5af9f6dc48a94e28cf3cb7df2fba3770e4b34fcf4947172d085588ab"
+    },
+    "files": 20,
+    "links": "",
+    "manifest": "403a28b15ea9cd8e0015f4db70024d90a4e97ec0bdb224ddb25db08cffbfddc7",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "973ff905142c61200ef0bf5e226f03a5f20a9a7d3a0ae2c4c86cdb42f98b63eb",
+    "vcs": {
+     "git": {
+      "sha1": "4928e18ce0c6a11ebd2bfb9db3766c70b17ad4dc"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "973ff905142c61200ef0bf5e226f03a5f20a9a7d3a0ae2c4c86cdb42f98b63eb",
+    "crate_size": 396496,
+    "created_at": "2026-10-25T11:47:57.154602Z",
+    "description": "Dart grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "nielsenko",
+    "repository": "https://github.com/nielsenko/tree-sitter-dart"
+   },
+   "name": "tree-sitter-dart",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.3.0"
+  }
+ }
+}

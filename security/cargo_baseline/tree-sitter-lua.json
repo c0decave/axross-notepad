@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-lua",
+ "versions": {
+  "0.5.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "e88d605a34304242c6498d8fbaacd32b984979a264ca1d60a8631986747c5e32",
+     "bindings/rust/lib.rs": "46c1164c69d1a107a436e4300e4f41e1a0d7e41e092c60c4610f051f8fc4fb7a"
+    },
+    "files": 20,
+    "links": "",
+    "manifest": "175843e08cebd037474bdc1e434dd2b3377ae37a10fd5a9f844705070b9bb754",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "8daaf5f4235188a58603c39760d5fa5d4b920d36a299c934adddae757f32a10c",
+    "vcs": {
+     "git": {
+      "sha1": "10fe0054734eec83049514ea2e718b2a56acd0c9"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "8daaf5f4235188a58603c39760d5fa5d4b920d36a299c934adddae757f32a10c",
+    "crate_size": 47065,
+    "created_at": "2026-02-26T17:59:14.41882Z",
+    "description": "Lua grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "ObserverOfTime",
+    "repository": "https://github.com/tree-sitter-grammars/tree-sitter-lua"
+   },
+   "name": "tree-sitter-lua",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.5.0"
+  }
+ }
+}

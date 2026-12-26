@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-elixir",
+ "versions": {
+  "0.3.5": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "b526fa56039cf06fd569f095f170c3a0e5232c85677eee62efcefc7bf3b873ce",
+     "bindings/rust/lib.rs": "59acf5141ce8f41344f287210bafc9ad1bb08ffe2baee162b053fcb8a5aa357a"
+    },
+    "files": 19,
+    "links": "",
+    "manifest": "54699d75e1af44cfbfbaf67174aea6915993dcb68a1f30212d50401a743f3605",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "66dd064a762ed95bfc29857fa3cb7403bb1e5cb88112de0f6341b7e47284ba40",
+    "vcs": {
+     "git": {
+      "sha1": "e2d9e6e0e76b0c436fa48a0b8c32a031d0cbdf49"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "66dd064a762ed95bfc29857fa3cb7403bb1e5cb88112de0f6341b7e47284ba40",
+    "crate_size": 464733,
+    "created_at": "2026-03-02T13:29:55.230961Z",
+    "description": "Elixir grammar for the tree-sitter parsing library",
+    "license": "Apache-2.0",
+    "published_by": "jonatanklosko",
+    "repository": "https://github.com/elixir-lang/tree-sitter-elixir"
+   },
+   "name": "tree-sitter-elixir",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.3.5"
+  }
+ }
+}

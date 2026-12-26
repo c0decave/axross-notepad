@@ -104,6 +104,12 @@ pub struct Syntax {
     pub match_bg: Color32,
     pub match_active_bg: Color32,
     pub selection: Color32,
+    /// "Mark all" highlights, bookmarks and the changed characters of a diff.
+    pub mark_bg: Color32,
+    pub bookmark: Color32,
+    pub diff_add_strong: Color32,
+    pub diff_del_strong: Color32,
+    pub fold_chip: Color32,
 }
 
 pub const SYN_DARK: Syntax = Syntax {
@@ -129,6 +135,11 @@ pub const SYN_DARK: Syntax = Syntax {
     match_bg: hex(0x2c3b18),
     match_active_bg: hex(0x5a4310),
     selection: hex(0x2b3f57),
+    mark_bg: hex(0x432d5c),
+    bookmark: hex(0x6ebcfc),
+    diff_add_strong: hex(0x1f5a30),
+    diff_del_strong: hex(0x74302b),
+    fold_chip: hex(0x20262b),
 };
 
 pub const SYN_LIGHT: Syntax = Syntax {
@@ -154,6 +165,11 @@ pub const SYN_LIGHT: Syntax = Syntax {
     match_bg: hex(0xd9eec3),
     match_active_bg: hex(0xf6d98f),
     selection: hex(0xcfe3f7),
+    mark_bg: hex(0xe6d6f5),
+    bookmark: hex(0x0465af),
+    diff_add_strong: hex(0xa6dfb3),
+    diff_del_strong: hex(0xf4b4ad),
+    fold_chip: hex(0xe8e4de),
 };
 
 pub fn syntax(dark: bool) -> &'static Syntax {
@@ -351,6 +367,15 @@ mod tests {
             assert!(contrast(s.gutter, p.paper2) >= 3.0);
             assert!(contrast(p.ink, s.selection) >= 7.0);
             assert!(contrast(p.ink, s.match_active_bg) >= 7.0);
+            for (name, bg) in [
+                ("mark", s.mark_bg),
+                ("diff add", s.diff_add_strong),
+                ("diff delete", s.diff_del_strong),
+                ("fold chip", s.fold_chip),
+            ] {
+                assert!(contrast(p.ink, bg) >= 7.0, "{name}: {:.2}", contrast(p.ink, bg));
+            }
+            assert!(contrast(s.bookmark, p.paper2) >= 3.0);
         }
     }
 }

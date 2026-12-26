@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use axross_notepad_core::doc::{Document, Indent, Sel};
 use axross_notepad_core::encoding::{Encoding, LineEnding};
+use axross_notepad_core::fold::{Fold, Hidden};
 use axross_notepad_core::highlight::{Highlighter, Span};
 use axross_notepad_core::lang::Lang;
 use axross_notepad_core::large::LargeFile;
@@ -22,12 +23,16 @@ pub struct Tab {
     pub path: Option<PathBuf>,
     pub body: Body,
     pub pinned: bool,
+    /// Where to put the caret once the file has loaded: (line, column, length in chars).
+    pub jump: Option<(usize, usize, usize)>,
 }
 
 pub enum Body {
     Loading(Loading),
     Text(Box<TextTab>),
     Large(Box<LargeTab>),
+    /// Two texts side by side, with their differences.
+    Diff(Box<crate::diff_view::DiffTab>),
     Failed(String),
 }
 
@@ -56,10 +61,33 @@ pub struct View {
     pub max_vcols: usize,
     pub want_focus: bool,
     pub dragging: bool,
+    pub span_cache: Option<SpanCache>,
+    /// A column (block) selection: the corners as (line, visual column), and the selections
+    /// they made (the block is live only while the document's selections are these).
+    pub block: Option<((usize, usize), (usize, usize))>,
+    pub block_sels: Vec<Sel>,
+    pub block_drag: bool,
+}
+
+impl Default for View {
+    fn default() -> View {
+        View {
+            top: 0.0,
+            left_px: 0.0,
+            reveal: true,
+            max_vcols: 0,
+            want_focus: true,
+            dragging: false,
+            span_cache: None,
+            block: None,
+            block_sels: vec![],
+            block_drag: false,
+        }
+    }
 }
 
 pub struct SpanCache {
-    pub key: (u64, u64, usize, usize),
+    pub key: (u64, u64, usize, usize, usize),
     pub spans: Vec<Span>,
 }
 
@@ -71,13 +99,20 @@ pub struct TextTab {
     pub mixed_eol: bool,
     pub stamp: Option<Stamp>,
     pub view: View,
+    /// The second view of the same text (split view).
+    pub view2: View,
+    pub folds: Vec<Fold>,
+    /// (highlighter generation, text version) the folds were computed for.
+    pub folds_key: Option<(u64, u64)>,
+    pub fold_job: Option<Bg<((u64, u64), Vec<Fold>)>>,
+    pub hidden: Hidden,
+    pub mini: crate::minimap_view::MiniMap,
     pub notices: Vec<Notice>,
     pub save: Option<Bg<io::Result<Stamp>>>,
     pub save_progress: Arc<Progress>,
     /// `doc.version` of the last backup written.
     pub backup_version: u64,
     pub dirty_since: Option<Instant>,
-    pub span_cache: Option<SpanCache>,
     pub read_only: bool,
     pub pending_save: Option<(PathBuf, usize, u64)>,
 }
@@ -98,13 +133,18 @@ impl TextTab {
             eol: LineEnding::Lf,
             mixed_eol: false,
             stamp: None,
-            view: View { top: 0.0, left_px: 0.0, reveal: true, max_vcols: 0, want_focus: true, dragging: false },
+            view: View::default(),
+            view2: View { want_focus: false, ..View::default() },
+            folds: vec![],
+            folds_key: None,
+            fold_job: None,
+            hidden: Hidden::default(),
+            mini: Default::default(),
             notices: vec![],
             save: None,
             save_progress: Arc::new(Progress::default()),
             backup_version: 0,
             dirty_since: None,
-            span_cache: None,
             read_only: false,
             pending_save: None,
         }
@@ -123,6 +163,89 @@ impl TextTab {
 
     pub fn lang(&self) -> Option<Lang> {
         self.hl.lang()
+    }
+
+    /// Keep the fold ranges current: a worker computes them from the tree (or by indentation)
+    /// whenever the text or the tree is newer than the ranges it last delivered.
+    pub fn update_folds(&mut self, ctx: &egui::Context, tab_width: usize) {
+        if let Some(j) = self.fold_job.as_mut() {
+            if let Some((key, folds)) = j.poll() {
+                self.fold_job = None;
+                self.folds = folds;
+                self.folds_key = Some(key);
+            }
+        }
+        let key = (self.hl.generation, self.doc.version);
+        if self.fold_job.is_none() && self.folds_key != Some(key) && self.doc.line_count() <= 2_000_000 {
+            // (a text still being typed waits a moment: the next frame asks again)
+            let rope = self.doc.rope.clone();
+            let tree = self.hl.tree().cloned();
+            self.fold_job = Some(Bg::spawn(ctx, "folds", move |cancel| {
+                (key, axross_notepad_core::fold::compute(&rope, tree.as_ref(), tab_width, cancel))
+            }));
+        }
+        let lines: Vec<usize> =
+            self.doc.anchors.folded.iter().map(|&p| self.doc.rope.char_to_line(p.min(self.doc.len_chars()))).collect();
+        let mut lines = lines;
+        lines.sort_unstable();
+        lines.dedup();
+        self.hidden = Hidden::new(&self.folds, &lines);
+    }
+
+    /// Fold or unfold the fold that starts at `line`.
+    pub fn toggle_fold(&mut self, line: usize) {
+        let p = self.doc.rope.line_to_char(line.min(self.doc.line_count() - 1));
+        if let Some(i) = self.doc.anchors.folded.iter().position(|&x| x == p) {
+            self.doc.anchors.folded.remove(i);
+        } else if self.folds.binary_search_by_key(&line, |f| f.start).is_ok() {
+            self.doc.anchors.folded.push(p);
+            self.doc.anchors.folded.sort_unstable();
+            // a caret inside what is folded now goes to the line that stays
+            let f = self.folds[self.folds.binary_search_by_key(&line, |f| f.start).unwrap()];
+            let end_of_line = p + self.doc.line_len(line);
+            for s in &mut self.doc.sels {
+                let (l, _) = (self.doc.rope.char_to_line(s.head.min(self.doc.rope.len_chars())), 0);
+                if l > f.start && l <= f.hide_to {
+                    s.head = end_of_line;
+                    s.anchor = end_of_line;
+                }
+            }
+        }
+    }
+
+    pub fn fold_all(&mut self) {
+        let rope = &self.doc.rope;
+        let mut v: Vec<usize> = self.folds.iter().map(|f| rope.line_to_char(f.start)).collect();
+        v.sort_unstable();
+        v.dedup();
+        self.doc.anchors.folded = v;
+        let n = self.doc.len_chars();
+        for s in &mut self.doc.sels {
+            s.anchor = s.anchor.min(n);
+            s.head = s.head.min(n);
+        }
+        self.view.reveal = true;
+    }
+
+    pub fn unfold_all(&mut self) {
+        self.doc.anchors.folded.clear();
+    }
+
+    /// Open every fold that hides `line`.
+    pub fn reveal_line(&mut self, line: usize) {
+        while let Some(owner) = self.hidden.owner(line) {
+            let p = self.doc.rope.line_to_char(owner);
+            self.doc.anchors.folded.retain(|&x| x != p);
+            self.update_hidden_only();
+        }
+    }
+
+    fn update_hidden_only(&mut self) {
+        let mut lines: Vec<usize> =
+            self.doc.anchors.folded.iter().map(|&p| self.doc.rope.char_to_line(p.min(self.doc.len_chars()))).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        self.hidden = Hidden::new(&self.folds, &lines);
     }
 
     pub fn set_lang(&mut self, l: Option<Lang>) {
@@ -239,6 +362,22 @@ impl Drop for Loading {
     fn drop(&mut self) {
         self.progress.cancel.store(true, Ordering::Relaxed);
     }
+}
+
+/// Lines (0-based) of the folded-line anchors.
+pub fn folded_lines(doc: &Document) -> Vec<usize> {
+    let mut v: Vec<usize> = doc.anchors.folded.iter().map(|&p| doc.rope.char_to_line(p.min(doc.len_chars()))).collect();
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
+pub fn restore_anchors(doc: &mut Document, s: &TabState) {
+    let n = doc.line_count();
+    let len = doc.len_chars();
+    doc.anchors.bookmarks = s.bookmarks.iter().filter(|l| **l < n).map(|&l| doc.rope.line_to_char(l)).collect();
+    doc.anchors.marks = s.marks.iter().filter(|(a, b)| a < b && *b <= len).map(|&(a, b)| a..b).collect();
+    doc.anchors.folded = s.folded.iter().filter(|l| **l < n).map(|&l| doc.rope.line_to_char(l)).collect();
 }
 
 pub fn selection_state(doc: &Document) -> Vec<(usize, usize)> {

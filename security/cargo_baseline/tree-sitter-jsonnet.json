@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-jsonnet",
+ "versions": {
+  "0.1.1": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "1603b80089a575df6a7419447b5401a30e9607f435a012580e277955a8e1b7b3",
+     "bindings/rust/lib.rs": "3bf1663460e8ae551b6ac4e47e8cea9b62c7ae03bde606db9e6754fae1b7040f"
+    },
+    "files": 18,
+    "links": "",
+    "manifest": "5ae3197910d2721cdcf2c89e49d73fc63fef74ca981d1d3f7814d962a63c0ae0",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "4033ba556171e1cf060e45b4a6e16a780e31bcfdf391b03656990af32a089396",
+    "vcs": {
+     "git": {
+      "sha1": "2fe8d1b58c920e672551757a00860a14c71fdb9b"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "4033ba556171e1cf060e45b4a6e16a780e31bcfdf391b03656990af32a089396",
+    "crate_size": 40203,
+    "created_at": "2026-11-09T22:41:40.970468Z",
+    "description": "jsonnet and jrsonnet grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "CertainLach",
+    "repository": "https://github.com/deltarocks/tree-sitter-jrsonnet"
+   },
+   "name": "tree-sitter-jsonnet",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.1.1"
+  }
+ }
+}

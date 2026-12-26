@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-typst",
+ "versions": {
+  "0.1.3": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "37a91272b88c704c9d33a5b0725394227ef1af64f6ac5575525e04c8a8a3ed1b",
+     "bindings/rust/lib.rs": "ab8fb6d617366e46cf3265f4230e4b53b6646675f0d4690bb52ed6fe8cba0813"
+    },
+    "files": 21,
+    "links": "",
+    "manifest": "20c45a2593d56d4e2e8857bacafcd8fea5b2a87b0f413a4fdf7d2729fb10fb14",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 6
+    },
+    "proc_macro": false,
+    "sha256": "802644df1715b63e09ae4190376f4c60ef2c68c8279ff5f05fe72ad237b91209",
+    "vcs": {
+     "git": {
+      "sha1": "407d8f903c899de6b7b80b4b1668a1aa4e3ee301"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "802644df1715b63e09ae4190376f4c60ef2c68c8279ff5f05fe72ad237b91209",
+    "crate_size": 231490,
+    "created_at": "2026-11-25T12:37:31.907189Z",
+    "description": "Typst grammar for tree-sitter",
+    "license": "Apache-2.0",
+    "published_by": "forfudan",
+    "repository": "https://github.com/forfudan/tree-sitter-typst"
+   },
+   "name": "tree-sitter-typst",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.1.3"
+  }
+ }
+}

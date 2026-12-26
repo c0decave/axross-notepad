@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-make",
+ "versions": {
+  "1.1.1": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "4dce6d1c2d674f92e95dff7e9e135e6b2e4220483c8f90c7870959ebd03f97bd",
+     "bindings/rust/lib.rs": "fdfdb375b17494339fe4c385141a662f8b3f7d605ecde170941d5b03f5915dd3"
+    },
+    "files": 15,
+    "links": "",
+    "manifest": "07dbd9a4ea9f21096f06d8120407253e8d2c0dc62f7176948a840a9b2fd1a39f",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 4
+    },
+    "proc_macro": false,
+    "sha256": "c5998dc7cbcbdab19fae8aefef982bf2d6544513d8d2e69cc44aec4c63810104",
+    "vcs": {
+     "git": {
+      "sha1": "5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "c5998dc7cbcbdab19fae8aefef982bf2d6544513d8d2e69cc44aec4c63810104",
+    "crate_size": 81481,
+    "created_at": "2024-12-21T19:01:33.77515Z",
+    "description": "Makefile grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "amaanq",
+    "repository": "https://github.com/tree-sitter-grammars/tree-sitter-make"
+   },
+   "name": "tree-sitter-make",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "1.1.1"
+  }
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-objc",
+ "versions": {
+  "3.0.2": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "f9e34feb3d8f418619503bd94f556851f303bc9b62d7da00e957d9e4a5c87f2c",
+     "bindings/rust/lib.rs": "98f7bdf820659fc694b750a461b48ab15a609e50a39006e23097128c452b3ac6"
+    },
+    "files": 17,
+    "links": "",
+    "manifest": "c3a034df10e9e841b14ff2960bdcafcfcd308a8c39d42539df0346e118ce8888",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 4
+    },
+    "proc_macro": false,
+    "sha256": "9ca8bb556423fc176f0535e79d525f783a6684d3c9da81bf9d905303c129e1d2",
+    "vcs": {
+     "git": {
+      "sha1": "18802acf31d0b5c1c1d50bdbc9eb0e1636cab9ed"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "9ca8bb556423fc176f0535e79d525f783a6684d3c9da81bf9d905303c129e1d2",
+    "crate_size": 1532961,
+    "created_at": "2024-12-16T00:34:58.745471Z",
+    "description": "Objective-C grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "amaanq",
+    "repository": "https://github.com/tree-sitter-grammars/tree-sitter-objc"
+   },
+   "name": "tree-sitter-objc",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "3.0.2"
+  }
+ }
+}

@@ -21,11 +21,14 @@ mod detach;
 #[allow(dead_code, unsafe_code)]
 #[rustfmt::skip]
 mod diag;
+mod diff_view;
 mod editor;
 mod find;
 #[cfg(test)]
 mod gui_tests;
+mod minimap_view;
 mod picker;
+mod results;
 #[cfg(test)]
 mod shot;
 mod tab;

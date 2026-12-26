@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-embedded-template",
+ "versions": {
+  "0.25.0": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "19d9dd27fd10beea59bcd9cb07e67c5c5a9403d248f8ff213d3f0e6b8429e513",
+     "bindings/rust/lib.rs": "2ddf8bb5b7488871bcb122f5997acd5c321c714d66dbcc859717f6558649f1dd"
+    },
+    "files": 20,
+    "links": "",
+    "manifest": "b534ac3acc24689ba4d450a7f231515ed262d105cb857831d513d6f6d096ed86",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 4
+    },
+    "proc_macro": false,
+    "sha256": "833d528e8fcb4e49ddb04d4d6450ddb8ac08f282a58fec94ce981c9c5dbf7e3a",
+    "vcs": {
+     "git": {
+      "sha1": "c70c1de07dedd532089c0c90835c8ed9fa694f5c"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "833d528e8fcb4e49ddb04d4d6450ddb8ac08f282a58fec94ce981c9c5dbf7e3a",
+    "crate_size": 15549,
+    "created_at": "2025-08-29T00:40:36.155415Z",
+    "description": "Embedded Template (ERB, EJS) grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "maxbrunsfeld",
+    "repository": "https://github.com/tree-sitter/tree-sitter-embedded-template"
+   },
+   "name": "tree-sitter-embedded-template",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.25.0"
+  }
+ }
+}

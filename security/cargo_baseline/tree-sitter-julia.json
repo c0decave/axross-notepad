@@ -1,0 +1,51 @@
+{
+ "name": "tree-sitter-julia",
+ "versions": {
+  "0.23.1": {
+   "accepted_findings": [],
+   "archive": {
+    "build_scripts": {
+     "bindings/rust/build.rs": "7b3cd5e10406afdc48a502bcfcb8897c3568af4863c0e675eeb70b9ace8ac9d4",
+     "bindings/rust/lib.rs": "7a99b7804dce98fe97c5b9d04edc7b0e67fd5ce5f6a5f62d973f296fb6b35230"
+    },
+    "files": 16,
+    "links": "",
+    "manifest": "9913f643ed90d9af1ae3f8522cbb7e600e97797996cbcbce9b653d25e3dcf011",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {
+     "src": 5
+    },
+    "proc_macro": false,
+    "sha256": "4144731a178812ee867619b1e98b3b91e54c1652304b26e5ebe3175b701de323",
+    "vcs": {
+     "git": {
+      "sha1": "a8e1262997d5a45520a06cbe1b86c0737d507054"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "4144731a178812ee867619b1e98b3b91e54c1652304b26e5ebe3175b701de323",
+    "crate_size": 2634806,
+    "created_at": "2024-11-11T05:26:46.721496Z",
+    "description": "Julia grammar for tree-sitter",
+    "license": "MIT",
+    "published_by": "maxbrunsfeld",
+    "repository": "https://github.com/tree-sitter/tree-sitter-julia"
+   },
+   "name": "tree-sitter-julia",
+   "reviewed": {
+    "by": "c0decave/Claude Sonnet 5.5 (axross-notepad 2026-12-26 phase 2/3)",
+    "date": "2026-12-26",
+    "note": "MIT/Apache tree-sitter grammar: build.rs only compiles src/parser.c (+ scanner.c) with the cc crate (a TARGET/wasm32 env check at most), no network/process/fs/env use in the build script or the C sources (grep for system/popen/dlopen/socket/getenv/fopen/exec), Rust side is the LANGUAGE constant and include_str! query files; generated parser tables; grammar.js is the unexecuted DSL source (yara filesystem_write_executable hit on tree-sitter-elm is a text match in grammar.js)"
+   },
+   "scans": {
+    "capa": {},
+    "keys": [],
+    "yara": []
+   },
+   "version": "0.23.1"
+  }
+ }
+}
