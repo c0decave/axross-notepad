@@ -1,3 +1,4 @@
+#![allow(clippy::collapsible_if)]
 //! Random multi-cursor editing against a plain `Vec<char>` reference: every operation (typing,
 //! deleting, word delete, paste, Ctrl+D with wrap, column selections, line commands, macro
 //! replay, undo, redo, sliced undo) with unsorted, overlapping and out-of-range selections.

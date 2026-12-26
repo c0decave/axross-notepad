@@ -273,8 +273,9 @@ impl App {
             self.active = i;
             return;
         }
-        let title =
-            path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
+        let title = safe_title(
+            &path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string()),
+        );
         let id = restore.as_ref().map(|r| r.id).unwrap_or_else(|| self.alloc_id());
         let body = Body::Loading(start_load(
             &self.ctx,
@@ -336,7 +337,8 @@ impl App {
                         return;
                     }
                 }
-                self.tabs[i].title = o.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                self.tabs[i].title =
+                    safe_title(&o.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
                 self.tabs[i].path = Some(o.path.clone());
                 path = Some(o.path.clone());
             }
@@ -1733,6 +1735,22 @@ impl App {
             }
         }
     }
+}
+
+/// A file name for the tab strip: control characters (a newline would break the layout) and
+/// the bidi controls that reorder text become `?`.
+fn safe_title(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_control()
+                || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}')
+            {
+                '?'
+            } else {
+                c
+            }
+        })
+        .collect()
 }
 
 fn empty_loaded() -> loader::Loaded {

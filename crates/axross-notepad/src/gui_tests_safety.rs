@@ -286,10 +286,16 @@ fn more_cursors_without_the_keys_a_window_manager_takes() {
     let mut h = harness(&env, false);
     h.state_mut().new_tab();
     h.run_steps(2);
-    type_text_(&mut h, "aa\nbb\ncc");
+    for (i, l) in ["aa", "bb", "cc"].iter().enumerate() {
+        if i > 0 {
+            h.key_press(egui::Key::Enter);
+            h.step();
+        }
+        type_text_(&mut h, l);
+    }
     tt(&mut h).doc.sels = vec![axross_notepad_core::doc::Sel::caret(1)];
     tt(&mut h).view.want_focus = true;
-    h.run_steps(3);
+    h.run_steps(8);
     let m = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT | egui::Modifiers::ALT;
     h.key_press_modifiers(m, egui::Key::ArrowDown);
     h.step();

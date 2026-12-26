@@ -1,3 +1,4 @@
+#![allow(clippy::collapsible_if)]
 //! Hostile input for every grammar. The grammars are C scanners that run in a helper process:
 //! whatever a file does to one (a segfault, an endless loop, a quadratic blow-up), the test
 //! process must stay alive, every case must end (parsed, or switched off with a reason within a

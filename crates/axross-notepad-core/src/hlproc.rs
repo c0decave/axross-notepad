@@ -630,11 +630,7 @@ fn proxy_loop(p: Arc<Proxy>) {
                     let why = format!("syntax highlighting is not available ({e})");
                     match act {
                         Act::Job(j) => deliver(&g, j.id, Msg::Failed(why)),
-                        Act::Query(q) => {
-                            if q.reply.is_none() {
-                                deliver(&g, q.id, Msg::Failed(why));
-                            }
-                        }
+                        Act::Query(q) if q.reply.is_none() => deliver(&g, q.id, Msg::Failed(why)),
                         _ => {}
                     }
                     // (do not start a new process for every keystroke)
@@ -794,11 +790,7 @@ fn hlock(s: &HShared) -> MutexGuard<'_, HState> {
 fn read_requests(s: Arc<HShared>) {
     let stdin = std::io::stdin();
     let mut r = BufReader::with_capacity(1 << 16, stdin.lock());
-    loop {
-        let (tag, body) = match read_frame(&mut r, MAX_FRAME) {
-            Ok(Some(f)) => f,
-            _ => break,
-        };
+    while let Ok(Some((tag, body))) = read_frame(&mut r, MAX_FRAME) {
         let mut d = Dec { b: &body, p: 0 };
         let ok = (|| -> Option<()> {
             match tag {
