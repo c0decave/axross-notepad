@@ -56,12 +56,23 @@ The same list is in the app: **F1** or Help > Keyboard shortcuts. Notepad++'s ke
 | Ctrl+wheel, Ctrl +/-/0 | text size |
 | F1 | the shortcut list |
 
+## Known limits
+
+- Screen readers do not see the editor yet (the accessibility adapter has not passed the supply-chain gate, see [DESIGN](DESIGN.md)).
+- Windows single-instance hand-over uses an inbox folder (polling, up to about 100 ms), not a named pipe. Windows and macOS are compile-, clippy- and CI-test-checked; they were not run by hand.
+- "Undo replace" (replace in files) works until the window is closed. The journals stay 30 days or 2 GiB in `replace-backups/` and cannot be restored from the UI later. If a journal line cannot be written, the file is not replaced; if only the final line fails, the summary says undo will not work for that file.
+- Files with several hard links are written in place (not atomic); a crash can leave a half-written file next to a `.bak` copy. Undo of such a file after a crash offers the restore again.
+- A crash during a save can leave a hidden `.name.axn-*.tmp` beside the file; the next open or save in that folder removes those that are older than 10 minutes, are yours and are not in use.
+- A second start does not honour `--debug` or `--new-session`; separate windows (when the first does not answer) keep their own session, and unsaved text of an ended one is offered as "recovered" tabs.
+- Opening thousands of files at once queues them on 4 workers (more only when a share does not answer); a start forwards at most 10 000 files.
+- State of pre-release builds on macOS and Windows is copied once into the new folders at the first start (`.migrated-from-prerelease` marks it); the old folders stay.
+
 ## Where things are
 
 | What | Where |
 |---|---|
-| Session, backups | `$XDG_STATE_HOME/axross-notepad/` (`~/.local/state/axross-notepad/`): `session.json`, `backups/` |
-| Settings, saved macros | `$XDG_CONFIG_HOME/axross-notepad/settings.json`, `macros.json` |
+| Session, backups | Linux `$XDG_STATE_HOME/axross-notepad/` (`~/.local/state/axross-notepad/`), macOS `~/Library/Application Support/axross-notepad/`, Windows `%LOCALAPPDATA%\axross-notepad\`: `session.json`, `backups/` |
+| Settings, saved macros | Linux `$XDG_CONFIG_HOME/axross-notepad/`, macOS as above, Windows `%APPDATA%\axross-notepad\`: `settings.json`, `macros.json` |
 | Log, crash.log, dumps | the diag folder (`logs/` below the state folder); `kill -USR1 <pid>` dumps every thread |
 | A detached start's output | `detached.log` in the state folder |
 

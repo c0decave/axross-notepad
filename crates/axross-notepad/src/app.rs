@@ -748,11 +748,11 @@ impl App {
         self.persist = Some(Bg::spawn(&self.ctx, "persist", move |_| {
             for (id, rope) in backups {
                 if let Err(e) = store.write_backup(id, &rope) {
-                    log::error!("backup of tab {id}: {e}");
+                    log::error!("backup of tab {id}: {}", axross_notepad_core::esc(&e));
                 }
             }
             if let Err(e) = store.save_session(&snap) {
-                log::error!("session: {e}");
+                log::error!("session: {}", axross_notepad_core::esc(&e));
             }
             store.gc_backups(&keep);
         }));
@@ -844,7 +844,9 @@ impl App {
         let mut finished = vec![];
         for (i, t) in self.tabs.iter_mut().enumerate() {
             if let Body::Loading(l) = &mut t.body {
-                if let Some(r) = l.job.poll() {
+                if let Some(r) =
+                    l.job.poll_or(|| Err(std::io::Error::other("the file could not be opened (no thread to read it)")))
+                {
                     finished.push((i, r, l.restore.take()));
                 }
             }

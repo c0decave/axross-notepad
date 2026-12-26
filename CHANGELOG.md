@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - unreleased
+
+### Fix round 4 (confirmation review)
+- Orphaned `.name.axn-*.tmp` / `.axn-undo*` files of crashed saves are removed on the next open or save in that folder (exact names, plain files of this user, older than 10 minutes, a day when their process still lives; once per folder and run).
+- Replace in files: the undo journal is written before a file is touched (a failing journal means the file is not replaced); a failed final line says "no undo for this file" in the outcome and the summary; no partial safety copy is left; the previous undo stays offered until the new replace has written an entry; an undo of a restore that was cut short by a crash restores it instead of "edited since".
+- Opening many files uses 4 queued workers (up to 16 when one waits for 2 seconds); a thread that cannot start or a worker that fails shows an error on the tab, never "Loading" for ever.
+- macOS and Windows: state and settings of pre-release builds are copied once into the new folders (marker `.migrated-from-prerelease`).
+- Log lines: control characters of file names and errors are written out as escapes. Stranded-session recovery skips lock files younger than a minute.
+- CI: `cargo package --workspace --locked` (also offline) on Linux. README: Known limits.
 
 ### Fix round 3 (independent review 3)
 - Windows and macOS: clippy clean with `-D warnings`; instance tests use real absolute paths; state, backups and the inbox live in `%LOCALAPPDATA%\axross-notepad` (settings in `%APPDATA%`), on macOS in `~/Library/Application Support/axross-notepad`, on Linux in the XDG folders.

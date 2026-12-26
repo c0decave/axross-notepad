@@ -438,7 +438,7 @@ fn fail_inflight(p: &Proxy, epoch: u64, why: &str) {
         } else {
             format!("the highlighter helper stopped ({why})")
         };
-        log::warn!("highlighting: {reason}");
+        log::warn!("highlighting: {}", crate::sys::esc(&reason));
         if let Some(q) = f.qid {
             g.replies.remove(&q);
         }
@@ -481,7 +481,7 @@ fn spawn_helper(p: &Arc<Proxy>) -> Result<Conn, String> {
         cmd.creation_flags(0x0800_0000);
     }
     let mut child = cmd.spawn().map_err(|e| {
-        log::error!("highlighting: cannot start {}: {e}", exe.display());
+        log::error!("highlighting: cannot start {}: {}", crate::sys::esc(exe.display()), crate::sys::esc(&e));
         format!("cannot start {}: {e}", exe.display())
     })?;
     let mut stdin = child.stdin.take().ok_or("no pipe")?;

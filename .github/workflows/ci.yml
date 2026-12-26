@@ -110,6 +110,11 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo test --locked -p axross-notepad large_file -- --ignored --nocapture
       - run: cargo build --workspace --release --locked
+      - name: The crates package and the packages build (what crates.io would get)
+        if: runner.os == 'Linux'
+        run: |
+          cargo package --workspace --locked
+          cargo package --workspace --locked --offline
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: axross-notepad-${{ matrix.name }}

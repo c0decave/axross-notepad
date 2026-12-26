@@ -47,6 +47,6 @@ axross-notepad --install-desktop-entry   # add the application menu entry and ic
 More: [docs/README-full.md](docs/README-full.md) (features, shortcuts, files, tests) and
 [docs/DESIGN.md](docs/DESIGN.md) (architecture, dependencies, risks).
 
-Known gaps in this preview: screen readers do not see the editor yet (the platform adapter has not passed the supply-chain gate, see [DESIGN](docs/DESIGN.md)); the single-instance hand-over uses an inbox folder instead of a named pipe on Windows.
+Known limits (no screen-reader support yet, Windows hand-over by inbox folder, undo of a replace until the window closes, and more): [docs/README-full.md#known-limits](docs/README-full.md#known-limits).
 
 Licence: Apache-2.0. Notices of every crate, the grammars and the fonts: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

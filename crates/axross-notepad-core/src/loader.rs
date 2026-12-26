@@ -6,7 +6,7 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use ropey::{Rope, RopeBuilder};
 
@@ -144,6 +144,14 @@ fn cancelled() -> io::Error {
 }
 
 pub fn load(path: &Path, force: Option<Encoding>, progress: &Progress) -> io::Result<Loaded> {
+    let r = load_inner(path, force, progress);
+    if r.is_ok() {
+        sweep_orphans(path.parent());
+    }
+    r
+}
+
+fn load_inner(path: &Path, force: Option<Encoding>, progress: &Progress) -> io::Result<Loaded> {
     let (mut f, meta) = open_regular(path)?;
     progress.total.store(meta.len(), Ordering::Relaxed);
     let mut sample = vec![0u8; SAMPLE.min(meta.len() as usize)];
@@ -420,6 +428,89 @@ fn create_temp(dir: &Path, name: &str, existing: Option<&fs::Metadata>) -> io::R
     Err(last.unwrap_or_else(|| io::Error::other("no temporary name")))
 }
 
+/// Is `n` one of the temporary names this editor makes: `.NAME.axn-<pid>-<hex>.tmp` (a save, a
+/// safety copy) or `.NAME.axn-undo<pid>` (an undo)? Returns the pid.
+fn orphan_pid(n: &str) -> Option<u32> {
+    let rest = n.strip_prefix('.')?;
+    let i = rest.rfind(".axn-")?;
+    if i == 0 {
+        return None;
+    }
+    let tail = &rest[i + 5..];
+    if let Some(d) = tail.strip_prefix("undo") {
+        return (!d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).then(|| d.parse().ok()).flatten();
+    }
+    let body = tail.strip_suffix(".tmp")?;
+    let (pid, hex) = body.split_once('-')?;
+    let ok = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_hexdigit());
+    (pid.bytes().all(|b| b.is_ascii_digit()) && ok(pid) && ok(hex)).then(|| pid.parse().ok()).flatten()
+}
+
+fn pid_alive(pid: u32) -> bool {
+    if pid == std::process::id() {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    return Path::new(&format!("/proc/{pid}")).exists();
+    #[cfg(not(target_os = "linux"))]
+    return false;
+}
+
+const ORPHAN_AGE: Duration = Duration::from_secs(10 * 60);
+const ORPHAN_AGE_LIVE_PID: Duration = Duration::from_secs(24 * 3600);
+
+/// Remove the temporary files that crashed saves of this editor left in `dir`: exactly our names,
+/// plain files (never a link) of this user, not touched for 10 minutes, and (when the process
+/// that made it still lives) not for a day; one that is open elsewhere is kept by the system
+/// (Windows) or has a fresh time. Each folder is looked at once per run. Nothing else is touched.
+pub fn sweep_orphans(dir: Option<&Path>) {
+    static SEEN: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
+    let Some(dir) = dir.filter(|d| !d.as_os_str().is_empty()) else { return };
+    {
+        let Ok(mut seen) = SEEN.lock() else { return };
+        if seen.iter().any(|d| d == dir) {
+            return;
+        }
+        if seen.len() >= 256 {
+            seen.remove(0);
+        }
+        seen.push(dir.to_path_buf());
+    }
+    sweep_orphans_now(dir, ORPHAN_AGE, ORPHAN_AGE_LIVE_PID);
+}
+
+fn sweep_orphans_now(dir: &Path, age: Duration, age_live: Duration) -> usize {
+    let Ok(rd) = fs::read_dir(dir) else { return 0 };
+    let mut removed = 0;
+    for e in rd.flatten().take(200_000) {
+        let name = e.file_name();
+        let Some(pid) = name.to_str().and_then(orphan_pid) else { continue };
+        let Ok(m) = fs::symlink_metadata(e.path()) else { continue };
+        if !m.is_file() {
+            continue;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if m.uid() != crate::sys::effective_uid() {
+                continue;
+            }
+        }
+        let Some(old) = m.modified().ok().and_then(|t| SystemTime::now().duration_since(t).ok()) else { continue };
+        if old < age || (pid_alive(pid) && old < age_live) {
+            continue;
+        }
+        if fs::remove_file(e.path()).is_ok() {
+            log::info!(
+                "removed an orphaned temporary file of a crashed save: {}",
+                crate::sys::esc(name.to_string_lossy())
+            );
+            removed += 1;
+        }
+    }
+    removed
+}
+
 fn sync_dir(dir: &Path) {
     #[cfg(unix)]
     if let Ok(d) = File::open(dir) {
@@ -443,6 +534,21 @@ pub fn save(rope: &Rope, path: &Path, enc: Encoding, eol: LineEnding, progress: 
 /// of the old content that is put back if the write fails), the text is encoded before the
 /// old file is touched.
 pub fn save_checked(
+    rope: &Rope,
+    path: &Path,
+    enc: Encoding,
+    eol: LineEnding,
+    progress: &Progress,
+    opts: SaveOpts,
+) -> io::Result<Saved> {
+    let r = save_checked_inner(rope, path, enc, eol, progress, opts);
+    if r.is_ok() {
+        sweep_orphans(resolve_target(path).parent());
+    }
+    r
+}
+
+fn save_checked_inner(
     rope: &Rope,
     path: &Path,
     enc: Encoding,
@@ -930,6 +1036,49 @@ mod tests {
         save_checked(&r, &p, l.encoding, l.eol, &pr, SaveOpts { overwrite_readonly: true, expect: None }).unwrap();
         assert_eq!(fs::read_to_string(&p).unwrap(), "mine");
         assert_eq!(fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o444, "still read-only");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn orphaned_temp_files_of_crashed_saves_are_swept_and_nothing_else() {
+        let d = tmpdir("orphans");
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        let mk = |n: &str, aged: bool| {
+            let p = d.join(n);
+            fs::write(&p, "partial").unwrap();
+            if aged {
+                fs::OpenOptions::new().write(true).open(&p).unwrap().set_modified(old).unwrap();
+            }
+            p
+        };
+        // a pid that is surely not alive
+        let ours = [
+            mk(".a.txt.axn-4000000-1f3a0.tmp", true),
+            mk(".a.txt.bak.axn-4000000-1f3a1.tmp", true),
+            mk(".a.txt.axn-undo4000000", true),
+        ];
+        let keep = [
+            mk(".a.txt.axn-4000000-1f3a2.tmp", false), // too young
+            mk(".b.axn-undo", true),                   // not our number
+            mk(".a.txt.tmp", true),                    // not our pattern
+            mk("a.txt.axn-4000000-1f3a0.tmp", true),   // not hidden
+            mk(".x.axn-4000000-zz.tmp", true),         // not hex
+            mk("notes.txt", true),
+        ];
+        let live = mk(&format!(".l.axn-{}-ab.tmp", std::process::id()), true); // our own process
+        assert_eq!(sweep_orphans_now(&d, Duration::from_secs(600), Duration::from_secs(86400)), 3);
+        assert!(ours.iter().all(|p| !p.exists()));
+        assert!(keep.iter().all(|p| p.exists()));
+        assert!(live.exists());
+        #[cfg(unix)]
+        {
+            // a link with our name is never followed or removed
+            let target = mk("target.txt", true);
+            let l = d.join(".t.axn-4000000-ab.tmp");
+            std::os::unix::fs::symlink(&target, &l).unwrap();
+            assert_eq!(sweep_orphans_now(&d, Duration::from_secs(600), Duration::from_secs(86400)), 0);
+            assert!(l.exists() && target.exists());
+        }
         let _ = fs::remove_dir_all(&d);
     }
 }

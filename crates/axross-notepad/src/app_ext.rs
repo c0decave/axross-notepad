@@ -228,14 +228,12 @@ impl App {
             // a relative folder text such as "." or "src")
             let root = std::fs::canonicalize(expand_folder(self.results.fif.folder.trim())).ok();
             let safety = fif::Safety { root, backup_dir: Some(dir.clone()) };
-            self.results.fif.journal = Some(dir.clone());
-            self.results.fif.undo_changed = 0;
-            self.say(format!(
-                "Old versions of the changed files are kept in {}: \"Undo replace\" puts them back",
-                dir.display()
-            ));
             match fif::start_replace(disk, opts, template, safety, wake) {
-                Ok(j) => self.results.fif.replace_job = Some(j),
+                Ok(j) => {
+                    self.results.fif.replace_job = Some(j);
+                    self.results.fif.new_journal = Some(dir);
+                    self.results.fif.undo_changed = 0;
+                }
                 Err(e) => self.results.fif.error = Some(e),
             }
         }
@@ -268,7 +266,7 @@ impl App {
         }
         for (p, u) in &r {
             if let Undone::Failed(e) = u {
-                log::warn!("undo replace {}: {e}", p.display());
+                log::warn!("undo replace {}: {}", axross_notepad_core::esc(p.display()), axross_notepad_core::esc(e));
             }
         }
         // (nothing left to undo: the button goes)
@@ -295,10 +293,14 @@ impl App {
         let mut files = 0;
         let mut skipped = 0;
         let mut hits = 0;
+        let mut no_undo = 0;
         for g in &f.groups {
             match &g.outcome {
                 Some(o) if o.starts_with("replaced ") => {
                     files += 1;
+                    if o.contains("(no undo") {
+                        no_undo += 1;
+                    }
                     hits += o["replaced ".len()..]
                         .split_whitespace()
                         .next()
@@ -314,6 +316,11 @@ impl App {
                 "Replaced {hits} hits in {files} files{}",
                 if skipped > 0 { format!(", {skipped} not touched") } else { String::new() }
             );
+            if no_undo > 0 {
+                f.summary.push_str(&format!(
+                    ". Undo will not work for {no_undo} of them (the journal could not be written)"
+                ));
+            }
         }
     }
 
@@ -336,6 +343,7 @@ impl App {
         for (path, o) in got {
             let text = match o {
                 Outcome::Replaced(n) => format!("replaced {n}"),
+                Outcome::ReplacedNoUndo(n, e) => format!("replaced {n} (no undo for this file: {e})"),
                 Outcome::Changed => "changed since the search: not touched".into(),
                 Outcome::Skipped(s) => s,
                 Outcome::Failed(e) => format!("failed: {e}"),
@@ -345,8 +353,15 @@ impl App {
         if done {
             self.results.fif.replace_job = None;
             // (nothing was written: nothing to undo)
-            if self.results.fif.journal.as_ref().is_some_and(|d| !d.join("journal.jsonl").exists()) {
-                self.results.fif.journal = None;
+            // (the new journal is offered only when it has an entry; otherwise the old one stays)
+            if let Some(d) = self.results.fif.new_journal.take() {
+                if d.join("journal.jsonl").exists() {
+                    self.results.fif.journal = Some(d.clone());
+                    self.say(format!(
+                        "Old versions of the changed files are kept in {}: \"Undo replace\" puts them back",
+                        d.display()
+                    ));
+                }
             }
         }
         let undone = self.results.fif.undo_job.as_mut().and_then(|j| j.poll());

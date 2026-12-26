@@ -432,7 +432,7 @@ pub fn start_load(
 ) -> Loading {
     let progress = Arc::new(Progress::default());
     let (p, pr, c2) = (path.to_path_buf(), progress.clone(), ctx.clone());
-    let job = Bg::spawn(ctx, "load", move |_| {
+    let job = Bg::spawn_queued(ctx, move |_| {
         let canon = fs.canonicalize(&p).unwrap_or_else(|_| p.clone());
         let size = fs.len(&canon).unwrap_or(0);
         if size > large_over && fs.ascii_compatible(&canon) {

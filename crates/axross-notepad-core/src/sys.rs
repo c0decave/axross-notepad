@@ -169,3 +169,18 @@ mod tests {
         drop(v);
     }
 }
+
+/// `x` as text with every control character (ESC, newline, ...) written out as an escape, for log
+/// lines: a file name or an error that carries one must not forge a line or drive a terminal.
+pub fn esc(x: impl std::fmt::Display) -> String {
+    x.to_string().chars().map(|c| if c.is_control() { c.escape_default().to_string() } else { c.to_string() }).collect()
+}
+
+#[cfg(test)]
+mod esc_tests {
+    #[test]
+    fn control_characters_are_written_out() {
+        assert_eq!(super::esc("a\nb\x1b[31m\u{85}c\td"), "a\\nb\\u{1b}[31m\\u{85}c\\td");
+        assert_eq!(super::esc(std::path::Path::new("ok é.txt").display()), "ok é.txt");
+    }
+}

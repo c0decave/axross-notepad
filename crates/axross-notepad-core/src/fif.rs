@@ -477,6 +477,8 @@ pub struct FilePlan {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Replaced(usize),
+    /// Replaced, but the journal line could not be written: there is no undo for this file.
+    ReplacedNoUndo(usize, String),
     /// The file is not what was searched (changed since).
     Changed,
     Skipped(String),
@@ -559,6 +561,9 @@ struct JournalEntry {
     /// Hash of the old content (the copy) and of the content this replace wrote.
     before: u64,
     after: u64,
+    /// Written before the file is: `after` is not known yet (a kill between the two leaves only this).
+    #[serde(default)]
+    pending: bool,
 }
 
 const JOURNAL: &str = "journal.jsonl";
@@ -580,9 +585,13 @@ fn keep_copy(dir: &Path, path: &Path) -> io::Result<String> {
         std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
         match o.open(dir.join(&copy)) {
             Ok(mut f) => {
-                let mut src = File::open(path)?;
-                io::copy(&mut src, &mut f)?;
-                f.sync_all()?;
+                let r = File::open(path).and_then(|mut src| io::copy(&mut src, &mut f)).and_then(|_| f.sync_all());
+                if let Err(e) = r {
+                    // (no partial copy stays behind)
+                    drop(f);
+                    let _ = fs::remove_file(dir.join(&copy));
+                    return Err(e);
+                }
                 return Ok(copy);
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -592,11 +601,16 @@ fn keep_copy(dir: &Path, path: &Path) -> io::Result<String> {
     Err(io::Error::other("no free name for the copy"))
 }
 
-/// Note a replaced file in the journal (after the file was written).
-fn journal_add(dir: &Path, path: &Path, copy: &str) -> io::Result<()> {
+/// Note a file in the journal. Called twice per file: with `after: None` BEFORE the file is
+/// written (so a replace whose journal cannot be written never runs), and with the hash of
+/// what was written once it is.
+fn journal_add(dir: &Path, path: &Path, copy: &str, after: Option<u64>) -> io::Result<()> {
     let before = loader::hash_file(&dir.join(copy)).ok_or_else(|| io::Error::other("copy unreadable"))?;
-    let after = loader::hash_file(path).ok_or_else(|| io::Error::other("file unreadable"))?;
-    let e = JournalEntry { path: crate::instance::WirePath::of(path), copy: copy.to_owned(), before, after };
+    let (after, pending) = match after {
+        Some(a) => (a, false),
+        None => (0, true),
+    };
+    let e = JournalEntry { path: crate::instance::WirePath::of(path), copy: copy.to_owned(), before, after, pending };
     let mut line = serde_json::to_vec(&e).map_err(io::Error::other)?;
     line.push(b'\n');
     let mut idx = fs::OpenOptions::new().append(true).create(true).open(dir.join(JOURNAL))?;
@@ -655,16 +669,46 @@ fn restore_file(copy: &Path, path: &Path) -> io::Result<()> {
     r
 }
 
+/// Is the (shorter) file the first bytes of `copy`?
+fn is_prefix_of(file: &Path, copy: &Path) -> bool {
+    use std::io::Read;
+    let (Ok(mut a), Ok(mut b)) = (File::open(file), File::open(copy)) else { return false };
+    let (Ok(la), Ok(lb)) = (a.metadata().map(|m| m.len()), b.metadata().map(|m| m.len())) else { return false };
+    if la >= lb {
+        return false;
+    }
+    let (mut x, mut y) = ([0u8; 1 << 16], [0u8; 1 << 16]);
+    loop {
+        let n = match a.read(&mut x) {
+            Ok(n) => n,
+            Err(_) => return false,
+        };
+        if n == 0 {
+            return true;
+        }
+        if b.read_exact(&mut y[..n]).is_err() || x[..n] != y[..n] {
+            return false;
+        }
+    }
+}
+
 /// Put the old content back into every file of the replace journalled in `dir`, newest first.
 /// A file is only restored if it is still what the replace wrote (hash); one that was edited
 /// since is reported as [`Undone::Changed`] and left alone, unless `force`.
 pub fn undo_replace(dir: &Path, force: bool) -> Vec<(PathBuf, Undone)> {
     let Ok(text) = fs::read(dir.join(JOURNAL)) else { return vec![] };
-    let entries: Vec<(PathBuf, JournalEntry)> = text
-        .split(|b| *b == b'\n')
-        .filter_map(|l| serde_json::from_slice::<JournalEntry>(l).ok())
-        .filter_map(|e| Some((e.path.to_path()?, e)))
-        .collect();
+    let mut entries: Vec<(PathBuf, JournalEntry)> = vec![];
+    for l in text.split(|b| *b == b'\n') {
+        let Some((p, e)) = serde_json::from_slice::<JournalEntry>(l).ok().and_then(|e| Some((e.path.to_path()?, e)))
+        else {
+            continue;
+        };
+        // (the line written after the save replaces the one written before it)
+        match entries.iter_mut().find(|(_, o)| o.copy == e.copy) {
+            Some(slot) => *slot = (p, e),
+            None => entries.push((p, e)),
+        }
+    }
     let mut out = vec![];
     for (path, e) in entries.into_iter().rev() {
         let copy = dir.join(&e.copy);
@@ -675,7 +719,13 @@ pub fn undo_replace(dir: &Path, force: bool) -> Vec<(PathBuf, Undone)> {
             Undone::Same
         } else if now.is_none() && !force {
             Undone::Missing
-        } else if now.is_some() && now != Some(e.after) && !force {
+        } else if now.is_some() && is_prefix_of(&path, &copy) && !force {
+            // (an in-place restore that was cut short: what is there is the start of the old copy)
+            match restore_file(&copy, &path) {
+                Ok(()) => Undone::Restored,
+                Err(err) => Undone::Failed(err.to_string()),
+            }
+        } else if now.is_some() && (e.pending || now != Some(e.after)) && !force {
             Undone::Changed
         } else {
             match restore_file(&copy, &path) {
@@ -760,13 +810,22 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
             Ok(c) => Some(c),
             Err(e) => return Outcome::Failed(format!("no safety copy ({e}): not touched")),
         };
+        // (the journal first: with no way to undo, the file is not touched)
+        if let Some(c) = &copy {
+            if let Err(e) = journal_add(dir, &plan.path, c, None) {
+                let _ = fs::remove_file(dir.join(c));
+                return Outcome::Failed(format!("the undo journal cannot be written ({e}): not touched"));
+            }
+        }
     }
     let opts = loader::SaveOpts { overwrite_readonly: false, ..Default::default() };
     match loader::save_checked(&rope, &plan.path, t.encoding, t.eol, &Progress::default(), opts) {
-        Ok(_) => {
+        Ok(saved) => {
             if let (Some(dir), Some(c)) = (&safety.backup_dir, &copy) {
-                if let Err(e) = journal_add(dir, &plan.path, c) {
-                    log::warn!("replace journal: {e}");
+                let after = loader::hash_file(&plan.path).unwrap_or(saved.hash);
+                if let Err(e) = journal_add(dir, &plan.path, c, Some(after)) {
+                    log::warn!("replace journal: {}", crate::sys::esc(&e));
+                    return Outcome::ReplacedNoUndo(done, e.to_string());
                 }
             }
             Outcome::Replaced(done)
@@ -969,6 +1028,44 @@ mod tests {
         assert_eq!(get("b.txt"), Undone::Restored);
         assert_eq!(fs::read_to_string(&p[1]).unwrap(), "old b");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn no_journal_no_replace_and_a_cut_short_restore_is_restorable() {
+        let d = tmp("nojournal");
+        let root = d.join("root");
+        fs::create_dir_all(&root).unwrap();
+        let jd = d.join("journal/1");
+        // the journal file cannot be appended to (a folder is in its place)
+        fs::create_dir_all(jd.join(JOURNAL)).unwrap();
+        let safety = Safety { root: Some(root.clone()), backup_dir: Some(jd.clone()) };
+        let re = so("old").compile().unwrap();
+        let p = root.join("a.txt");
+        fs::write(&p, "old a").unwrap();
+        let plan = FilePlan { path: p.clone(), stamp: Stamp::of(&p).unwrap(), hits: vec![0..3] };
+        let o = replace_in_file(&plan, &re, "new", false, &safety);
+        assert!(matches!(o, Outcome::Failed(_)), "{o:?}");
+        assert_eq!(fs::read_to_string(&p).unwrap(), "old a");
+        // no partial copy is left in the journal folder
+        assert_eq!(fs::read_dir(&jd).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&d);
+
+        // a restore cut short (the file is the start of the old copy) is restored, not "edited since"
+        let d = tmp("cutshort");
+        let (jd, p) = journalled_replace(&d, &[("a.txt", "old a is long enough")]);
+        fs::write(&p[0], "old a is").unwrap();
+        assert_eq!(undo_replace(&jd, false)[0].1, Undone::Restored);
+        assert_eq!(fs::read_to_string(&p[0]).unwrap(), "old a is long enough");
+        // a pending line alone (killed between journal and save): edited-looking file waits for force
+        let d2 = tmp("pending");
+        let (jd2, p2) = journalled_replace(&d2, &[("b.txt", "old b")]);
+        let text = fs::read_to_string(jd2.join(JOURNAL)).unwrap().replace("\"pending\":false", "\"pending\":true");
+        fs::write(jd2.join(JOURNAL), text).unwrap();
+        fs::write(&p2[0], "new b, edited").unwrap();
+        assert_eq!(undo_replace(&jd2, false)[0].1, Undone::Changed);
+        assert_eq!(undo_replace(&jd2, true)[0].1, Undone::Restored);
+        let _ = fs::remove_dir_all(&d);
+        let _ = fs::remove_dir_all(&d2);
     }
 
     #[cfg(unix)]

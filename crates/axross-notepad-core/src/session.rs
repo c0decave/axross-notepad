@@ -163,6 +163,46 @@ pub fn user_dirs(os: Os, env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> (P
     }
 }
 
+/// The marker the migration leaves in the new state folder.
+pub const MIGRATED: &str = ".migrated-from-prerelease";
+
+/// Copy the state and settings of a pre-release build into the new places, once: only when the old
+/// folders exist and the new state folder has not been used yet (no marker, no files); nothing
+/// that exists is overwritten, links are skipped, the old folders stay as they are. Returns whether
+/// anything was copied.
+pub fn migrate_old_dirs(old: &(PathBuf, PathBuf), new: &(PathBuf, PathBuf)) -> io::Result<bool> {
+    if new.0.join(MIGRATED).exists() {
+        return Ok(false);
+    }
+    let used = fs::read_dir(&new.0).map(|mut r| r.next().is_some()).unwrap_or(false);
+    if used || (!old.0.is_dir() && !old.1.is_dir()) {
+        return Ok(false);
+    }
+    fs::create_dir_all(&new.0)?;
+    copy_tree(&old.0, &new.0, 0)?;
+    fs::create_dir_all(&new.1)?;
+    copy_tree(&old.1, &new.1, 0)?;
+    fs::write(new.0.join(MIGRATED), "copied once from the folders of a pre-release build\n")?;
+    Ok(true)
+}
+
+fn copy_tree(from: &Path, to: &Path, depth: u32) -> io::Result<()> {
+    if depth > 8 || !from.is_dir() {
+        return Ok(());
+    }
+    for e in fs::read_dir(from)?.flatten() {
+        let (src, dst) = (e.path(), to.join(e.file_name()));
+        let Ok(t) = e.file_type() else { continue };
+        if t.is_dir() {
+            fs::create_dir_all(&dst)?;
+            copy_tree(&src, &dst, depth + 1)?;
+        } else if t.is_file() && !dst.exists() {
+            fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
+}
+
 static TMP_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 impl Store {
@@ -172,7 +212,17 @@ impl Store {
 
     /// The folders of this user on this platform (see [`user_dirs`]).
     pub fn user() -> Store {
-        let (state, config) = user_dirs(Os::current(), &|k| std::env::var_os(k));
+        let env = |k: &str| std::env::var_os(k);
+        let (state, config) = user_dirs(Os::current(), &env);
+        if Os::current() != Os::Linux {
+            // (pre-release builds used the Linux places everywhere: found once, copied once)
+            let old = user_dirs(Os::Linux, &env);
+            if old.0 != state {
+                if let Err(e) = migrate_old_dirs(&old, &(state.clone(), config.clone())) {
+                    log::warn!("old state folders not migrated: {}", crate::sys::esc(e));
+                }
+            }
+        }
         Store::with_dirs(state, config)
     }
 
@@ -211,6 +261,17 @@ impl Store {
                 continue;
             }
             let lock = d.join(crate::instance::SEPARATE_LOCK);
+            // (a lock file made a moment ago: its owner may not have taken the lock yet; a dead one is found by a later start)
+            let young = |p: &Path| {
+                fs::metadata(p)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|a| a < Duration::from_secs(60))
+            };
+            if young(&lock) {
+                continue;
+            }
             let f = match fs::OpenOptions::new().read(true).write(true).open(&lock) {
                 Ok(f) => f,
                 // (no lock file: a folder that is just being made, unless it is old)
@@ -538,6 +599,41 @@ mod tests {
     }
 
     #[test]
+    fn old_state_is_copied_once_and_never_over_new_state() {
+        let d = std::env::temp_dir().join(format!("axn-sess-migrate-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let old = (d.join("old/state"), d.join("old/config"));
+        fs::create_dir_all(old.0.join("backups")).unwrap();
+        fs::create_dir_all(&old.1).unwrap();
+        fs::write(old.0.join("session.json"), "S").unwrap();
+        fs::write(old.0.join("backups/1"), "B").unwrap();
+        fs::write(old.1.join("settings.json"), "C").unwrap();
+        // macOS: one folder for both
+        let new = (d.join("new/app"), d.join("new/app"));
+        assert!(migrate_old_dirs(&old, &new).unwrap());
+        assert_eq!(fs::read_to_string(new.0.join("session.json")).unwrap(), "S");
+        assert_eq!(fs::read_to_string(new.0.join("backups/1")).unwrap(), "B");
+        assert_eq!(fs::read_to_string(new.0.join("settings.json")).unwrap(), "C");
+        assert!(new.0.join(MIGRATED).exists());
+        assert!(old.0.join("session.json").exists(), "the old folder stays");
+        // once: a later change of the new state is not overwritten, nothing is copied again
+        fs::write(new.0.join("session.json"), "NEW").unwrap();
+        fs::write(old.0.join("late.json"), "L").unwrap();
+        assert!(!migrate_old_dirs(&old, &new).unwrap());
+        assert_eq!(fs::read_to_string(new.0.join("session.json")).unwrap(), "NEW");
+        assert!(!new.0.join("late.json").exists());
+        // a new folder that is already in use is left alone
+        let used = (d.join("used/state"), d.join("used/config"));
+        fs::create_dir_all(&used.0).unwrap();
+        fs::write(used.0.join("session.json"), "MINE").unwrap();
+        assert!(!migrate_old_dirs(&old, &used).unwrap());
+        assert_eq!(fs::read_to_string(used.0.join("session.json")).unwrap(), "MINE");
+        // nothing old: nothing happens
+        assert!(!migrate_old_dirs(&(d.join("none/a"), d.join("none/b")), &(d.join("n2/a"), d.join("n2/b"))).unwrap());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn each_platform_keeps_its_state_where_it_belongs() {
         let base = std::env::temp_dir();
         let (h, l, a) = (base.join("h"), base.join("l"), base.join("a"));
@@ -569,6 +665,10 @@ mod tests {
         fs::create_dir_all(dead.join("backups")).unwrap();
         fs::write(dead.join("instance.lock"), "").unwrap();
         fs::write(dead.join("backups").join("5.txt"), "lost text").unwrap();
+        // (a lock file made a moment ago is not taken over: its owner may be starting)
+        assert!(main.stranded().is_empty());
+        let aged = std::time::SystemTime::now() - Duration::from_secs(3600);
+        fs::OpenOptions::new().write(true).open(dead.join("instance.lock")).unwrap().set_modified(aged).unwrap();
         let found = main.stranded();
         assert_eq!(found.len(), 1, "only the dead one");
         assert_eq!(found[0].dir, dead);

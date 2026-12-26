@@ -309,7 +309,10 @@ pub fn acquire(state: &Path, runtime: Option<&Path>, files: &[PathBuf], transpor
                     Ok((requests, shared, socket)) => Primary { _lock: lock, requests, shared, socket },
                     Err(e) => {
                         // (the lock is ours: the session is this process's; only the hand-over fails)
-                        log::warn!("single instance: cannot listen ({e}); later starts will run on their own");
+                        log::warn!(
+                            "single instance: cannot listen ({}); later starts will run on their own",
+                            crate::sys::esc(&e)
+                        );
                         no_listener(lock)
                     }
                 });
@@ -325,7 +328,10 @@ pub fn acquire(state: &Path, runtime: Option<&Path>, files: &[PathBuf], transpor
             Err(e) => last = e,
         }
         if Instant::now() >= deadline {
-            log::warn!("single instance: the running editor did not answer ({last}); separate session");
+            log::warn!(
+                "single instance: the running editor did not answer ({}); separate session",
+                crate::sys::esc(&last)
+            );
             return Role::Separate;
         }
         std::thread::sleep(Duration::from_millis(100));

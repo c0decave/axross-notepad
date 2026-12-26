@@ -88,6 +88,9 @@ pub struct Fif {
     pub replace_job: Option<fif::ReplaceJob>,
     /// The journal folder of the last replace over files on disk (its undo).
     pub journal: Option<PathBuf>,
+    /// The journal of the replace that is running: offered only once it has an entry
+    /// (the previous one stays offered until then).
+    pub new_journal: Option<PathBuf>,
     pub undo_job: Option<crate::bg::Bg<Vec<(PathBuf, fif::Undone)>>>,
     /// Files the last undo left alone because they were edited after the replace.
     pub undo_changed: usize,
@@ -123,6 +126,7 @@ impl Default for Fif {
             selected: None,
             replace_job: None,
             journal: None,
+            new_journal: None,
             undo_job: None,
             undo_changed: 0,
             armed: false,
