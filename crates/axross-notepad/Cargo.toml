@@ -28,4 +28,6 @@ png = "0.18.1"
 
 [dev-dependencies]
 egui_kittest = "0.37.0"
+# (the end-to-end clipboard check reads and writes the real clipboard: examples/clipboard_probe.rs)
+arboard = { version = "3.7.0", default-features = false }
 
