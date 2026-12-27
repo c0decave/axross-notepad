@@ -18,7 +18,7 @@ path = "src/main.rs"
 
 [dependencies]
 axross-notepad-core.workspace = true
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "x11", "wayland", "clipboard"] }
 egui = "0.37.0"
 log.workspace = true
 serde.workspace = true

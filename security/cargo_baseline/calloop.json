@@ -51,6 +51,60 @@
     ]
    },
    "version": "0.13.0"
+  },
+  "0.14.5": {
+   "accepted_findings": [
+    "yara|capability_process_spawn|src/loop_logic.rs|2e4b995c86984128",
+    "yara|capability_process_spawn|src/sources/stream.rs|7e4e0bcf95d6d5b1",
+    "yara|lolbas_net|.cirrus.yml|010e9963e1a6a826"
+   ],
+   "archive": {
+    "build_scripts": {},
+    "files": 36,
+    "links": "",
+    "manifest": "39d9b2461aa7414a62e994876243766cf9b1a3b60a3b04403aacd8a6af8d8795",
+    "native": {},
+    "native_profiles": {},
+    "native_sources": {},
+    "proc_macro": false,
+    "sha256": "43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e",
+    "vcs": {
+     "git": {
+      "sha1": "c0d9940eb4764e6a244f0ee46bc99e988f9d9b7c"
+     },
+     "path_in_vcs": ""
+    }
+   },
+   "crates_io": {
+    "checksum": "43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e",
+    "crate_size": 79025,
+    "created_at": "2026-10-01T22:59:02.11789Z",
+    "description": "A callback-based event loop",
+    "license": "MIT",
+    "published_by": "ids1024",
+    "repository": "https://github.com/Smithay/calloop",
+    "rust_version": "1.86.0"
+   },
+   "name": "calloop",
+   "reviewed": {
+    "by": "c0decave (reviewed by Claude Sonnet 5.5)",
+    "date": "2026-12-27",
+    "note": "Event-loop library (smithay), pulled in by eframe's clipboard feature via smithay-clipboard. Source diffed against reviewed 0.13.0: no build.rs, no proc-macro, no network or process spawning, no binaries; unsafe only for fd borrowing, signalfd and epoll registration."
+   },
+   "scans": {
+    "capa": {},
+    "keys": [
+     "yara|capability_process_spawn|src/loop_logic.rs|2e4b995c86984128",
+     "yara|capability_process_spawn|src/sources/stream.rs|7e4e0bcf95d6d5b1",
+     "yara|lolbas_net|.cirrus.yml|010e9963e1a6a826"
+    ],
+    "yara": [
+     "capability_network_lolbas:lolbas_net .cirrus.yml",
+     "capability_process_spawn:capability_process_spawn src/loop_logic.rs",
+     "capability_process_spawn:capability_process_spawn src/sources/stream.rs"
+    ]
+   },
+   "version": "0.14.5"
   }
  }
 }
