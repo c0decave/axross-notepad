@@ -102,6 +102,12 @@ jobs:
       - name: Copies of axross-shared files are as recorded (kit.lock)
         if: runner.os == 'Linux'
         run: python3 -I scripts/kit/kit_sync.py check
+      # (de, en, pl and es: every key in all four, the same placeholders, every plural form, no key unused in the
+      # source, no key used that no catalog has; the Rust side of it - glyphs, a scan for texts written in the
+      # code, the window at its default size in every language - runs with the tests below)
+      - name: Catalogs are complete in all four languages
+        if: runner.os == 'Linux'
+        run: python3 -I scripts/kit/check_catalogs.py --dir crates/axross-notepad/i18n --src crates/axross-notepad/src --allow crates/axross-notepad/i18n/allow.txt --strict
       - name: THIRD_PARTY_LICENSES.md lists every crate of Cargo.lock
         if: runner.os == 'Linux'
         run: python3 -I scripts/third_party_licenses.py check
