@@ -199,6 +199,7 @@ dependencies = [
  "tree-sitter-xml",
  "tree-sitter-yaml",
  "tree-sitter-zig",
+ "unicode-segmentation",
  "windows-sys 0.61.2",
 ]
 

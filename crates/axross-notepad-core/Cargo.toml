@@ -25,6 +25,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Secur
 [dependencies]
 ropey.workspace = true
 memchr.workspace = true
+unicode-segmentation = "1.13.3"
 regex.workspace = true
 encoding_rs.workspace = true
 tree-sitter.workspace = true

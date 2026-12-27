@@ -88,6 +88,20 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         ui.close();
                     }
                     ui.separator();
+                    let (can_cut, can_copy) = match app.tab().map(|t| &t.body) {
+                        Some(Body::Text(t)) => (!t.read_only, true),
+                        _ => (false, false),
+                    };
+                    if ui.add_enabled(can_cut, egui::Button::new("Cut               Ctrl+X")).clicked() {
+                        clip_request(app, ui, egui::ViewportCommand::RequestCut);
+                    }
+                    if ui.add_enabled(can_copy, egui::Button::new("Copy              Ctrl+C")).clicked() {
+                        clip_request(app, ui, egui::ViewportCommand::RequestCopy);
+                    }
+                    if ui.add_enabled(can_cut, egui::Button::new("Paste             Ctrl+V")).clicked() {
+                        clip_request(app, ui, egui::ViewportCommand::RequestPaste);
+                    }
+                    ui.separator();
                     if ui.button("Select all          Ctrl+A").clicked() {
                         if let Some(t) = app.text() {
                             t.doc.select_all();
@@ -1292,4 +1306,15 @@ fn shortcuts_table(ui: &mut Ui, p: &theme::Palette) {
             }
         }
     });
+}
+
+/// Cut, copy or paste from a menu: the window answers with the clipboard event on the next frame,
+/// and the text area (which gets the keyboard back) takes it.
+pub fn clip_request(app: &mut App, ui: &mut egui::Ui, cmd: egui::ViewportCommand) {
+    if let Some(t) = app.text() {
+        t.view.want_focus = true;
+    }
+    ui.ctx().send_viewport_cmd(cmd);
+    ui.ctx().request_repaint();
+    ui.close();
 }

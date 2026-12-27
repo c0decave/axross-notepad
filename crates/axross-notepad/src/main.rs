@@ -25,9 +25,12 @@ mod detach;
 mod diag;
 mod diff_view;
 mod editor;
+mod fallback_fonts;
 mod find;
 #[cfg(test)]
 mod gui_tests;
+#[cfg(test)]
+mod gui_tests_basics;
 #[cfg(test)]
 mod gui_tests_pro;
 #[cfg(test)]

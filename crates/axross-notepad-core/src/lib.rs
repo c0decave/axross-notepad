@@ -3,6 +3,7 @@
 #![allow(clippy::collapsible_if)]
 #![cfg_attr(test, allow(clippy::single_range_in_vec_init))]
 
+pub mod clip;
 pub mod cols;
 pub mod diff;
 pub mod doc;

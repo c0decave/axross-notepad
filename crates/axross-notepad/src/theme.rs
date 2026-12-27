@@ -293,6 +293,8 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
     ctx.set_style_of(egui::Theme::Dark, style(true));
     ctx.set_style_of(egui::Theme::Light, style(false));
     ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+    // (the text size is the app's own: Ctrl+plus/minus/0 and Ctrl+wheel change that, not the whole UI's scale)
+    ctx.options_mut(|o| o.zoom_with_keyboard = false);
 }
 
 /// A small label chip.

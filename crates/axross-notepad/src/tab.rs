@@ -75,6 +75,14 @@ pub struct View {
     pub block: Option<((usize, usize), (usize, usize))>,
     pub block_sels: Vec<Sel>,
     pub block_drag: bool,
+    /// The text of the last copy that had no selection (a whole line): it pastes as a line.
+    pub line_clip: Option<String>,
+    /// A middle click is down: where, and the PRIMARY selection the window read at that moment.
+    pub middle: Option<(egui::Pos2, Option<String>)>,
+    /// The selection last offered as the PRIMARY selection.
+    pub primary_sent: Option<Vec<Sel>>,
+    /// Where the text was drawn last: the text area, one cell's width, a line's height (tests aim the mouse with it).
+    pub last_geo: Option<(egui::Rect, f32, f32)>,
 }
 
 impl Default for View {
@@ -90,6 +98,10 @@ impl Default for View {
             block: None,
             block_sels: vec![],
             block_drag: false,
+            line_clip: None,
+            middle: None,
+            primary_sent: None,
+            last_geo: None,
         }
     }
 }
@@ -99,8 +111,18 @@ pub struct SpanCache {
     pub spans: Vec<Span>,
 }
 
+/// A big paste that goes in a slice a frame (one undo step at the end).
+pub struct PasteJob {
+    pub raw: String,
+    pub pos: usize,
+    pub marker: usize,
+    pub cleaner: axross_notepad_core::clip::PasteCleaner,
+    pub crlf: bool,
+}
+
 pub struct TextTab {
     pub doc: Document,
+    pub paste_job: Option<PasteJob>,
     pub hl: Highlighter,
     pub encoding: Encoding,
     pub eol: LineEnding,
@@ -148,6 +170,7 @@ impl TextTab {
         doc.auto_indent = s.auto_indent;
         TextTab {
             doc,
+            paste_job: None,
             hl,
             encoding: Encoding::UTF8,
             eol: LineEnding::Lf,

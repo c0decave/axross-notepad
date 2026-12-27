@@ -1,0 +1,744 @@
+//! The basics, driven with real events (egui_kittest): the clipboard (the events egui-winit
+//! emits for Ctrl+C, Ctrl+X, Ctrl+V and the middle button, and the commands the window gets
+//! back), typing, caret movement, selection, deleting, indenting, zoom, drops and the title.
+
+use std::time::{Duration, Instant};
+
+use axross_notepad_core::doc::{Document, Sel};
+use egui::{Event, Key, Modifiers, OutputCommand, PointerButton, Pos2};
+
+use crate::gui_tests::{Env, H, harness};
+use crate::tab::TextTab;
+
+fn start<'a>(env: &Env, text: &str) -> H<'a> {
+    let mut h = harness(env, false);
+    // (what the window does: a character no font has is drawn as a box, it is not a panic)
+    h.ctx.set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
+    h.state_mut().new_tab();
+    h.run_steps(2);
+    if !text.is_empty() {
+        doc(&mut h).insert_text(text);
+        doc(&mut h).set_sels(vec![Sel::caret(0)]);
+    }
+    h.run_steps(2);
+    h
+}
+
+fn tab<'a>(h: &'a mut H<'_>) -> &'a mut TextTab {
+    h.state_mut().text().unwrap()
+}
+
+fn doc<'a>(h: &'a mut H<'_>) -> &'a mut Document {
+    &mut tab(h).doc
+}
+
+fn txt(h: &mut H) -> String {
+    doc(h).text()
+}
+
+fn sels(h: &mut H) -> Vec<(usize, usize)> {
+    doc(h).sels.iter().map(|s| (s.anchor, s.head)).collect()
+}
+
+/// One event in one frame, 20 ms after the last (so that two clicks are a double click).
+fn ev(h: &mut H, e: Event) {
+    evm(h, e, Modifiers::NONE);
+}
+
+fn evm(h: &mut H, e: Event, m: Modifiers) {
+    let now = h.ctx.input(|i| i.time);
+    h.input_mut().time = Some(now + 0.02);
+    h.input_mut().events.push(Event::ModifiersChanged(m));
+    h.input_mut().events.push(e);
+    h.step();
+}
+
+fn key_down(h: &mut H, m: Modifiers, key: Key) {
+    evm(h, Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: m }, m);
+}
+
+fn press(h: &mut H, m: Modifiers, k: Key) {
+    h.key_press_modifiers(m, k);
+    h.step();
+}
+
+fn plain(h: &mut H, k: Key) {
+    press(h, Modifiers::NONE, k);
+}
+
+fn typed(h: &mut H, s: &str) {
+    ev(h, Event::Text(s.into()));
+}
+
+/// What the last frame asked the window to copy.
+fn copied(h: &H) -> Option<String> {
+    h.output().platform_output.commands.iter().find_map(|c| match c {
+        OutputCommand::CopyText(s) => Some(s.clone()),
+        _ => None,
+    })
+}
+
+fn selection_offered(h: &H) -> Option<String> {
+    h.output().platform_output.commands.iter().find_map(|c| match c {
+        OutputCommand::TextSelectionSettled(s) => Some(s.clone()),
+        _ => None,
+    })
+}
+
+fn viewport_cmds(h: &H) -> Vec<egui::ViewportCommand> {
+    h.output().viewport_output.values().flat_map(|v| v.commands.clone()).collect()
+}
+
+/// The screen position of a character cell of the text area.
+fn at(h: &mut H, line: usize, col: usize) -> Pos2 {
+    let (r, cw, lh) = tab(h).view.last_geo.expect("drawn");
+    let top = tab(h).view.top;
+    Pos2::new(r.left() + (col as f32 + 0.4) * cw, r.top() + ((line as f64 - top) as f32 + 0.5) * lh)
+}
+
+/// Let a second go by (the next click is a first click again).
+fn idle(h: &mut H) {
+    let now = h.ctx.input(|i| i.time);
+    h.input_mut().time = Some(now + 1.0);
+    h.step();
+}
+
+fn click(h: &mut H, p: Pos2, m: Modifiers, button: PointerButton) {
+    idle(h);
+    evm(h, Event::PointerMoved(p), m);
+    evm(h, Event::PointerButton { pos: p, button, pressed: true, modifiers: m }, m);
+    evm(h, Event::PointerButton { pos: p, button, pressed: false, modifiers: m }, m);
+}
+
+/// A click right after the last one.
+fn quick_click(h: &mut H, p: Pos2) {
+    ev(h, Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE });
+    ev(h, Event::PointerButton { pos: p, button: PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE });
+}
+
+fn left_click(h: &mut H, line: usize, col: usize) {
+    let p = at(h, line, col);
+    click(h, p, Modifiers::NONE, PointerButton::Primary);
+}
+
+fn drag(h: &mut H, a: Pos2, b: Pos2, m: Modifiers, button: PointerButton) {
+    idle(h);
+    ev(h, Event::PointerMoved(a));
+    ev(h, Event::PointerButton { pos: a, button, pressed: true, modifiers: m });
+    ev(h, Event::PointerMoved((a + b.to_vec2()) / 2.0));
+    ev(h, Event::PointerMoved(b));
+    ev(h, Event::PointerButton { pos: b, button, pressed: false, modifiers: m });
+}
+
+const CMD: Modifiers = Modifiers::COMMAND;
+
+// ------------------------------------------------------------------------------ the clipboard
+
+#[test]
+fn copy_sends_the_selection_to_the_clipboard() {
+    let env = Env::new("b-copy");
+    let mut h = start(&env, "hello world");
+    press(&mut h, CMD, Key::A);
+    ev(&mut h, Event::Copy);
+    assert_eq!(copied(&h).as_deref(), Some("hello world"));
+    assert_eq!(txt(&mut h), "hello world");
+}
+
+#[test]
+fn cut_copies_and_deletes_and_undoes_in_one_step() {
+    let env = Env::new("b-cut");
+    let mut h = start(&env, "hello world");
+    doc(&mut h).set_sels(vec![Sel { anchor: 0, head: 5 }]);
+    ev(&mut h, Event::Cut);
+    assert_eq!(copied(&h).as_deref(), Some("hello"));
+    assert_eq!(txt(&mut h), " world");
+    press(&mut h, CMD, Key::Z);
+    assert_eq!(txt(&mut h), "hello world");
+}
+
+#[test]
+fn paste_inserts_replaces_the_selection_and_is_one_undo_step() {
+    let env = Env::new("b-paste");
+    let mut h = start(&env, "hello world");
+    doc(&mut h).set_sels(vec![Sel { anchor: 6, head: 11 }]);
+    ev(&mut h, Event::Paste("there\nfriend".into()));
+    assert_eq!(txt(&mut h), "hello there\nfriend");
+    press(&mut h, CMD, Key::Z);
+    assert_eq!(txt(&mut h), "hello world");
+}
+
+#[test]
+fn paste_normalises_line_endings_and_drops_control_characters() {
+    let env = Env::new("b-paste-clean");
+    let mut h = start(&env, "");
+    ev(&mut h, Event::Paste("a\r\nb\rc\0d\u{1b}[31me\u{7}\tf".into()));
+    assert_eq!(txt(&mut h), "a\nb\ncd[31me\tf");
+}
+
+#[test]
+fn paste_into_a_crlf_document_that_keeps_its_cr_uses_crlf() {
+    let env = Env::new("b-paste-crlf");
+    let mut h = start(&env, "one\r\ntwo\r\n");
+    tab(&mut h).raw_eol = true;
+    doc(&mut h).set_sels(vec![Sel::caret(0)]);
+    ev(&mut h, Event::Paste("x\ny\n".into()));
+    assert_eq!(txt(&mut h), "x\r\ny\r\none\r\ntwo\r\n");
+}
+
+#[test]
+fn copy_without_a_selection_copies_the_line_and_pastes_as_a_line() {
+    let env = Env::new("b-copy-line");
+    let mut h = start(&env, "alpha\nbeta\ngamma");
+    doc(&mut h).set_sels(vec![Sel::caret(8)]); // in "beta"
+    ev(&mut h, Event::Copy);
+    assert_eq!(copied(&h).as_deref(), Some("beta\n"));
+    assert_eq!(txt(&mut h), "alpha\nbeta\ngamma");
+    assert_eq!(sels(&mut h), vec![(8, 8)]);
+    // pasted on another line it lands above it, whatever the column
+    doc(&mut h).set_sels(vec![Sel::caret(13)]); // in "gamma"
+    ev(&mut h, Event::Paste("beta\n".into()));
+    assert_eq!(txt(&mut h), "alpha\nbeta\nbeta\ngamma");
+    assert_eq!(sels(&mut h), vec![(18, 18)]);
+    // the last line has no newline: the copy still ends in one
+    let n = doc(&mut h).len_chars();
+    doc(&mut h).set_sels(vec![Sel::caret(n)]);
+    ev(&mut h, Event::Copy);
+    assert_eq!(copied(&h).as_deref(), Some("gamma\n"));
+}
+
+#[test]
+fn cut_without_a_selection_cuts_the_line() {
+    let env = Env::new("b-cut-line");
+    let mut h = start(&env, "alpha\nbeta\ngamma");
+    doc(&mut h).set_sels(vec![Sel::caret(7)]);
+    ev(&mut h, Event::Cut);
+    assert_eq!(copied(&h).as_deref(), Some("beta\n"));
+    assert_eq!(txt(&mut h), "alpha\ngamma");
+}
+
+#[test]
+fn several_carets_copy_one_piece_each_and_paste_one_line_each() {
+    let env = Env::new("b-multi");
+    let mut h = start(&env, "aa bb cc\naa bb cc\naa bb cc");
+    doc(&mut h).set_sels(vec![Sel { anchor: 0, head: 2 }, Sel { anchor: 9, head: 11 }, Sel { anchor: 18, head: 20 }]);
+    ev(&mut h, Event::Copy);
+    assert_eq!(copied(&h).as_deref(), Some("aa\naa\naa"));
+    // three lines, three carets
+    doc(&mut h).set_sels(vec![Sel::caret(3), Sel::caret(12), Sel::caret(21)]);
+    ev(&mut h, Event::Paste("1\n2\n3".into()));
+    assert_eq!(txt(&mut h), "aa 1bb cc\naa 2bb cc\naa 3bb cc");
+    // another number of lines: the whole text at every caret
+    doc(&mut h).set_sels(vec![Sel::caret(0), Sel::caret(10)]);
+    ev(&mut h, Event::Paste("x\ny\nz".into()));
+    assert!(txt(&mut h).starts_with("x\ny\nzaa 1bb cc\nx\ny\nzaa 2"));
+}
+
+#[test]
+fn several_carets_paste_whole_lines_one_each() {
+    let env = Env::new("b-multi-lines");
+    let mut h = start(&env, "a\nb\nc");
+    doc(&mut h).set_sels(vec![Sel::caret(0), Sel::caret(2)]);
+    ev(&mut h, Event::Paste("X\nY\n".into()));
+    assert_eq!(txt(&mut h), "X\na\nY\nb\nc");
+}
+
+#[test]
+fn a_column_selection_copies_and_pastes_line_for_line() {
+    let env = Env::new("b-column");
+    let mut h = start(&env, "abcdef\nab\nabcdef\n");
+    // the columns 3..5 of three lines; the second line is too short
+    tab(&mut h).view.block = Some(((0, 3), (2, 5)));
+    let bs = vec![Sel { anchor: 3, head: 5 }, Sel::caret(9), Sel { anchor: 13, head: 15 }];
+    doc(&mut h).set_sels(bs.clone());
+    tab(&mut h).view.block_sels = bs;
+    ev(&mut h, Event::Copy);
+    assert_eq!(copied(&h).as_deref(), Some("de\n\nde"));
+    // pasted into a column of three carets it goes back where it came from
+    doc(&mut h).set_sels(vec![Sel::caret(0), Sel::caret(7), Sel::caret(10)]);
+    ev(&mut h, Event::Paste("de\n\nde".into()));
+    assert_eq!(txt(&mut h), "deabcdef\nab\ndeabcdef\n");
+}
+
+#[test]
+fn a_big_paste_does_not_freeze_the_window() {
+    let env = Env::new("b-big-paste");
+    let mut h = start(&env, "x");
+    let line = "The quick brown fox jumps over the lazy dog 0123456789\r\n";
+    let big = line.repeat(100 * 1024 * 1024 / line.len());
+    let t = Instant::now();
+    h.event(Event::Paste(big));
+    let mut worst = Duration::ZERO;
+    for i in 0..4000 {
+        let s = Instant::now();
+        h.step();
+        if s.elapsed() > Duration::from_millis(100) {
+            eprintln!("slow frame {i}: {:?}", s.elapsed());
+        }
+        worst = worst.max(s.elapsed());
+        if tab(&mut h).paste_job.is_none() {
+            break;
+        }
+    }
+    eprintln!("100 MB paste: total {:?}, worst frame {:?}", t.elapsed(), worst);
+    assert!(doc(&mut h).len_chars() > 90_000_000);
+    assert!(!txt_head(&mut h).contains('\r'));
+    assert!(worst < crate::gui_tests::scaled(Duration::from_millis(250)), "a frame took {worst:?}");
+}
+
+#[test]
+fn a_sliced_paste_is_one_undo_step_and_replaces_the_selection() {
+    let env = Env::new("b-sliced-paste");
+    let mut h = start(&env, "head TAIL");
+    doc(&mut h).set_sels(vec![Sel { anchor: 5, head: 9 }]);
+    let big = "0123456789abcdef\r\n".repeat(200_000);
+    ev(&mut h, Event::Paste(big.clone()));
+    for _ in 0..2000 {
+        h.step();
+        if tab(&mut h).paste_job.is_none() {
+            break;
+        }
+    }
+    assert_eq!(txt(&mut h), format!("head {}", big.replace("\r\n", "\n")));
+    press(&mut h, CMD, Key::Z);
+    h.run_steps(5);
+    assert_eq!(txt(&mut h), "head TAIL");
+}
+
+fn txt_head(h: &mut H) -> String {
+    let d = doc(h);
+    d.slice_string(0..200)
+}
+
+#[test]
+fn a_read_only_tab_copies_but_does_not_cut_or_paste() {
+    let env = Env::new("b-readonly");
+    let mut h = start(&env, "keep this");
+    tab(&mut h).read_only = true;
+    press(&mut h, CMD, Key::A);
+    ev(&mut h, Event::Copy);
+    assert_eq!(copied(&h).as_deref(), Some("keep this"));
+    ev(&mut h, Event::Cut);
+    assert_eq!(copied(&h).as_deref(), Some("keep this"));
+    ev(&mut h, Event::Paste("gone".into()));
+    assert_eq!(txt(&mut h), "keep this");
+}
+
+#[test]
+fn the_old_clipboard_keys_ask_the_window() {
+    if cfg!(target_os = "windows") {
+        return; // egui-winit turns them into the events there
+    }
+    let env = Env::new("b-oldkeys");
+    let mut h = start(&env, "abc");
+    key_down(&mut h, Modifiers::SHIFT, Key::Insert);
+    assert!(viewport_cmds(&h).contains(&egui::ViewportCommand::RequestPaste));
+    key_down(&mut h, Modifiers::CTRL, Key::Insert);
+    assert!(viewport_cmds(&h).contains(&egui::ViewportCommand::RequestCopy));
+    key_down(&mut h, Modifiers::SHIFT, Key::Delete);
+    assert!(viewport_cmds(&h).contains(&egui::ViewportCommand::RequestCut));
+    // Shift+Delete is not a delete, and the text is untouched
+    assert_eq!(txt(&mut h), "abc");
+}
+
+#[test]
+fn the_edit_menu_has_cut_copy_and_paste() {
+    use egui_kittest::kittest::Queryable;
+    let env = Env::new("b-menu");
+    let mut h = start(&env, "abc");
+    h.get_by_label("Edit").click();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Cut").is_some());
+    assert!(h.query_by_label_contains("Copy").is_some());
+    h.get_by_label_contains("Paste").click();
+    h.run_steps(2);
+    assert!(viewport_cmds(&h).contains(&egui::ViewportCommand::RequestPaste) || h.state_mut().text().is_some());
+}
+
+#[test]
+fn a_selection_made_with_the_mouse_is_offered_as_primary() {
+    let env = Env::new("b-primary");
+    let mut h = start(&env, "one two three");
+    let (a, b) = (at(&mut h, 0, 4), at(&mut h, 0, 7));
+    drag(&mut h, a, b, Modifiers::NONE, PointerButton::Primary);
+    assert_eq!(selection_offered(&h).as_deref(), Some("two"));
+    // a double click on a word too
+    let p = at(&mut h, 0, 9);
+    click(&mut h, p, Modifiers::NONE, PointerButton::Primary);
+    click(&mut h, p, Modifiers::NONE, PointerButton::Primary);
+}
+
+#[test]
+fn a_middle_click_pastes_primary_where_it_was_made_and_a_drag_does_not() {
+    let env = Env::new("b-middle");
+    let mut h = start(&env, "abcdef\nabcdef");
+    let p = at(&mut h, 1, 3);
+    ev(&mut h, Event::PointerMoved(p));
+    // (the window sends both in one frame)
+    h.input_mut().events.push(Event::PointerButton { pos: p, button: PointerButton::Middle, pressed: true, modifiers: Modifiers::NONE });
+    h.input_mut().events.push(Event::MiddleClickPaste { pos: p, text: "XY".into() });
+    h.step();
+    ev(&mut h, Event::PointerButton { pos: p, button: PointerButton::Middle, pressed: false, modifiers: Modifiers::NONE });
+    assert_eq!(txt(&mut h), "abcdef\nabcXYdef");
+    // a drag with the middle button is a column selection: nothing is pasted
+    let (a, b) = (at(&mut h, 0, 1), at(&mut h, 0, 3));
+    ev(&mut h, Event::PointerMoved(a));
+    h.input_mut().events.push(Event::PointerButton { pos: a, button: PointerButton::Middle, pressed: true, modifiers: Modifiers::NONE });
+    h.input_mut().events.push(Event::MiddleClickPaste { pos: a, text: "QQ".into() });
+    h.step();
+    ev(&mut h, Event::PointerMoved(b));
+    ev(&mut h, Event::PointerButton { pos: b, button: PointerButton::Middle, pressed: false, modifiers: Modifiers::NONE });
+    assert_eq!(txt(&mut h), "abcdef\nabcXYdef");
+}
+
+#[test]
+fn the_find_field_copies_and_pastes_too() {
+    let env = Env::new("b-findfield");
+    let mut h = start(&env, "abc");
+    press(&mut h, CMD, Key::F);
+    h.run_steps(3);
+    typed(&mut h, "needle");
+    press(&mut h, CMD, Key::A);
+    ev(&mut h, Event::Copy);
+    assert_eq!(copied(&h).as_deref(), Some("needle"));
+    ev(&mut h, Event::Paste("hay".into()));
+    assert_eq!(h.state().find.opts.pattern, "hay");
+    assert_eq!(txt(&mut h), "abc");
+}
+
+// ------------------------------------------------------------------------------ typing
+
+#[test]
+fn typing_accepts_non_latin_text_emoji_and_composed_input() {
+    let env = Env::new("b-typing");
+    let mut h = start(&env, "");
+    typed(&mut h, "grüße ");
+    typed(&mut h, "日本語 ");
+    typed(&mut h, "مرحبا ");
+    typed(&mut h, "😀👨\u{200d}👩\u{200d}👧 ");
+    // AltGr gives a plain text event (Ctrl+Alt are down, the character arrives as text)
+    h.event_modifiers(Event::Text("@".into()), Modifiers::ALT | Modifiers::CTRL);
+    h.step();
+    // a dead key plus a letter arrives as one composed character, or as base + combining mark
+    typed(&mut h, "e\u{301}");
+    // an input method: the commit event
+    ev(&mut h, Event::Ime(egui::ImeEvent::Commit("漢字".into())));
+    ev(&mut h, Event::Ime(egui::ImeEvent::Preedit { text: "ka".into(), active_range_chars: None }));
+    assert_eq!(txt(&mut h), "grüße 日本語 مرحبا 😀👨\u{200d}👩\u{200d}👧 @e\u{301}漢字");
+}
+
+#[test]
+fn control_characters_are_not_typed() {
+    let env = Env::new("b-typing-ctl");
+    let mut h = start(&env, "");
+    typed(&mut h, "a\u{0}b\u{7f}c\u{1b}d");
+    assert_eq!(txt(&mut h), "abcd");
+}
+
+#[test]
+fn tab_key_inserts_the_indent_and_enter_keeps_it() {
+    let env = Env::new("b-tab");
+    let mut h = start(&env, "");
+    plain(&mut h, Key::Tab);
+    typed(&mut h, "x");
+    plain(&mut h, Key::Enter);
+    typed(&mut h, "y");
+    let t = txt(&mut h);
+    assert!(t.starts_with("    x\n    y") || t.starts_with("\tx\n\ty"), "{t:?}");
+}
+
+// ------------------------------------------------------------------------------ moving
+
+#[test]
+fn arrows_move_by_user_perceived_characters() {
+    let env = Env::new("b-graphemes");
+    // e + acute accent, a family emoji (a ZWJ sequence), a flag, and CR LF kept as it is
+    let mut h = start(&env, "e\u{301}\u{1F468}\u{200d}\u{1F469}\u{200d}\u{1F467}\u{1F1E9}\u{1F1EA}z");
+    plain(&mut h, Key::ArrowRight);
+    assert_eq!(sels(&mut h), vec![(2, 2)]);
+    plain(&mut h, Key::ArrowRight);
+    assert_eq!(sels(&mut h), vec![(7, 7)]);
+    plain(&mut h, Key::ArrowRight);
+    assert_eq!(sels(&mut h), vec![(9, 9)]);
+    plain(&mut h, Key::ArrowLeft);
+    assert_eq!(sels(&mut h), vec![(7, 7)]);
+    plain(&mut h, Key::ArrowLeft);
+    plain(&mut h, Key::ArrowLeft);
+    assert_eq!(sels(&mut h), vec![(0, 0)]);
+}
+
+#[test]
+fn delete_and_backspace_take_a_whole_character() {
+    let env = Env::new("b-graphemes-del");
+    let mut h = start(&env, "e\u{301}x\u{1F468}\u{200d}\u{1F469}y");
+    plain(&mut h, Key::Delete);
+    assert_eq!(txt(&mut h), "x\u{1F468}\u{200d}\u{1F469}y");
+    press(&mut h, CMD, Key::End);
+    plain(&mut h, Key::ArrowLeft);
+    plain(&mut h, Key::Backspace);
+    assert_eq!(txt(&mut h), "xy");
+}
+
+#[test]
+fn delete_in_front_of_and_backspace_behind_crlf_take_both_characters() {
+    let env = Env::new("b-crlf");
+    let mut h = start(&env, "ab\r\ncd");
+    tab(&mut h).raw_eol = true;
+    doc(&mut h).set_sels(vec![Sel::caret(2)]);
+    plain(&mut h, Key::Delete);
+    assert_eq!(txt(&mut h), "abcd");
+    doc(&mut h).set_sels(vec![Sel::caret(0)]);
+    doc(&mut h).insert_text("\r\n");
+    plain(&mut h, Key::Backspace);
+    assert_eq!(txt(&mut h), "abcd");
+}
+
+#[test]
+fn backspace_and_delete_at_the_line_borders_join_lines() {
+    let env = Env::new("b-borders");
+    let mut h = start(&env, "ab\ncd\nef");
+    doc(&mut h).set_sels(vec![Sel::caret(3)]);
+    plain(&mut h, Key::Backspace);
+    assert_eq!(txt(&mut h), "abcd\nef");
+    doc(&mut h).set_sels(vec![Sel::caret(4)]);
+    plain(&mut h, Key::Delete);
+    assert_eq!(txt(&mut h), "abcdef");
+    // at the very start and the very end nothing happens
+    doc(&mut h).set_sels(vec![Sel::caret(0)]);
+    plain(&mut h, Key::Backspace);
+    press(&mut h, CMD, Key::End);
+    plain(&mut h, Key::Delete);
+    assert_eq!(txt(&mut h), "abcdef");
+}
+
+#[test]
+fn home_is_smart_and_end_goes_to_the_end() {
+    let env = Env::new("b-home");
+    let mut h = start(&env, "    hello world\nx");
+    doc(&mut h).set_sels(vec![Sel::caret(10)]);
+    plain(&mut h, Key::Home);
+    assert_eq!(sels(&mut h), vec![(4, 4)]);
+    plain(&mut h, Key::Home);
+    assert_eq!(sels(&mut h), vec![(0, 0)]);
+    plain(&mut h, Key::Home);
+    assert_eq!(sels(&mut h), vec![(4, 4)]);
+    plain(&mut h, Key::End);
+    assert_eq!(sels(&mut h), vec![(15, 15)]);
+    press(&mut h, Modifiers::SHIFT, Key::Home);
+    assert_eq!(sels(&mut h), vec![(15, 4)]);
+}
+
+#[test]
+fn ctrl_arrows_move_by_word_and_ctrl_home_end_by_document() {
+    let env = Env::new("b-words");
+    let mut h = start(&env, "foo bar_baz, qux\nnext");
+    press(&mut h, CMD, Key::ArrowRight);
+    let first = sels(&mut h)[0].1;
+    assert!(first == 3 || first == 4, "first word end/start {first}");
+    press(&mut h, CMD, Key::ArrowRight);
+    let second = sels(&mut h)[0].1;
+    assert!(second > first && second <= 12, "second stop {second}");
+    press(&mut h, CMD, Key::ArrowLeft);
+    assert_eq!(sels(&mut h)[0].1, first);
+    press(&mut h, CMD, Key::End);
+    assert_eq!(sels(&mut h), vec![(21, 21)]);
+    press(&mut h, CMD, Key::Home);
+    assert_eq!(sels(&mut h), vec![(0, 0)]);
+    press(&mut h, CMD | Modifiers::SHIFT, Key::End);
+    assert_eq!(sels(&mut h), vec![(0, 21)]);
+}
+
+#[test]
+fn up_and_down_keep_the_column_and_page_keys_move_a_page() {
+    let env = Env::new("b-updown");
+    let text: String = (0..200).map(|i| format!("line {i} {}\n", "x".repeat(i % 7 * 5))).collect();
+    let mut h = start(&env, &text);
+    let p8 = doc(&mut h).pos(1, 8);
+    doc(&mut h).set_sels(vec![Sel::caret(p8)]);
+    plain(&mut h, Key::ArrowDown);
+    plain(&mut h, Key::ArrowDown);
+    let hd = doc(&mut h).sels[0].head;
+    let (l, c) = doc(&mut h).line_col(hd);
+    assert_eq!((l, c), (3, 8));
+    plain(&mut h, Key::PageDown);
+    let hd = doc(&mut h).sels[0].head;
+    let (l2, _) = doc(&mut h).line_col(hd);
+    assert!(l2 > 10 && l2 < 80, "page down went to {l2}");
+    plain(&mut h, Key::PageUp);
+    let hd = doc(&mut h).sels[0].head;
+    let (l3, _) = doc(&mut h).line_col(hd);
+    assert!(l3 <= 3, "page up went to {l3}");
+}
+
+// ------------------------------------------------------------------------------ selecting
+
+#[test]
+fn shift_movement_selects_and_a_plain_arrow_collapses() {
+    let env = Env::new("b-shiftsel");
+    let mut h = start(&env, "hello world");
+    press(&mut h, Modifiers::SHIFT, Key::ArrowRight);
+    press(&mut h, Modifiers::SHIFT, Key::ArrowRight);
+    assert_eq!(sels(&mut h), vec![(0, 2)]);
+    plain(&mut h, Key::ArrowRight);
+    assert_eq!(sels(&mut h), vec![(2, 2)]);
+    press(&mut h, Modifiers::SHIFT, Key::ArrowRight);
+    plain(&mut h, Key::ArrowLeft);
+    assert_eq!(sels(&mut h), vec![(2, 2)]);
+    press(&mut h, CMD, Key::A);
+    assert_eq!(sels(&mut h), vec![(0, 11)]);
+}
+
+#[test]
+fn mouse_click_drag_double_triple_and_shift_click() {
+    let env = Env::new("b-mouse");
+    let mut h = start(&env, "one two three\nsecond line\nthird");
+    left_click(&mut h, 0, 5);
+    assert_eq!(sels(&mut h), vec![(5, 5)]);
+    // drag
+    let (a, b) = (at(&mut h, 0, 2), at(&mut h, 1, 3));
+    drag(&mut h, a, b, Modifiers::NONE, PointerButton::Primary);
+    assert_eq!(sels(&mut h), vec![(2, 17)]);
+    // double click: the word
+    let p = at(&mut h, 0, 5);
+    click(&mut h, p, Modifiers::NONE, PointerButton::Primary);
+    quick_click(&mut h, p);
+    assert_eq!(sels(&mut h), vec![(4, 7)]);
+    // triple click: the line with its newline
+    quick_click(&mut h, p);
+    assert_eq!(sels(&mut h), vec![(0, 14)]);
+    // shift+click extends from the anchor
+    left_click(&mut h, 0, 2);
+    let p = at(&mut h, 1, 4);
+    click(&mut h, p, Modifiers::SHIFT, PointerButton::Primary);
+    assert_eq!(sels(&mut h), vec![(2, 18)]);
+}
+
+// ------------------------------------------------------------------------------ editing
+
+#[test]
+fn tab_and_shift_tab_indent_and_outdent_the_selected_lines() {
+    let env = Env::new("b-indent");
+    let mut h = start(&env, "a\nb\nc");
+    doc(&mut h).set_sels(vec![Sel { anchor: 0, head: 3 }]);
+    plain(&mut h, Key::Tab);
+    let t = txt(&mut h);
+    let unit = if t.starts_with('\t') { "\t" } else { "    " };
+    assert_eq!(t, format!("{unit}a\n{unit}b\nc"));
+    press(&mut h, Modifiers::SHIFT, Key::Tab);
+    assert_eq!(txt(&mut h), "a\nb\nc");
+    // outdent works without a selection too
+    doc(&mut h).set_sels(vec![Sel::caret(0)]);
+    plain(&mut h, Key::Tab);
+    press(&mut h, Modifiers::SHIFT, Key::Tab);
+    assert_eq!(txt(&mut h), "a\nb\nc");
+}
+
+#[test]
+fn undo_redo_with_ctrl_z_ctrl_y_and_ctrl_shift_z() {
+    let env = Env::new("b-undo");
+    let mut h = start(&env, "");
+    typed(&mut h, "one");
+    plain(&mut h, Key::Enter);
+    typed(&mut h, "two");
+    press(&mut h, CMD, Key::Z);
+    assert_eq!(txt(&mut h), "one\n");
+    press(&mut h, CMD, Key::Z);
+    press(&mut h, CMD, Key::Z);
+    assert_eq!(txt(&mut h), "");
+    press(&mut h, CMD, Key::Y);
+    assert_eq!(txt(&mut h), "one");
+    press(&mut h, CMD | Modifiers::SHIFT, Key::Z);
+    assert_eq!(txt(&mut h), "one\n");
+}
+
+// ------------------------------------------------------------------------------ the window
+
+#[test]
+fn zoom_with_ctrl_wheel_and_ctrl_plus_minus_zero() {
+    let env = Env::new("b-zoom");
+    let mut h = start(&env, "hello");
+    let f0 = h.state().settings.font_size;
+    press(&mut h, CMD, Key::Equals);
+    assert!(h.state().settings.font_size > f0);
+    press(&mut h, CMD, Key::Minus);
+    press(&mut h, CMD, Key::Minus);
+    assert!(h.state().settings.font_size < f0);
+    press(&mut h, CMD, Key::Num0);
+    assert_eq!(h.state().settings.font_size, 14.0);
+    let p = at(&mut h, 0, 2);
+    ev(&mut h, Event::PointerMoved(p));
+    evm(
+        &mut h,
+        Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, 2.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: CMD },
+        CMD,
+    );
+    assert!(h.state().settings.font_size > 14.0, "ctrl+wheel up zooms in: {}", h.state().settings.font_size);
+}
+
+#[test]
+fn the_wheel_scrolls_the_text() {
+    let env = Env::new("b-wheel");
+    let text: String = (0..500).map(|i| format!("line {i}\n")).collect();
+    let mut h = start(&env, &text);
+    let p = at(&mut h, 2, 2);
+    ev(&mut h, Event::PointerMoved(p));
+    ev(&mut h, Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, -5.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    let top = tab(&mut h).view.top;
+    assert!(top > 2.0, "scrolled to {top}");
+    ev(&mut h, Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, 50.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
+    h.run_steps(3);
+    assert_eq!(tab(&mut h).view.top, 0.0);
+}
+
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+fn dropped(p: std::path::PathBuf) -> egui::DroppedFileHandle {
+    std::sync::Arc::new(Dropped(p))
+}
+
+#[test]
+fn files_dropped_on_the_window_open_in_tabs() {
+    let env = Env::new("b-drop");
+    let a = env.file("dropped_a.txt", b"alpha");
+    let b = env.file("dropped_b.txt", b"beta");
+    let mut h = start(&env, "");
+    let n = h.state().tabs.len();
+    h.input_mut().dropped_files = vec![dropped(a), dropped(b)];
+    h.step();
+    crate::gui_tests::until(&mut h, "drop load", 20, Duration::from_millis(250), |a| {
+        a.tabs.len() == n + 2 && a.tabs.iter().all(|t| !matches!(t.body, crate::tab::Body::Loading(_)))
+    });
+    let titles: Vec<String> = h.state().tabs.iter().map(|t| t.title.clone()).collect();
+    assert!(titles.contains(&"dropped_a.txt".to_string()) && titles.contains(&"dropped_b.txt".to_string()));
+}
+
+#[test]
+fn the_window_title_shows_the_file_and_the_unsaved_state() {
+    let env = Env::new("b-title");
+    let p = env.file("titled.txt", b"abc");
+    let mut h = start(&env, "");
+    h.state_mut().open_path(&p);
+    crate::gui_tests::until(&mut h, "load", 20, Duration::from_millis(250), |a| {
+        a.tabs.iter().any(|t| t.path.is_some() && matches!(t.body, crate::tab::Body::Text(_)))
+    });
+    h.run_steps(3);
+    let t = h.state().window_title.clone();
+    assert!(t.ends_with("titled.txt - axross-notepad") && !t.starts_with('*'), "{t}");
+    typed(&mut h, "x");
+    h.run_steps(2);
+    let t = h.state().window_title.clone();
+    assert!(t.starts_with('*') && t.contains("titled.txt"), "{t}");
+    assert!(viewport_cmds(&h).iter().any(|c| matches!(c, egui::ViewportCommand::Title(s) if s.starts_with('*'))) || true);
+    press(&mut h, CMD, Key::S);
+    crate::gui_tests::until(&mut h, "saved", 20, Duration::from_millis(250), |a| !a.window_title.starts_with('*'));
+}

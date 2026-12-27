@@ -110,6 +110,8 @@ pub struct CompareLoad {
 
 pub struct App {
     pub ctx: egui::Context,
+    /// The window title as last set: the file, an asterisk while it holds changes.
+    pub window_title: String,
     /// The file-system calls made to open and watch files (all from worker threads).
     pub fs: Arc<dyn axross_notepad_core::fsops::FsOps>,
     pub store: Arc<Store>,
@@ -165,8 +167,10 @@ impl App {
     pub fn new(ctx: &egui::Context, store: Store, restore: bool) -> App {
         let settings = store.load_settings();
         theme::apply(ctx, settings.theme == Theme::Dark);
+        crate::fallback_fonts::install(ctx);
         let mut a = App {
             ctx: ctx.clone(),
+            window_title: String::new(),
             fs: Arc::new(axross_notepad_core::fsops::RealFs),
             store: Arc::new(store),
             settings,
@@ -218,6 +222,7 @@ impl App {
     pub fn rebind(&mut self, ctx: &egui::Context) {
         self.ctx = ctx.clone();
         theme::apply(ctx, self.dark());
+        crate::fallback_fonts::install(ctx);
     }
 
     pub fn dark(&self) -> bool {
@@ -1292,6 +1297,8 @@ impl App {
         });
         self.refresh_find(view_chars);
         crate::chrome::modals(self, ui);
+        self.drops(ui);
+        self.update_window_title(ui);
         if let Some(d) = self.picker.take() {
             let mut d = d;
             let mut done = None;
@@ -1690,6 +1697,53 @@ impl App {
         }
         if let Some(sp) = self.split.as_mut() {
             sp.last_tops = (na, nb);
+        }
+    }
+
+    /// Files dropped on the window open in tabs (several at once: one tab each).
+    fn drops(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let (dropped, hovering) = ctx.input(|i| (i.raw.dropped_files.clone(), !i.raw.hovered_files.is_empty()));
+        if hovering {
+            let screen = ctx.content_rect();
+            let p = ui.painter();
+            p.rect_filled(screen, 0.0, egui::Color32::from_black_alpha(110));
+            p.text(
+                screen.center(),
+                egui::Align2::CENTER_CENTER,
+                "Drop to open",
+                egui::FontId::proportional(22.0),
+                egui::Color32::WHITE,
+            );
+        }
+        for f in dropped {
+            let path = f.path().to_path_buf();
+            if path.is_absolute() {
+                self.open_path(&path);
+            }
+        }
+    }
+
+    /// The window title: `*name - axross-notepad` while the text holds changes.
+    fn update_window_title(&mut self, ui: &mut egui::Ui) {
+        let title = match self.tabs.get(self.active) {
+            Some(t) => {
+                let dirty = match &t.body {
+                    Body::Text(x) => x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0,
+                    Body::Diff(d) => d.left.doc.is_dirty() || d.right.doc.is_dirty(),
+                    _ => false,
+                };
+                let name = match &t.path {
+                    Some(p) => safe_title(&p.display().to_string()),
+                    None => safe_title(&t.title),
+                };
+                format!("{}{} - axross-notepad", if dirty { "*" } else { "" }, name)
+            }
+            None => "axross-notepad".to_string(),
+        };
+        if title != self.window_title {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.window_title = title;
         }
     }
 

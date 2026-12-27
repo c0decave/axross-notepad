@@ -736,13 +736,23 @@ impl Document {
             return;
         }
         // one piece of text per cursor when the paste has as many lines as there are cursors
-        let lines: Vec<&str> = text.split('\n').collect();
-        let per_cursor = self.sels.len() > 1 && lines.len() == self.sels.len();
+        // (a text of whole lines, ending in a newline, gives each cursor its line with the newline)
+        let n = self.sels.len();
+        let mut pieces: Vec<String> = vec![];
+        if n > 1 {
+            let lines: Vec<&str> = text.split('\n').collect();
+            if lines.len() == n {
+                pieces = lines.iter().map(|l| l.to_string()).collect();
+            } else if lines.len() == n + 1 && lines[n].is_empty() {
+                pieces = lines[..n].iter().map(|l| format!("{l}\n")).collect();
+            }
+        }
+        let per_cursor = !pieces.is_empty();
         let edits = self
             .sels
             .iter()
             .enumerate()
-            .map(|(i, s)| (s.range(), if per_cursor { lines[i].to_string() } else { text.to_string() }))
+            .map(|(i, s)| (s.range(), if per_cursor { std::mem::take(&mut pieces[i]) } else { text.to_string() }))
             .collect();
         let kind = if text.chars().count() == 1 && text != "\n" { Kind::Typing } else { Kind::Other };
         self.apply(edits, kind, None);
@@ -784,7 +794,7 @@ impl Document {
                             return Some((s.head - back..s.head, String::new()));
                         }
                     }
-                    Some((s.head - 1..s.head, String::new()))
+                    Some((self.prev_grapheme(s.head)..s.head, String::new()))
                 } else {
                     None
                 }
@@ -803,7 +813,7 @@ impl Document {
                 if !s.is_empty() {
                     Some((s.range(), String::new()))
                 } else if s.head < n {
-                    Some((s.head..s.head + 1, String::new()))
+                    Some((s.head..self.next_grapheme(s.head), String::new()))
                 } else {
                     None
                 }
@@ -1110,6 +1120,48 @@ impl Document {
         a..b
     }
 
+    /// Where the user-perceived character (a grapheme cluster: a letter with its accents, an emoji
+    /// sequence, a flag, CR LF) that ends at or before `pos` begins. Looks at a bounded window.
+    pub fn prev_grapheme(&self, pos: usize) -> usize {
+        let pos = pos.min(self.len_chars());
+        if pos == 0 {
+            return 0;
+        }
+        self.cluster_bounds(pos).0
+    }
+
+    /// Where the cluster that starts at or after `pos` ends.
+    pub fn next_grapheme(&self, pos: usize) -> usize {
+        let n = self.len_chars();
+        if pos >= n {
+            return n;
+        }
+        self.cluster_bounds(pos).1
+    }
+
+    /// (the last cluster boundary before `pos`, the first after it).
+    fn cluster_bounds(&self, pos: usize) -> (usize, usize) {
+        use unicode_segmentation::UnicodeSegmentation;
+        const WINDOW: usize = 48;
+        let n = self.len_chars();
+        let from = pos.saturating_sub(WINDOW);
+        let to = (pos + WINDOW).min(n);
+        let s = self.slice_string(from..to);
+        let (mut prev, mut next) = (from, to);
+        let mut chars = 0;
+        for (_, g) in s.grapheme_indices(true) {
+            let start = from + chars;
+            chars += g.chars().count();
+            if start < pos {
+                prev = start;
+            }
+            if start + g.chars().count() > pos && next == to {
+                next = start + g.chars().count();
+            }
+        }
+        (prev, next)
+    }
+
     pub fn move_sels(&mut self, m: Motion, extend: bool, page: usize) {
         self.ensure_normal();
         let keep_goal = matches!(m, Motion::Up | Motion::Down | Motion::PageUp | Motion::PageDown);
@@ -1123,8 +1175,8 @@ impl Document {
             let target = match m {
                 Motion::Left if !extend && !s.is_empty() => s.start(),
                 Motion::Right if !extend && !s.is_empty() => s.end(),
-                Motion::Left => h.saturating_sub(1),
-                Motion::Right => (h + 1).min(self.len_chars()),
+                Motion::Left => self.prev_grapheme(h),
+                Motion::Right => self.next_grapheme(h),
                 Motion::WordLeft => self.word_left(h),
                 Motion::WordRight => self.word_right(h),
                 Motion::Up | Motion::Down | Motion::PageUp | Motion::PageDown => {
@@ -1167,6 +1219,13 @@ impl Document {
     pub fn selected_text(&self) -> String {
         let parts: Vec<String> =
             self.sels.iter().filter(|s| !s.is_empty()).map(|s| self.slice_string(s.range())).collect();
+        parts.join("\n")
+    }
+
+    /// Like [`Self::selected_text`], but an empty selection gives an empty line: the pieces stay
+    /// in step with the carets (a column selection over short lines).
+    pub fn selected_text_per_selection(&self) -> String {
+        let parts: Vec<String> = self.sels.iter().map(|s| self.slice_string(s.range())).collect();
         parts.join("\n")
     }
 

@@ -16,6 +16,7 @@ use egui::{
     Align2, Color32, CornerRadius, Event, FontId, Key, Modifiers, PointerButton, Pos2, Rect, Sense, Stroke, Ui, vec2,
 };
 
+use crate::tab::PasteJob;
 use crate::tab::{LargeTab, SpanCache, TextTab};
 use crate::theme;
 
@@ -217,9 +218,10 @@ fn scrollbars(
 fn wheel(ui: &Ui, rect: Rect, m: &Metrics, top: &mut f64, left: &mut f32, hidden: &Hidden, lines: usize) -> f32 {
     let mut zoom = 0.0;
     if ui.rect_contains_pointer(rect) {
-        let (d, ctrl) = ui.input(|i| (i.smooth_scroll_delta, i.modifiers.command));
-        if ctrl {
-            zoom = d.y.signum() * if d.y.abs() > 0.5 { 1.0 } else { 0.0 };
+        // (egui turns Ctrl+wheel and a pinch into a zoom factor and leaves no scroll)
+        let (d, z) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
+        if (z - 1.0).abs() > 1e-4 {
+            zoom = if z > 1.0 { 1.0 } else { -1.0 };
         } else {
             *top = scroll_rows(*top, -(d.y / m.lh) as f64, hidden, lines);
             *left -= d.x;
@@ -317,6 +319,19 @@ fn paint_cells(
             next_v = c.v + c.w;
             continue;
         }
+        if (c.ch as u32) < 0x20 || c.ch as u32 == 0x7F {
+            // a control character (a CR kept in a text, a NUL of a binary file): its name, small
+            flush(&mut run, run_v, run_class);
+            painter.text(
+                egui::pos2(x_of(c.v) + m.cw / 2.0, y + m.row_h / 2.0),
+                Align2::CENTER_CENTER,
+                control_name(c.ch),
+                FontId::monospace(m.font.size * 0.32),
+                syn.whitespace,
+            );
+            next_v = c.v + c.w;
+            continue;
+        }
         if simple && !run.is_empty() && class == run_class && c.v == next_v {
             run.push(shown(c.ch));
         } else {
@@ -343,13 +358,21 @@ fn paint_cells(
 
 // ------------------------------------------------------------------------ the text editor
 
-/// A control character (a CR kept in a text, a NUL of a binary file) is drawn as its symbol.
-fn shown(c: char) -> char {
+/// The name of a control character, three letters (drawn small in its cell).
+fn control_name(c: char) -> &'static str {
+    const N: [&str; 32] = [
+        "NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "BEL", "BS", "HT", "LF", "VT", "FF", "CR", "SO", "SI", "DLE",
+        "DC1", "DC2", "DC3", "DC4", "NAK", "SYN", "ETB", "CAN", "EM", "SUB", "ESC", "FS", "GS", "RS", "US",
+    ];
     match c as u32 {
-        n @ 0..=0x1F if c != '\t' => char::from_u32(0x2400 + n).unwrap_or(c),
-        0x7F => '\u{2421}',
-        _ => c,
+        n @ 0..=0x1F => N[n as usize],
+        0x7F => "DEL",
+        _ => "?",
     }
+}
+
+fn shown(c: char) -> char {
+    c
 }
 
 /// The first visible line of the view and the fraction of it that is scrolled off.
@@ -404,6 +427,31 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     let mm_w = if cx.s.minimap && rect.width() > 360.0 { crate::minimap_view::PANEL_W } else { 0.0 };
     let g = geo(rect, &m, t.doc.line_count() as u64, cx.s.line_numbers, true, mm_w);
     ui.painter().rect_filled(rect, 0.0, ground);
+    t.view.last_geo = Some((g.text, m.cw, m.lh));
+    resp.context_menu(|ui| {
+        let ro = t.read_only;
+        let mut ask = None;
+        if ui.add_enabled(!ro, egui::Button::new("Cut      Ctrl+X")).clicked() {
+            ask = Some(egui::ViewportCommand::RequestCut);
+        }
+        if ui.button("Copy     Ctrl+C").clicked() {
+            ask = Some(egui::ViewportCommand::RequestCopy);
+        }
+        if ui.add_enabled(!ro, egui::Button::new("Paste    Ctrl+V")).clicked() {
+            ask = Some(egui::ViewportCommand::RequestPaste);
+        }
+        ui.separator();
+        if ui.button("Select all  Ctrl+A").clicked() {
+            t.doc.select_all();
+            ui.close();
+        }
+        if let Some(c) = ask {
+            t.view.want_focus = true;
+            ui.ctx().send_viewport_cmd(c);
+            ui.ctx().request_repaint();
+            ui.close();
+        }
+    });
     t.update_folds(ui.ctx(), tab);
     if t.view.want_focus && !cx.keyboard_elsewhere {
         resp.request_focus();
@@ -450,8 +498,21 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
 
     // ---- input
     let mut keyed = false;
-    if focused && !t.read_only {
-        keyed = handle_events(ui, t, cx, &m, &g, &mut out);
+    if t.paste_job.is_some() {
+        if step_paste(t, SLICE_BUDGET) {
+            ui.ctx().request_repaint();
+        }
+        out.edited = true;
+        keyed = true;
+    }
+    if focused && !t.read_only && t.paste_job.is_some() {
+        // (the keys wait for the paste; Escape gives it up)
+        if ui.input(|i| i.key_pressed(Key::Escape)) {
+            t.doc.end_batch(t.paste_job.take().map(|j| j.marker).unwrap_or(0));
+            t.after_edit();
+        }
+    } else if focused && !t.read_only {
+        keyed |= handle_events(ui, t, cx, &m, &g, &mut out);
     } else if focused {
         keyed = handle_read_only(ui, t, &mut out);
     }
@@ -762,7 +823,81 @@ fn pos_at(t: &TextTab, m: &Metrics, g: &Geo, tab: usize, pos: Pos2) -> (usize, (
     (t.doc.rope.line_to_char(l) + col.min(t.doc.line_len(l)), (l, vx))
 }
 
+/// The mouse: caret, selection, column selection; a middle click pastes the PRIMARY selection;
+/// a selection made with the mouse is offered as the PRIMARY selection (X11 and Wayland).
 fn mouse(
+    ui: &mut Ui,
+    resp: &egui::Response,
+    t: &mut TextTab,
+    m: &Metrics,
+    g: &Geo,
+    tab: usize,
+    wm_safe: bool,
+    out: &mut Out,
+) {
+    let (mid_pressed, mid_released, primary_released, dbl, tri, pos, pasted) = ui.input(|i| {
+        (
+            i.pointer.button_pressed(PointerButton::Middle),
+            i.pointer.button_released(PointerButton::Middle),
+            i.pointer.button_released(PointerButton::Primary),
+            i.pointer.button_double_clicked(PointerButton::Primary),
+            i.pointer.button_triple_clicked(PointerButton::Primary),
+            i.pointer.interact_pos(),
+            i.events.iter().find_map(|e| match e {
+                Event::MiddleClickPaste { text, .. } => Some(text.clone()),
+                _ => None,
+            }),
+        )
+    });
+    if mid_pressed && resp.hovered() {
+        if let Some(p) = pos {
+            t.view.middle = Some((p, None));
+        }
+    }
+    // (the window sends the PRIMARY selection with the press, in the same frame)
+    if let (Some(m), Some(text)) = (t.view.middle.as_mut(), pasted) {
+        m.1 = Some(text);
+    }
+    mouse_inner(ui, resp, t, m, g, tab, wm_safe, out);
+    if mid_released {
+        // a click (not a column drag): the PRIMARY selection goes in where it was made
+        if let (Some((p0, Some(text))), Some(p1)) = (t.view.middle.take(), pos) {
+            if p0.distance(p1) < 5.0 && g.text.contains(p0) && !t.read_only {
+                let (at, _) = pos_at(t, m, g, tab, p0);
+                t.doc.sels = vec![Sel::caret(at)];
+                t.doc.goal_col = None;
+                let before = t.doc.version;
+                paste(t, text, out);
+                if t.doc.version != before {
+                    out.edited = true;
+                    t.after_edit();
+                    t.view.reveal = true;
+                }
+            }
+        }
+    }
+    if primary_released || dbl || tri {
+        offer_primary(ui, t);
+    }
+}
+
+const MAX_PRIMARY_CHARS: usize = 1 << 20;
+
+/// What the mouse selected is the PRIMARY selection now (where the system has one).
+fn offer_primary(ui: &Ui, t: &mut TextTab) {
+    if t.doc.sels.iter().all(|s| s.is_empty()) || t.view.primary_sent.as_ref() == Some(&t.doc.sels) {
+        return;
+    }
+    let n: usize = t.doc.sels.iter().map(|s| s.end() - s.start()).sum();
+    if n > MAX_PRIMARY_CHARS {
+        return;
+    }
+    t.view.primary_sent = Some(t.doc.sels.clone());
+    let text = if block_is_live(t) { t.doc.selected_text_per_selection() } else { t.doc.selected_text() };
+    ui.ctx().output_mut(|o| o.commands.push(egui::OutputCommand::TextSelectionSettled(text)));
+}
+
+fn mouse_inner(
     ui: &mut Ui,
     resp: &egui::Response,
     t: &mut TextTab,
@@ -787,6 +922,27 @@ fn mouse(
         )
     });
     let Some(pos) = pos else { return };
+    // a double or triple click is known when the button is let go (egui counts it on the release)
+    if (dbl || tri) && !pressed {
+        if g.text.contains(pos) {
+            let (at, _) = pos_at(t, m, g, tab, pos);
+            let doc = &mut t.doc;
+            if tri {
+                let (l, _) = doc.line_col(at);
+                let a = doc.rope.line_to_char(l);
+                let b = if l + 1 < doc.line_count() { doc.rope.line_to_char(l + 1) } else { doc.len_chars() };
+                doc.sels = vec![Sel { anchor: a, head: b }];
+            } else {
+                let w = doc.word_at(at);
+                doc.sels = vec![Sel { anchor: w.start, head: w.end }];
+            }
+            doc.goal_col = None;
+            t.view.block = None;
+            t.view.dragging = false;
+            t.view.block_drag = false;
+            return;
+        }
+    }
     // the bookmark and fold columns do not move the caret
     let in_text = g.text.contains(pos)
         || (pos.x < g.text.left() - FOLD_W - 2.0
@@ -865,8 +1021,11 @@ fn handle_read_only(ui: &mut Ui, t: &mut TextTab, out: &mut Out) -> bool {
     let events = ui.input(|i| i.events.clone());
     for ev in events {
         match ev {
-            Event::Copy => copy(ui, t, out, false),
+            Event::Copy | Event::Cut => copy(ui, t, out, false),
             Event::Key { key, pressed: true, modifiers, .. } => {
+                if clipboard_key(ui, key, modifiers) {
+                    continue;
+                }
                 if let Some(m) = motion(key, modifiers) {
                     t.doc.move_sels(m, modifiers.shift, 30);
                     keyed = true;
@@ -879,6 +1038,25 @@ fn handle_read_only(ui: &mut Ui, t: &mut TextTab, out: &mut Out) -> bool {
         }
     }
     keyed
+}
+
+/// The old clipboard keys. egui-winit turns them into copy, cut and paste events on Windows only:
+/// elsewhere the window is asked for the same (it answers with the events).
+fn clipboard_key(ui: &Ui, key: Key, m: Modifiers) -> bool {
+    if cfg!(target_os = "windows") {
+        return false;
+    }
+    let cmd = if key == Key::Insert && m.shift && !m.ctrl && !m.alt {
+        egui::ViewportCommand::RequestPaste
+    } else if key == Key::Insert && m.ctrl && !m.shift && !m.alt {
+        egui::ViewportCommand::RequestCopy
+    } else if key == Key::Delete && m.shift && !m.ctrl && !m.alt {
+        egui::ViewportCommand::RequestCut
+    } else {
+        return false;
+    };
+    ui.ctx().send_viewport_cmd(cmd);
+    true
 }
 
 fn motion(key: Key, m: Modifiers) -> Option<Motion> {
@@ -910,6 +1088,7 @@ const SLICE_BUDGET: std::time::Duration = std::time::Duration::from_millis(8);
 
 fn copy(ui: &Ui, t: &mut TextTab, out: &mut Out, cut: bool) {
     let whole_line = t.doc.sels.iter().all(|s| s.is_empty());
+    let block = block_is_live(t);
     let saved = t.doc.sels.clone();
     if whole_line {
         t.doc.expand_empty_to_lines();
@@ -920,7 +1099,23 @@ fn copy(ui: &Ui, t: &mut TextTab, out: &mut Out, cut: bool) {
         t.doc.sels = saved;
         return;
     }
-    let text = t.doc.selected_text();
+    let text = if whole_line {
+        // each line with its newline (the last one too, so that it pastes as a line)
+        let mut s = String::new();
+        for sel in &t.doc.sels {
+            s.push_str(&t.doc.slice_string(sel.range()));
+            if !s.ends_with('\n') {
+                s.push('\n');
+            }
+        }
+        s
+    } else if block {
+        // (a short line in a column selection is an empty line, so that a paste lines up again)
+        t.doc.selected_text_per_selection()
+    } else {
+        t.doc.selected_text()
+    };
+    t.view.line_clip = whole_line.then(|| text.clone());
     ui.ctx().copy_text(text);
     if cut && !t.read_only {
         t.doc.backspace();
@@ -929,6 +1124,103 @@ fn copy(ui: &Ui, t: &mut TextTab, out: &mut Out, cut: bool) {
     } else if whole_line {
         t.doc.sels = saved;
     }
+}
+
+/// From this size a paste is taken in slices (bytes).
+const SLICED_PASTE: usize = 1 << 20;
+const PASTE_PIECE: usize = 1 << 16;
+
+/// Put the next slice of a big paste in; true while there is more.
+pub fn step_paste(t: &mut TextTab, budget: std::time::Duration) -> bool {
+    let start = std::time::Instant::now();
+    let Some(job) = t.paste_job.as_mut() else { return false };
+    let v0 = t.doc.version;
+    while job.pos < job.raw.len() {
+        let mut end = (job.pos + PASTE_PIECE).min(job.raw.len());
+        while !job.raw.is_char_boundary(end) {
+            end += 1;
+        }
+        let piece = job.cleaner.clean(&job.raw[job.pos..end]);
+        let piece = axross_notepad_core::clip::with_eol(&piece, job.crlf);
+        if !piece.is_empty() {
+            t.doc.insert_text(&piece);
+        }
+        job.pos = end;
+        if start.elapsed() >= budget {
+            break;
+        }
+    }
+    let done = job.pos >= job.raw.len();
+    if done {
+        t.doc.end_batch(job.marker);
+        t.paste_job = None;
+    }
+    if t.doc.version != v0 {
+        t.after_edit();
+    }
+    !done
+}
+
+/// The selections are those of a column selection that is still on.
+fn block_is_live(t: &TextTab) -> bool {
+    t.view.block.is_some() && t.doc.sels == t.view.block_sels && !t.view.block_sels.is_empty()
+}
+
+/// Text from the clipboard (or the PRIMARY selection) into the document: line endings and control
+/// characters cleaned, the document's own line ending, one line per caret for as many carets.
+/// A line copied without a selection comes back as a line: above the line the caret is on.
+fn paste(t: &mut TextTab, raw: String, out: &mut Out) {
+    if raw.len() > SLICED_PASTE && t.doc.sels.len() == 1 && t.paste_job.is_none() {
+        // a big text goes in a slice a frame, as one undo step
+        let crlf = t.raw_eol && doc_is_crlf(&t.doc);
+        t.paste_job = Some(PasteJob {
+            raw,
+            pos: 0,
+            marker: t.doc.begin_batch(),
+            cleaner: Default::default(),
+            crlf,
+        });
+        return;
+    }
+    let clean = axross_notepad_core::clip::clean_paste(&raw);
+    if clean.is_empty() {
+        return;
+    }
+    let as_line = t.view.line_clip.as_deref() == Some(&*clean)
+        && t.doc.sels.len() == 1
+        && t.doc.sels[0].is_empty()
+        && clean.matches('\n').count() == 1;
+    let crlf = t.raw_eol && doc_is_crlf(&t.doc);
+    let text = axross_notepad_core::clip::with_eol(&clean, crlf);
+    let text_chars = text.chars().count();
+    if as_line {
+        let l = t.doc.line_col(t.doc.sels[0].head).0;
+        let at = t.doc.pos(l, 0);
+        let keep = t.doc.sels[0].head;
+        t.doc.apply(vec![(at..at, text.into_owned())], axross_notepad_core::doc::Kind::Other, None);
+        // (the caret stays where it was in its line, which moved down)
+        let moved = keep + text_chars;
+        t.doc.set_sels(vec![Sel::caret(moved)]);
+        out.commands.push(Command::Insert(clean.into_owned()));
+        return;
+    }
+    let c = Command::Insert(text.into_owned());
+    if let Command::Insert(s) = &c {
+        t.doc.insert_text(s);
+    }
+    out.commands.push(c);
+}
+
+/// A document that keeps its CR characters: does its first line end in CR LF?
+fn doc_is_crlf(d: &axross_notepad_core::doc::Document) -> bool {
+    let mut prev = ' ';
+    for c in d.rope.chars().take(1 << 20) {
+        if c == '\n' {
+            return prev == '\r';
+        }
+        prev = c;
+    }
+    false
 }
 
 /// Move the corner of a column selection with the keys and make its selections.
@@ -963,6 +1255,21 @@ fn block_key(t: &mut TextTab, key: Key, tab: usize) {
 }
 
 fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, out: &mut Out) -> bool {
+    // (a big paste is moved out, not copied with the other events)
+    let big: Vec<String> = ui.input_mut(|i| {
+        let mut v = vec![];
+        i.events.retain_mut(|e| match e {
+            Event::Paste(s) if s.len() > SLICED_PASTE => {
+                v.push(std::mem::take(s));
+                false
+            }
+            _ => true,
+        });
+        v
+    });
+    for s in big {
+        paste(t, s, out);
+    }
     let events = ui.input(|i| i.events.clone());
     let mut keyed = false;
     let page = (g.text.height() / m.lh) as usize;
@@ -986,8 +1293,7 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                 }
             }
             Event::Paste(s) => {
-                let s = s.replace("\r\n", "\n").replace('\r', "\n");
-                run!(Command::Insert(s));
+                paste(t, s, out);
                 keyed = true;
             }
             Event::Copy => copy(ui, t, out, false),
@@ -996,6 +1302,10 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                 keyed = true;
             }
             Event::Key { key, pressed: true, modifiers: md, .. } => {
+                if clipboard_key(ui, key, md) {
+                    keyed = true;
+                    continue;
+                }
                 if md.alt && md.shift && !md.command {
                     if matches!(
                         key,
