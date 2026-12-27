@@ -813,7 +813,9 @@ mod tests {
             let p2 = p.clone();
             TEST_BEFORE_REPLACE.with(|h| {
                 *h.borrow_mut() = Some(Box::new(move |t| {
-                    if t == p2 {
+                    // (the save works on the resolved path: on macOS /var is /private/var, on Windows it has a
+                    // \\?\ prefix, so the two spellings are compared as the file system resolves them)
+                    if fs::canonicalize(t).ok() == fs::canonicalize(&p2).ok() {
                         fs::write(t, "another program wrote this, longer").unwrap();
                     }
                 }))

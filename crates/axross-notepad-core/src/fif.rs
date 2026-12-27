@@ -1097,7 +1097,13 @@ mod tests {
     #[test]
     fn a_damaged_copy_is_never_put_back_and_a_path_with_a_newline_is_fine() {
         let d = tmp("undodamage");
-        let (jd, p) = journalled_replace(&d, &[("we\nird\tname.txt", "old x"), ("ok.txt", "old y")]);
+        // (a newline and a tab in a file name are not valid on Windows: there the name has the underscores the
+        // copy gets on Unix, with the same checks of the journal)
+        #[cfg(unix)]
+        const ODD: &str = "we\nird\tname.txt";
+        #[cfg(not(unix))]
+        const ODD: &str = "we_ird_name.txt";
+        let (jd, p) = journalled_replace(&d, &[(ODD, "old x"), ("ok.txt", "old y")]);
         fs::write(jd.join("0-we_ird_name.txt"), "tampered").unwrap();
         let r = undo_replace(&jd, true);
         assert!(matches!(r.iter().find(|(q, _)| *q == p[0]).unwrap().1, Undone::Failed(_)));
@@ -1147,7 +1153,11 @@ mod tests {
         let (r, c) = run(o.clone(), HashMap::new());
         let names: Vec<String> = r
             .iter()
-            .map(|h| h.path.strip_prefix(fs::canonicalize(&d).unwrap()).unwrap().display().to_string())
+            .map(|h| {
+                // (the OS spelling of a path is src\a.rs on Windows: compared with / on every platform)
+                let rel = h.path.strip_prefix(fs::canonicalize(&d).unwrap()).unwrap();
+                rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
+            })
             .collect();
         assert_eq!(names, ["latin.txt", "src/a.rs", "src/deep/b.txt"], "{names:?}");
         assert_eq!(c.skipped_binary.load(Ordering::Relaxed), 1);
