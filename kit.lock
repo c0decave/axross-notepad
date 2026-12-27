@@ -1,7 +1,7 @@
 {
   "kit_lock": 1,
   "source": "axross-shared",
-  "commit": "cebf1eeb492dd8514fa8ba185764161fe8d8884e",
+  "commit": "9658ff5b62fc3869a9052808baad34956ea920bd",
   "files": [
     {
       "path": "crates/axross-notepad/src/desktop_entry.rs",
@@ -11,7 +11,7 @@
     {
       "path": "crates/axross-notepad/src/diag.rs",
       "from": "diag/diag.rs",
-      "sha256": "095081865c736fabbc17788258854b357be713e0a4dac668a563813a2b36e97d"
+      "sha256": "092088a545be8afaf4835619462a97d079d77043665860073e8fad8ed40a02b9"
     },
     {
       "path": "crates/axross-notepad/src/i18n.rs",
