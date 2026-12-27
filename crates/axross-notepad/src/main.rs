@@ -40,6 +40,8 @@ mod gui_tests_basics;
 mod gui_tests_pro;
 #[cfg(test)]
 mod gui_tests_safety;
+#[cfg(test)]
+mod i18n_tests;
 mod minimap_view;
 mod picker;
 mod results;
