@@ -240,7 +240,7 @@ mod tests {
         assert!(covers(&b, 0, 'a'));
         assert!(covers(&b, 0, 'ж'));
         assert!(covers(&b, 0, 'ب'));
-        assert!(covers(&b, 0, '\u{240D}'));
+        assert!(covers(&b, 0, '\u{2192}'));
         assert!(!covers(&b, 0, '日'));
         assert!(!covers(&b[..100], 0, 'a'));
     }

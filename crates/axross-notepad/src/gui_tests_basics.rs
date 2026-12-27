@@ -91,7 +91,7 @@ fn viewport_cmds(h: &H) -> Vec<egui::ViewportCommand> {
 
 /// The screen position of a character cell of the text area.
 fn at(h: &mut H, line: usize, col: usize) -> Pos2 {
-    let (r, cw, lh) = tab(h).view.last_geo.expect("drawn");
+    let (r, cw, lh, _) = tab(h).view.last_geo.expect("drawn");
     let top = tab(h).view.top;
     Pos2::new(r.left() + (col as f32 + 0.4) * cw, r.top() + ((line as f64 - top) as f32 + 0.5) * lh)
 }
@@ -738,7 +738,111 @@ fn the_window_title_shows_the_file_and_the_unsaved_state() {
     h.run_steps(2);
     let t = h.state().window_title.clone();
     assert!(t.starts_with('*') && t.contains("titled.txt"), "{t}");
-    assert!(viewport_cmds(&h).iter().any(|c| matches!(c, egui::ViewportCommand::Title(s) if s.starts_with('*'))) || true);
     press(&mut h, CMD, Key::S);
     crate::gui_tests::until(&mut h, "saved", 20, Duration::from_millis(250), |a| !a.window_title.starts_with('*'));
+}
+
+// ------------------------------------------------------------------------------ more basics
+
+#[test]
+fn typing_and_enter_replace_the_selection() {
+    let env = Env::new("b-replace-sel");
+    let mut h = start(&env, "hello world");
+    doc(&mut h).set_sels(vec![Sel { anchor: 0, head: 5 }]);
+    typed(&mut h, "J");
+    assert_eq!(txt(&mut h), "J world");
+    doc(&mut h).set_sels(vec![Sel { anchor: 1, head: 2 }]);
+    plain(&mut h, Key::Enter);
+    assert_eq!(txt(&mut h), "J\nworld");
+    doc(&mut h).set_sels(vec![Sel { anchor: 0, head: 2 }]);
+    plain(&mut h, Key::Backspace);
+    assert_eq!(txt(&mut h), "world");
+}
+
+#[test]
+fn ctrl_backspace_and_ctrl_delete_take_a_word() {
+    let env = Env::new("b-wordkill");
+    let mut h = start(&env, "alpha beta gamma");
+    doc(&mut h).set_sels(vec![Sel::caret(10)]);
+    press(&mut h, CMD, Key::Backspace);
+    assert_eq!(txt(&mut h), "alpha  gamma");
+    press(&mut h, CMD, Key::Delete);
+    assert_eq!(txt(&mut h), "alpha gamma");
+}
+
+#[test]
+fn ctrl_shift_arrows_select_by_word_and_escape_collapses() {
+    let env = Env::new("b-wordsel");
+    let mut h = start(&env, "alpha beta gamma");
+    press(&mut h, CMD | Modifiers::SHIFT, Key::ArrowRight);
+    let (a, h1) = sels(&mut h)[0];
+    assert_eq!(a, 0);
+    assert!(h1 >= 5, "{h1}");
+    plain(&mut h, Key::Escape);
+    let (a, hd) = sels(&mut h)[0];
+    assert_eq!(a, hd);
+}
+
+#[test]
+fn go_to_line_jumps_and_a_dirty_tab_asks_before_it_closes() {
+    let env = Env::new("b-goto");
+    let text: String = (0..100).map(|i| format!("line {i}\n")).collect();
+    let mut h = start(&env, &text);
+    press(&mut h, CMD, Key::G);
+    h.run_steps(2);
+    assert!(matches!(h.state().modal, Some(crate::app::Modal::Goto(_))));
+    typed(&mut h, "42");
+    plain(&mut h, Key::Enter);
+    h.run_steps(2);
+    let hd = doc(&mut h).sels[0].head;
+    assert_eq!(doc(&mut h).line_col(hd).0, 41);
+    // the tab holds text that is not saved: closing asks
+    press(&mut h, CMD, Key::W);
+    h.run_steps(2);
+    assert!(matches!(h.state().modal, Some(crate::app::Modal::ConfirmClose(_))), "{:?}", h.state().modal.is_some());
+}
+
+#[test]
+fn the_scrollbar_drags_the_view() {
+    let env = Env::new("b-scrollbar");
+    let text: String = (0..1000).map(|i| format!("line {i}\n")).collect();
+    let mut h = start(&env, &text);
+    let (_, _, _, vbar) = tab(&mut h).view.last_geo.unwrap();
+    let a = Pos2::new(vbar.center().x, vbar.top() + 10.0);
+    let b = Pos2::new(vbar.center().x, vbar.center().y);
+    drag(&mut h, a, b, Modifiers::NONE, PointerButton::Primary);
+    h.run_steps(2);
+    let top = tab(&mut h).view.top;
+    assert!(top > 300.0 && top < 700.0, "dragged to the middle: {top}");
+}
+
+#[test]
+fn an_input_method_shows_what_it_composes_and_commits_it() {
+    let env = Env::new("b-ime");
+    let mut h = start(&env, "");
+    ev(&mut h, Event::Ime(egui::ImeEvent::Preedit { text: "にほん".into(), active_range_chars: None }));
+    assert_eq!(tab(&mut h).view.preedit, "にほん");
+    assert_eq!(txt(&mut h), "");
+    // the window is told where the caret is, or it never turns the input method on
+    assert!(h.output().platform_output.ime.is_some());
+    ev(&mut h, Event::Ime(egui::ImeEvent::Commit("日本".into())));
+    assert_eq!(txt(&mut h), "日本");
+    assert_eq!(tab(&mut h).view.preedit, "");
+}
+
+#[test]
+fn a_tab_that_is_not_modified_closes_without_asking() {
+    let env = Env::new("b-close-clean");
+    let p = env.file("clean.txt", b"abc");
+    let mut h = start(&env, "");
+    h.state_mut().open_path(&p);
+    crate::gui_tests::until(&mut h, "load", 20, Duration::from_millis(250), |a| {
+        a.tabs.iter().any(|t| t.path.is_some() && matches!(t.body, crate::tab::Body::Text(_)))
+    });
+    h.run_steps(2);
+    let n = h.state().tabs.len();
+    press(&mut h, CMD, Key::W);
+    h.run_steps(2);
+    assert!(h.state().modal.is_none());
+    assert_eq!(h.state().tabs.len(), n - 1);
 }

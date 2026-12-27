@@ -427,7 +427,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     let mm_w = if cx.s.minimap && rect.width() > 360.0 { crate::minimap_view::PANEL_W } else { 0.0 };
     let g = geo(rect, &m, t.doc.line_count() as u64, cx.s.line_numbers, true, mm_w);
     ui.painter().rect_filled(rect, 0.0, ground);
-    t.view.last_geo = Some((g.text, m.cw, m.lh));
+    t.view.last_geo = Some((g.text, m.cw, m.lh, g.vbar));
     resp.context_menu(|ui| {
         let ro = t.read_only;
         let mut ask = None;
@@ -728,6 +728,28 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
                     0.0,
                     col,
                 );
+            }
+        }
+    }
+    // an input method (CJK, compose) needs to know where the caret is, and shows what it is composing
+    if focused && !t.read_only {
+        let (l, c) = t.doc.line_col(t.doc.primary().head);
+        if let Some(ri) = rows.iter().position(|r| *r == l) {
+            let x = g.text.left() + vcol_of_line(&t.doc, l, tab, c) as f32 * m.cw - t.view.left_px;
+            let y = origin_y + ri as f32 * m.lh;
+            let cursor_rect = Rect::from_min_size(egui::pos2(x, y), vec2(2.0, m.lh));
+            ui.ctx().output_mut(|o| {
+                o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Normal, rect: g.text,
+                    cursor_rect,
+                    should_interrupt_composition: false,
+                })
+            });
+            if !t.view.preedit.is_empty() {
+                let galley = ui.painter().layout_no_wrap(t.view.preedit.clone(), m.font.clone(), p.ink);
+                let r = Rect::from_min_size(egui::pos2(x, y + m.lh), galley.size() + vec2(8.0, 4.0));
+                painter.rect_filled(r, 3.0, p.paper2);
+                painter.rect_stroke(r, 3.0, Stroke::new(1.0, p.accent), egui::StrokeKind::Inside);
+                painter.galley(r.min + vec2(4.0, 2.0), galley, p.ink);
             }
         }
     }
@@ -1040,6 +1062,37 @@ fn handle_read_only(ui: &mut Ui, t: &mut TextTab, out: &mut Out) -> bool {
     keyed
 }
 
+/// On Windows AltGr is reported as Ctrl+Alt: a letter or digit key with both down types a character
+/// (the text event comes with it) and is not a shortcut (Ctrl+A must not select all for AltGr+A).
+fn altgr_char_key(key: Key, m: Modifiers, windows: bool) -> bool {
+    windows
+        && m.ctrl
+        && m.alt
+        && !m.shift
+        && (key.name().chars().count() == 1
+            || matches!(
+                key,
+                Key::Slash
+                    | Key::Backslash
+                    | Key::Comma
+                    | Key::Period
+                    | Key::Semicolon
+                    | Key::Colon
+                    | Key::Quote
+                    | Key::Backtick
+                    | Key::OpenBracket
+                    | Key::CloseBracket
+                    | Key::Minus
+                    | Key::Plus
+                    | Key::Equals
+                    | Key::Pipe
+                    | Key::Questionmark
+                    | Key::Exclamationmark
+                    | Key::OpenCurlyBracket
+                    | Key::CloseCurlyBracket
+            ))
+}
+
 /// The old clipboard keys. egui-winit turns them into copy, cut and paste events on Windows only:
 /// elsewhere the window is asked for the same (it answers with the events).
 fn clipboard_key(ui: &Ui, key: Key, m: Modifiers) -> bool {
@@ -1285,7 +1338,19 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
             }};
         }
         match ev {
+            Event::Ime(egui::ImeEvent::Preedit { text, .. }) => t.view.preedit = text,
+            Event::Ime(egui::ImeEvent::DeleteSurrounding { before_chars, after_chars }) => {
+                let h = t.doc.primary().head;
+                let n = t.doc.len_chars();
+                t.doc.apply(
+                    vec![(h.saturating_sub(before_chars)..h, String::new()), (h..(h + after_chars).min(n), String::new())],
+                    axross_notepad_core::doc::Kind::Other,
+                    None,
+                );
+                keyed = true;
+            }
             Event::Text(s) | Event::Ime(egui::ImeEvent::Commit(s)) => {
+                t.view.preedit.clear();
                 let s: String = s.chars().filter(|c| !c.is_control() || *c == '\t').collect();
                 if !s.is_empty() {
                     run!(Command::Insert(s));
@@ -1302,6 +1367,9 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                 keyed = true;
             }
             Event::Key { key, pressed: true, modifiers: md, .. } => {
+                if altgr_char_key(key, md, cfg!(windows)) {
+                    continue;
+                }
                 if clipboard_key(ui, key, md) {
                     keyed = true;
                     continue;
@@ -1509,4 +1577,28 @@ pub fn large_viewer(ui: &mut Ui, t: &mut LargeTab, cx: &Ctx) -> Out {
         p.paper2,
     );
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn altgr_is_not_a_shortcut_on_windows() {
+        let altgr = Modifiers { ctrl: true, alt: true, command: true, ..Default::default() };
+        assert!(altgr_char_key(Key::A, altgr, true));
+        assert!(altgr_char_key(Key::Num7, altgr, true));
+        assert!(altgr_char_key(Key::Slash, altgr, true));
+        assert!(altgr_char_key(Key::Slash, altgr, true));
+        assert!(!altgr_char_key(Key::A, altgr, false));
+        assert!(!altgr_char_key(Key::ArrowUp, altgr, true));
+        assert!(!altgr_char_key(Key::A, Modifiers::COMMAND, true));
+    }
+
+    #[test]
+    fn control_characters_have_names() {
+        assert_eq!(control_name('\r'), "CR");
+        assert_eq!(control_name('\0'), "NUL");
+        assert_eq!(control_name('\u{7f}'), "DEL");
+    }
 }

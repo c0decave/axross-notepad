@@ -936,8 +936,10 @@ pub fn modals(app: &mut App, ui: &mut Ui) {
                 .show(&ctx, |ui| {
                     ui.label(RichText::new("line or line:column").color(p.muted));
                     let r = ui.add(egui::TextEdit::singleline(text).desired_width(220.0));
+                    // (asked before the field takes the focus back: Enter makes a one-line field let go of it)
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     r.request_focus();
-                    if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    if enter {
                         goto = Some(text.clone());
                     }
                     if ui.input(|i| i.key_pressed(egui::Key::Escape)) {

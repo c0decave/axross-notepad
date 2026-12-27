@@ -82,7 +82,9 @@ pub struct View {
     /// The selection last offered as the PRIMARY selection.
     pub primary_sent: Option<Vec<Sel>>,
     /// Where the text was drawn last: the text area, one cell's width, a line's height (tests aim the mouse with it).
-    pub last_geo: Option<(egui::Rect, f32, f32)>,
+    pub last_geo: Option<(egui::Rect, f32, f32, egui::Rect)>,
+    /// The text an input method is composing (not in the document until it is committed).
+    pub preedit: String,
 }
 
 impl Default for View {
@@ -102,6 +104,7 @@ impl Default for View {
             middle: None,
             primary_sent: None,
             last_geo: None,
+            preedit: String::new(),
         }
     }
 }
