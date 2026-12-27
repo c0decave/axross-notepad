@@ -372,6 +372,7 @@ diff.copy_left	Copy this change to the left
 diff.copied_right	Copied change {n} to the right
 diff.copied_left	Copied change {n} to the left
 cli.help.usage	axross-notepad [OPTIONS] [FILE...]
+cli.help.file_arg	FILE...
 cli.help.files	open these files (the last session comes back too)
 cli.help.new_session	do not restore the last session
 cli.help.foreground	stay in the terminal (a start from a terminal goes to the background)

@@ -14,7 +14,7 @@
 #![allow(clippy::collapsible_if, clippy::collapsible_match, clippy::too_many_arguments, clippy::type_complexity)]
 
 #[macro_use]
-#[allow(dead_code)]
+#[allow(clippy::manual_range_contains, unsafe_code)] // (kit file, kept as it is; its Windows locale calls are unsafe)
 #[rustfmt::skip]
 mod i18n;
 mod app;
@@ -80,7 +80,7 @@ pub static ENTRY: desktop_entry::Entry = desktop_entry::Entry {
 fn help() -> String {
     // (the option column is the same in every language: only the descriptions are translated)
     let rows: [(&str, String); 6] = [
-        ("FILE...", t!("cli.help.files")),
+        (&t!("cli.help.file_arg"), t!("cli.help.files")),
         ("--new-session", t!("cli.help.new_session")),
         ("-F, --foreground", t!("cli.help.foreground")),
         ("--debug", t!("cli.help.debug")),
@@ -90,10 +90,10 @@ fn help() -> String {
     let mut out = format!("{}\n\n", t!("cli.help.usage"));
     for (opt, text) in rows {
         // (a long option name takes a line of its own)
-        if opt.len() > 18 {
-            out.push_str(&format!("  {opt}\n{:20}{text}\n", ""));
+        if opt.chars().count() > 19 {
+            out.push_str(&format!("  {opt}\n{:22}{text}\n", ""));
         } else {
-            out.push_str(&format!("  {opt:<18}{text}\n"));
+            out.push_str(&format!("  {opt:<20}{text}\n"));
         }
     }
     out.push_str(&format!("  {}\n\n", t!("cli.help.misc")));

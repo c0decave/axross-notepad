@@ -372,6 +372,7 @@ diff.copy_left	Copiar este cambio a la izquierda
 diff.copied_right	Cambio {n} copiado a la derecha
 diff.copied_left	Cambio {n} copiado a la izquierda
 cli.help.usage	axross-notepad [OPCIONES] [ARCHIVO...]
+cli.help.file_arg	ARCHIVO...
 cli.help.files	abrir estos archivos (la última sesión también vuelve)
 cli.help.new_session	no restaurar la última sesión
 cli.help.foreground	quedarse en el terminal (un inicio desde un terminal pasa a segundo plano)
