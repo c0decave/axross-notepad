@@ -6,3 +6,7 @@
 crates/axross-notepad/src/diag.rs -text
 crates/axross-notepad/src/desktop_entry.rs -text
 scripts/kit/kit_sync.py -text
+crates/axross-notepad/src/i18n.rs -text
+scripts/kit/check_catalogs.py -text
+crates/axross-notepad/i18n/*.tsv -text
+crates/axross-notepad/src/testdata/* -text
