@@ -1,3 +1,8 @@
+# LF in every checkout (a Windows runner would otherwise check files out with CR LF: tests that read
+# the samples, Cargo.lock or the licence table compare bytes)
+* text=auto eol=lf
+*.png binary
+*.ico binary
 crates/axross-notepad/src/diag.rs -text
 crates/axross-notepad/src/desktop_entry.rs -text
 scripts/kit/kit_sync.py -text
