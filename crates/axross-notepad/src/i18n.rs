@@ -252,6 +252,7 @@ fn macos_languages() -> Vec<String> {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)] // (a consumer may deny unsafe_code: these are the only unsafe calls)
 mod win {
     // Declared here, like diag.rs does, so that no windows-sys feature of a consumer changes.
     #[link(name = "kernel32")]
@@ -267,6 +268,7 @@ mod win {
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)]
 fn windows_languages() -> Vec<String> {
     const MUI_LANGUAGE_NAME: u32 = 0x8;
     let mut out = Vec::new();
@@ -1134,7 +1136,7 @@ mod tests {
         for n in (0..=30).chain(100..=125).chain(1000..=1025) {
             let want = if n == 1 {
                 One
-            } else if few.contains(&n) || (n >= 32 && n < 35 && n % 10 >= 2 && n % 10 <= 4) {
+            } else if few.contains(&n) || ((32..35).contains(&n) && (2..=4).contains(&(n % 10))) {
                 Few
             } else {
                 Many
