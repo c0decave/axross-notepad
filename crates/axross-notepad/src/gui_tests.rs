@@ -55,6 +55,7 @@ pub(crate) fn harness<'a>(env: &Env, restore: bool) -> H<'a> {
     let mut h = h;
     let ctx = h.ctx.clone();
     h.state_mut().rebind(&ctx);
+    crate::fallback_fonts::install(&ctx);
     h
 }
 

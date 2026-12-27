@@ -190,6 +190,9 @@ fn main() -> eframe::Result<()> {
         Box::new(move |cc| {
             let ctx = cc.egui_ctx.clone();
             diag::set_waker(move || ctx.request_repaint());
+            // (the window draws what the built-in font cannot with a font of the system; the screenshots and
+            // tests that compare pictures do not, so that they are the same on every machine)
+            fallback_fonts::install(&cc.egui_ctx);
             let mut a = app::App::new(&cc.egui_ctx, store, restore);
             if let Some(p) = instance {
                 // (the editor of this user: offer what separate windows of earlier runs left)

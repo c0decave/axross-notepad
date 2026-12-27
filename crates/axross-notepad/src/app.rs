@@ -167,7 +167,6 @@ impl App {
     pub fn new(ctx: &egui::Context, store: Store, restore: bool) -> App {
         let settings = store.load_settings();
         theme::apply(ctx, settings.theme == Theme::Dark);
-        crate::fallback_fonts::install(ctx);
         let mut a = App {
             ctx: ctx.clone(),
             window_title: String::new(),
@@ -222,7 +221,6 @@ impl App {
     pub fn rebind(&mut self, ctx: &egui::Context) {
         self.ctx = ctx.clone();
         theme::apply(ctx, self.dark());
-        crate::fallback_fonts::install(ctx);
     }
 
     pub fn dark(&self) -> bool {
