@@ -116,7 +116,7 @@ jobs:
       # (the pictures are drawn by software, but two runs on one machine differ by up to 1 % of the pixels:
       # background jobs (the search time, the minimap, highlighting) finish at slightly different frames. So
       # the comparison is advisory: a warning annotation with the numbers, the fresh pictures as an artifact)
-      - name: README screenshots (software-rendered): fresh ones as an artifact, compared with the committed ones (advisory)
+      - name: "README screenshots (software-rendered): fresh ones as an artifact, compared with the committed ones (advisory)"
         if: runner.os == 'Linux'
         run: |
           # (the pictures are highlighted by the helper process next to the test binary)
