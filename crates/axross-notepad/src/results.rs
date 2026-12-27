@@ -31,7 +31,43 @@ pub struct Group {
     pub from_buffer: bool,
     pub truncated: bool,
     /// What a replace did to this file.
-    pub outcome: Option<String>,
+    pub outcome: Option<GroupOutcome>,
+}
+
+/// What a replace did to one file (the panel turns it into a text of the language in use).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GroupOutcome {
+    Replaced(usize),
+    /// Replaced, but there is no undo for this file (the system's text says why).
+    ReplacedNoUndo(usize, String),
+    /// The file is not what was searched any more.
+    Changed,
+    NothingToReplace,
+    Skipped(fif::SkipReason),
+    /// The system's text.
+    Failed(String),
+    NoSafetyCopy(String),
+    NoJournal(String),
+}
+
+impl GroupOutcome {
+    /// The words under the file's row.
+    pub fn text(&self) -> String {
+        use fif::SkipReason;
+        match self {
+            GroupOutcome::Replaced(n) => t!("outcome.replaced", count = *n),
+            GroupOutcome::ReplacedNoUndo(n, e) => t!("outcome.replaced_no_undo", count = *n, detail = e.as_str()),
+            GroupOutcome::Changed => t!("outcome.changed"),
+            GroupOutcome::NothingToReplace => t!("outcome.nothing"),
+            GroupOutcome::Skipped(SkipReason::OutsideLink) => t!("outcome.skip.outside_link"),
+            GroupOutcome::Skipped(SkipReason::Binary) => t!("outcome.skip.binary"),
+            GroupOutcome::Skipped(SkipReason::MixedEol) => t!("outcome.skip.mixed_eol"),
+            GroupOutcome::Skipped(SkipReason::ReadOnly) => t!("outcome.skip.read_only"),
+            GroupOutcome::Failed(e) => t!("outcome.failed", detail = e.as_str()),
+            GroupOutcome::NoSafetyCopy(e) => t!("outcome.no_safety_copy", detail = e.as_str()),
+            GroupOutcome::NoJournal(e) => t!("outcome.no_journal", detail = e.as_str()),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -335,15 +371,17 @@ impl Results {
         ui.spacing_mut().button_padding = vec2(10.0, 3.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            for (t, label) in
-                [(ResTab::Files, "Find in files"), (ResTab::Bookmarks, "Bookmarks"), (ResTab::Marks, "Marks")]
-            {
-                if pill(ui, label, self.tab == t, p) {
+            for (t, label) in [
+                (ResTab::Files, t!("results.tab.files")),
+                (ResTab::Bookmarks, t!("results.tab.bookmarks")),
+                (ResTab::Marks, t!("results.tab.marks")),
+            ] {
+                if pill(ui, &label, self.tab == t, p) {
                     self.tab = t;
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(egui::Button::new("Close").min_size(vec2(0.0, 24.0))).clicked() {
+                if ui.add(egui::Button::new(t!("button.close")).min_size(vec2(0.0, 24.0))).clicked() {
                     acts.push(Action::Close);
                 }
             });
@@ -355,20 +393,14 @@ impl Results {
                 ui,
                 p,
                 bookmarks,
-                "No bookmarks. Ctrl+F2 sets one on the current line.",
+                &t!("results.no_bookmarks"),
                 &mut acts,
                 Action::ClearBookmarks,
-                "Clear all",
+                &t!("results.clear_all"),
             ),
-            ResTab::Marks => list(
-                ui,
-                p,
-                marks,
-                "No marks. Search > Mark all matches (Ctrl+M) paints every match.",
-                &mut acts,
-                Action::ClearMarks,
-                "Clear all",
-            ),
+            ResTab::Marks => {
+                list(ui, p, marks, &t!("results.no_marks"), &mut acts, Action::ClearMarks, &t!("results.clear_all"))
+            }
         }
         acts
     }
@@ -376,12 +408,12 @@ impl Results {
     fn show_files(&mut self, ui: &mut Ui, p: &theme::Palette, acts: &mut Vec<Action>, current_file: Option<&str>) {
         let f = &mut self.fif;
         let running = f.running();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            ui.label(RichText::new("Find").size(12.5).color(p.muted));
+            ui.label(RichText::new(t!("fif.find")).size(12.5).color(p.muted));
             let r = ui.add(
                 egui::TextEdit::singleline(&mut f.opts.pattern)
-                    .hint_text("text or regex")
+                    .hint_text(t!("fif.hint_pattern"))
                     .desired_width(280.0)
                     .align(Align2::LEFT_CENTER)
                     .font(egui::TextStyle::Monospace),
@@ -391,61 +423,61 @@ impl Results {
                 f.focus = false;
             }
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            toggle(ui, "Aa", "Match case", &mut f.opts.case_sensitive, p);
-            toggle(ui, ".*", "Regular expression", &mut f.opts.regex, p);
-            toggle(ui, "W", "Whole word", &mut f.opts.whole_word, p);
+            toggle(ui, "Aa", &t!("tooltip.find.case"), &mut f.opts.case_sensitive, p);
+            toggle(ui, ".*", &t!("tooltip.find.regex"), &mut f.opts.regex, p);
+            toggle(ui, "W", &t!("tooltip.find.word"), &mut f.opts.whole_word, p);
             let go = ui.add(
-                egui::Button::new(RichText::new("Find all").color(p.accent_ink))
+                egui::Button::new(RichText::new(t!("fif.find_all")).color(p.accent_ink))
                     .fill(p.accent)
                     .min_size(vec2(84.0, 26.0)),
             );
             if go.clicked() || enter {
                 acts.push(Action::Search);
             }
-            if running && ui.add(egui::Button::new("Cancel").min_size(vec2(0.0, 26.0))).clicked() {
+            if running && ui.add(egui::Button::new(t!("button.cancel")).min_size(vec2(0.0, 26.0))).clicked() {
                 acts.push(Action::Cancel);
             }
             if running {
                 ui.spinner();
             }
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            ui.label(RichText::new("Folder").size(12.5).color(p.muted));
+            ui.label(RichText::new(t!("fif.folder")).size(12.5).color(p.muted));
             ui.add(
                 egui::TextEdit::singleline(&mut f.folder)
-                    .hint_text("folder to search")
+                    .hint_text(t!("fif.hint_folder"))
                     .desired_width(360.0)
                     .align(Align2::LEFT_CENTER)
                     .font(egui::TextStyle::Monospace),
             );
-            if ui.add(egui::Button::new("Browse...").min_size(vec2(0.0, 26.0))).clicked() {
+            if ui.add(egui::Button::new(t!("fif.browse")).min_size(vec2(0.0, 26.0))).clicked() {
                 acts.push(Action::PickFolder);
             }
             if ui
-                .add_enabled(current_file.is_some(), egui::Button::new("This file's folder").min_size(vec2(0.0, 26.0)))
+                .add_enabled(current_file.is_some(), egui::Button::new(t!("fif.this_folder")).min_size(vec2(0.0, 26.0)))
                 .clicked()
             {
                 acts.push(Action::UseCurrentFolder);
             }
-            ui.label(RichText::new("Files").size(12.5).color(p.muted));
+            ui.label(RichText::new(t!("fif.files")).size(12.5).color(p.muted));
             ui.add(
                 egui::TextEdit::singleline(&mut f.include)
                     .hint_text("*.rs, *.toml")
                     .align(Align2::LEFT_CENTER)
                     .desired_width(130.0),
             );
-            ui.label(RichText::new("Skip").size(12.5).color(p.muted));
+            ui.label(RichText::new(t!("fif.skip")).size(12.5).color(p.muted));
             ui.add(egui::TextEdit::singleline(&mut f.exclude).align(Align2::LEFT_CENTER).desired_width(150.0));
-            ui.checkbox(&mut f.hidden, "hidden");
-            ui.add(egui::DragValue::new(&mut f.max_mb).range(1..=1024).suffix(" MB max"));
+            ui.checkbox(&mut f.hidden, t!("fif.hidden"));
+            ui.add(egui::DragValue::new(&mut f.max_mb).range(1..=1024).suffix(format!(" {}", t!("fif.max_mb"))));
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            ui.label(RichText::new("Replace").size(12.5).color(p.muted));
+            ui.label(RichText::new(t!("fif.replace")).size(12.5).color(p.muted));
             let r = ui.add(
                 egui::TextEdit::singleline(&mut f.replace)
-                    .hint_text("replacement ($1, ${name} with regex)")
+                    .hint_text(t!("fif.hint_replace"))
                     .desired_width(280.0)
                     .align(Align2::LEFT_CENTER)
                     .font(egui::TextStyle::Monospace),
@@ -456,9 +488,9 @@ impl Results {
             let (hits, files) = f.checked_counts();
             let busy = f.replace_job.is_some();
             let label = if f.armed {
-                format!("Click again: replace {hits} in {files} files")
+                t!("fif.armed", hits = hits, files = t!("fif.in_files", count = files))
             } else {
-                format!("Replace checked ({hits})")
+                t!("fif.replace_checked", hits = hits)
             };
             let b = egui::Button::new(RichText::new(label).color(if f.armed { p.accent_ink } else { p.ink }))
                 .fill(if f.armed { p.bad } else { p.paper3 })
@@ -471,24 +503,21 @@ impl Results {
                     f.armed = true;
                 }
             }
-            if f.armed && ui.add(egui::Button::new("Never mind").min_size(vec2(0.0, 26.0))).clicked() {
+            if f.armed && ui.add(egui::Button::new(t!("fif.never_mind")).min_size(vec2(0.0, 26.0))).clicked() {
                 f.armed = false;
             }
             if f.journal.is_some() && f.replace_job.is_none() && f.undo_job.is_none() {
                 if ui
-                    .add(egui::Button::new("Undo replace").min_size(vec2(0.0, 26.0)))
-                    .on_hover_text("Put the old content back into the files this replace changed")
+                    .add(egui::Button::new(t!("fif.undo_replace")).min_size(vec2(0.0, 26.0)))
+                    .on_hover_text(t!("tooltip.fif.undo"))
                     .clicked()
                 {
                     acts.push(Action::UndoReplace(false));
                 }
                 if f.undo_changed > 0
                     && ui
-                        .add(
-                            egui::Button::new(format!("Restore the {} edited since, too", f.undo_changed))
-                                .fill(p.paper3),
-                        )
-                        .on_hover_text("These files were changed after the replace: this overwrites those changes")
+                        .add(egui::Button::new(t!("fif.restore_edited", count = f.undo_changed)).fill(p.paper3))
+                        .on_hover_text(t!("tooltip.fif.restore_edited"))
                         .clicked()
                 {
                     acts.push(Action::UndoReplace(true));
@@ -510,16 +539,19 @@ impl Results {
                 let c = &j.counters;
                 let t = f.elapsed.or_else(|| f.started.map(|s| s.elapsed())).unwrap_or_default().as_secs_f32();
                 let mut s = format!(
-                    "{} hits in {} files, {} files searched",
-                    f.total_hits,
-                    f.groups.len(),
-                    c.files_searched.load(Ordering::Relaxed)
+                    "{}, {}",
+                    t!(
+                        "fif.status.found",
+                        hits = t!("fif.hits", count = f.total_hits),
+                        files = t!("fif.in_files", count = f.groups.len())
+                    ),
+                    t!("fif.status.searched", count = c.files_searched.load(Ordering::Relaxed))
                 );
                 let (b, l) = (c.skipped_binary.load(Ordering::Relaxed), c.skipped_large.load(Ordering::Relaxed));
                 if b + l > 0 {
-                    s.push_str(&format!(", {b} binary and {l} large skipped"));
+                    s.push_str(&format!(", {}", t!("fif.status.skipped", binary = b, large = l)));
                 }
-                s.push_str(&format!("  {t:.1}s"));
+                s.push_str(&format!("  {}", t!("unit.seconds", secs = format!("{t:.1}"))));
                 RichText::new(s).color(p.muted)
             } else {
                 RichText::new("").color(p.muted)
@@ -530,11 +562,11 @@ impl Results {
         if f.groups.is_empty() {
             ui.add_space(6.0);
             let msg = if running {
-                "searching..."
+                t!("fif.searching")
             } else if f.job.is_some() && f.error.is_none() {
-                "no match"
+                t!("fif.no_match")
             } else {
-                "Type what to look for and choose a folder. Ctrl+Shift+F opens this panel."
+                t!("fif.empty_hint")
             };
             ui.label(RichText::new(msg).color(p.muted));
             return;
@@ -585,10 +617,10 @@ impl Results {
                             tail.push('+');
                         }
                         if g.from_buffer {
-                            tail.push_str("  open");
+                            tail.push_str(&format!("  {}", t!("fif.tag_open")));
                         }
                         if let Some(o) = &g.outcome {
-                            tail = o.clone();
+                            tail = o.text();
                         }
                         ui.painter().text(
                             pos2(rect.right() - 10.0, rect.center().y),
@@ -727,7 +759,7 @@ fn list(
     }
     let mut clear = Some(clear);
     ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("{} entries", rows.len())).size(12.5).color(p.muted));
+        ui.label(RichText::new(t!("results.entries", count = rows.len())).size(12.5).color(p.muted));
         if ui.small_button(clear_label).clicked() {
             acts.extend(clear.take());
         }

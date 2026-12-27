@@ -481,8 +481,22 @@ pub enum Outcome {
     ReplacedNoUndo(usize, String),
     /// The file is not what was searched (changed since).
     Changed,
-    Skipped(String),
+    Skipped(SkipReason),
+    /// The reason is the system's own text (shown as data).
     Failed(String),
+    /// No safety copy could be made (the system's text): the file was not touched.
+    NoSafetyCopy(String),
+    /// The undo journal could not be written (the system's text): the file was not touched.
+    NoJournal(String),
+}
+
+/// Why a file was left alone by a replace (the window turns each into a text of the chosen language).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkipReason {
+    OutsideLink,
+    Binary,
+    MixedEol,
+    ReadOnly,
 }
 
 /// The replacements of the chosen hits as edits over byte ranges (ascending), each hit
@@ -778,7 +792,7 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
                 _ => false,
             };
             if !inside {
-                return Outcome::Skipped("a link to a file outside the searched folder: not touched".into());
+                return Outcome::Skipped(SkipReason::OutsideLink);
             }
         }
     }
@@ -794,10 +808,10 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
         Err(e) => return Outcome::Failed(e.to_string()),
     };
     if t.binary {
-        return Outcome::Skipped("binary file".into());
+        return Outcome::Skipped(SkipReason::Binary);
     }
     if t.mixed_eol {
-        return Outcome::Skipped("mixed line endings (open it in a tab to replace)".into());
+        return Outcome::Skipped(SkipReason::MixedEol);
     }
     let (new, done, stale) = replace_in_text(&t.text, &plan.hits, re, template, expand);
     if done == 0 {
@@ -808,13 +822,13 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
     if let Some(dir) = &safety.backup_dir {
         copy = match keep_copy(dir, &plan.path) {
             Ok(c) => Some(c),
-            Err(e) => return Outcome::Failed(format!("no safety copy ({e}): not touched")),
+            Err(e) => return Outcome::NoSafetyCopy(e.to_string()),
         };
         // (the journal first: with no way to undo, the file is not touched)
         if let Some(c) = &copy {
             if let Err(e) = journal_add(dir, &plan.path, c, None) {
                 let _ = fs::remove_file(dir.join(c));
-                return Outcome::Failed(format!("the undo journal cannot be written ({e}): not touched"));
+                return Outcome::NoJournal(e.to_string());
             }
         }
     }
@@ -830,7 +844,7 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
             }
             Outcome::Replaced(done)
         }
-        Err(e) if loader::is_read_only_file(&e) => Outcome::Skipped("read-only file: not touched".into()),
+        Err(e) if loader::is_read_only_file(&e) => Outcome::Skipped(SkipReason::ReadOnly),
         Err(e) => Outcome::Failed(e.to_string()),
     }
 }
@@ -1044,7 +1058,7 @@ mod tests {
         fs::write(&p, "old a").unwrap();
         let plan = FilePlan { path: p.clone(), stamp: Stamp::of(&p).unwrap(), hits: vec![0..3] };
         let o = replace_in_file(&plan, &re, "new", false, &safety);
-        assert!(matches!(o, Outcome::Failed(_)), "{o:?}");
+        assert!(matches!(o, Outcome::NoJournal(_)), "{o:?}");
         assert_eq!(fs::read_to_string(&p).unwrap(), "old a");
         // no partial copy is left in the journal folder
         assert_eq!(fs::read_dir(&jd).unwrap().count(), 1);

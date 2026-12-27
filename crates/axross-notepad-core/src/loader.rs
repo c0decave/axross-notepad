@@ -78,7 +78,7 @@ pub fn hash_file(path: &Path) -> Option<u64> {
 /// opened as a text (a FIFO blocks the open for ever, `/dev/zero` never ends). Checked by path
 /// first and again on the open handle (the file may be swapped in between); opened without blocking.
 pub fn open_regular(path: &Path) -> io::Result<(File, fs::Metadata)> {
-    let not_file = || io::Error::new(io::ErrorKind::InvalidInput, "not a regular file (a folder, device or pipe)");
+    let not_file = || io::Error::new(io::ErrorKind::InvalidInput, UserError::NotRegular);
     if !fs::metadata(path)?.is_file() {
         return Err(not_file());
     }
@@ -218,13 +218,13 @@ fn read_all(path: &Path, enc: Encoding, progress: &Progress, raw: bool) -> io::R
         }
         total += n as u64;
         if total > MAX_LOAD_BYTES {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "the file is too big to load"));
+            return Err(io::Error::new(io::ErrorKind::InvalidData, UserError::TooBig));
         }
         hash.update(&buf[..n]);
         let last = n < buf.len();
         text.clear();
         dec.decode(&buf[..n], last, &mut text)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, format!("not valid {}", enc.label())))?;
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, UserError::NotValid(enc.label())))?;
         out.clear();
         if raw {
             // (counted only, for the notice)
@@ -287,6 +287,39 @@ pub struct SaveOpts {
 pub struct Saved {
     pub stamp: Stamp,
     pub hash: u64,
+}
+
+/// An error with a reason of this program's own (not the system's): the window turns each into a
+/// text of the chosen language; `Display` is the English text for logs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UserError {
+    /// A folder, device or pipe where a file was expected.
+    NotRegular,
+    /// Above the load limit.
+    TooBig,
+    /// The bytes are not valid in this encoding (its label).
+    NotValid(&'static str),
+    /// A character the encoding (its label) cannot hold.
+    Unencodable(char, &'static str),
+    /// No thread could be started to read the file.
+    NoReader,
+}
+impl std::fmt::Display for UserError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UserError::NotRegular => f.write_str("not a regular file (a folder, device or pipe)"),
+            UserError::TooBig => f.write_str("the file is too big to load"),
+            UserError::NotValid(e) => write!(f, "not valid {e}"),
+            UserError::Unencodable(c, e) => write!(f, "the character {c:?} cannot be saved as {e}"),
+            UserError::NoReader => f.write_str("the file could not be opened (no thread to read it)"),
+        }
+    }
+}
+impl std::error::Error for UserError {}
+
+/// The own reason of an error of this crate, if it has one.
+pub fn user_error(e: &io::Error) -> Option<&UserError> {
+    e.get_ref().and_then(|r| r.downcast_ref::<UserError>())
 }
 
 /// The error of a save that found the file changed by someone else.
@@ -355,12 +388,8 @@ fn encode_all(
             return Err(cancelled());
         }
         bytes.clear();
-        encoding::encode_chunk(enc, &apply_eol(chunk, eol), &mut bytes).map_err(|c| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("the character {c:?} cannot be saved as {}", enc.label()),
-            )
-        })?;
+        encoding::encode_chunk(enc, &apply_eol(chunk, eol), &mut bytes)
+            .map_err(|c| io::Error::new(io::ErrorKind::InvalidData, UserError::Unencodable(c, enc.label())))?;
         sink(&bytes)?;
         progress.done.fetch_add(chunk.len() as u64, Ordering::Relaxed);
     }
@@ -569,7 +598,7 @@ fn save_checked_inner(
     }
     if let Some(m) = &existing {
         if !m.is_file() {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a regular file"));
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, UserError::NotRegular));
         }
         if m.permissions().readonly() && !opts.overwrite_readonly {
             return Err(io::Error::other(ReadOnlyFile));

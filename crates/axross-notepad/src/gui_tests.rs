@@ -41,12 +41,56 @@ impl Drop for Env {
     }
 }
 
+/// The language is process-wide: the tests that draw the window in English share this lock, a test that
+/// draws it in another language holds it alone (and puts English back).
+pub(crate) static LANG_LOCK: std::sync::RwLock<()> = std::sync::RwLock::new(());
+
+thread_local! {
+    static ENGLISH: std::cell::RefCell<Option<std::sync::RwLockReadGuard<'static, ()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// English texts for this test thread (a test thread asks once; the guard goes with the thread).
+pub(crate) fn english() {
+    static LOAD: std::sync::Once = std::sync::Once::new();
+    ENGLISH.with(|g| {
+        if g.borrow().is_none() {
+            let guard = LANG_LOCK.read().unwrap_or_else(|e| e.into_inner());
+            LOAD.call_once(|| crate::i18n::load(crate::CATALOGS, crate::i18n::Lang::En));
+            *g.borrow_mut() = Some(guard);
+        }
+    });
+}
+
+/// Hold the language alone, with `lang` in use; English is back when this is dropped.
+pub(crate) struct OtherLang(#[allow(dead_code)] std::sync::RwLockWriteGuard<'static, ()>);
+
+impl OtherLang {
+    pub(crate) fn new(lang: crate::i18n::Lang) -> OtherLang {
+        let g = LANG_LOCK.write().unwrap_or_else(|e| e.into_inner());
+        crate::i18n::load(crate::CATALOGS, lang);
+        OtherLang(g)
+    }
+}
+
+impl Drop for OtherLang {
+    fn drop(&mut self) {
+        crate::i18n::load(crate::CATALOGS, crate::i18n::Lang::En);
+    }
+}
+
 pub(crate) type H<'a> = Harness<'a, App>;
 
 pub(crate) fn harness<'a>(env: &Env, restore: bool) -> H<'a> {
+    english();
+    harness_sized(env, restore, egui::vec2(1100.0, 700.0))
+}
+
+/// A harness in the language in use and of this size (the caller holds the language).
+pub(crate) fn harness_sized<'a>(env: &Env, restore: bool, size: egui::Vec2) -> H<'a> {
     let mut app = None;
     let store = env.store();
-    let h = Harness::builder().with_size(egui::vec2(1100.0, 700.0)).build_ui_state(|ui, app: &mut App| app.draw(ui), {
+    let h = Harness::builder().with_size(size).build_ui_state(|ui, app: &mut App| app.draw(ui), {
         // (the App needs the harness' context: built on the first frame below)
         let ctx = egui::Context::default();
         app.get_or_insert_with(|| App::new(&ctx, store, restore));

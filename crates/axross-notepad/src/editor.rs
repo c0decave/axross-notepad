@@ -179,7 +179,9 @@ fn scrollbars(
     painter.rect_filled(g.vbar, 0.0, p.paper2);
     if max_top > 0.0 {
         let total = max_top + page;
-        let th = ((g.vbar.height() as f64 * page / total) as f32).clamp(28.0, g.vbar.height());
+        // (a text area squeezed to nothing by banners and panels has no height: no thumb, no panic)
+        let bar_h = g.vbar.height().max(0.0);
+        let th = ((bar_h as f64 * page / total) as f32).clamp(28.0_f32.min(bar_h), bar_h);
         let travel = g.vbar.height() - th;
         let y = g.vbar.top() + (*top / max_top).clamp(0.0, 1.0) as f32 * travel;
         let thumb = Rect::from_min_size(egui::pos2(g.vbar.left() + 3.0, y), vec2(BAR - 6.0, th));
@@ -197,8 +199,8 @@ fn scrollbars(
     // horizontal
     ui.painter().rect_filled(g.hbar, 0.0, p.paper2);
     if max_left > 0.0 {
-        let tw =
-            ((g.hbar.width() * g.hbar.width() / content_w.max(1.0)).clamp(28.0, g.hbar.width())).min(g.hbar.width());
+        let bar_w = g.hbar.width().max(0.0);
+        let tw = ((bar_w * bar_w / content_w.max(1.0)).clamp(28.0_f32.min(bar_w), bar_w)).min(bar_w);
         let travel = g.hbar.width() - tw;
         let x = g.hbar.left() + (*left / max_left).clamp(0.0, 1.0) * travel;
         let thumb = Rect::from_min_size(egui::pos2(x, g.hbar.top() + 3.0), vec2(tw, BAR - 6.0));
@@ -431,17 +433,17 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
     resp.context_menu(|ui| {
         let ro = t.read_only;
         let mut ask = None;
-        if ui.add_enabled(!ro, egui::Button::new("Cut      Ctrl+X")).clicked() {
+        if ui.add_enabled(!ro, egui::Button::new(t!("menu.edit.cut")).shortcut_text("Ctrl+X")).clicked() {
             ask = Some(egui::ViewportCommand::RequestCut);
         }
-        if ui.button("Copy     Ctrl+C").clicked() {
+        if ui.add(egui::Button::new(t!("menu.edit.copy")).shortcut_text("Ctrl+C")).clicked() {
             ask = Some(egui::ViewportCommand::RequestCopy);
         }
-        if ui.add_enabled(!ro, egui::Button::new("Paste    Ctrl+V")).clicked() {
+        if ui.add_enabled(!ro, egui::Button::new(t!("menu.edit.paste")).shortcut_text("Ctrl+V")).clicked() {
             ask = Some(egui::ViewportCommand::RequestPaste);
         }
         ui.separator();
-        if ui.button("Select all  Ctrl+A").clicked() {
+        if ui.add(egui::Button::new(t!("menu.edit.select_all")).shortcut_text("Ctrl+A")).clicked() {
             t.doc.select_all();
             ui.close();
         }
@@ -464,14 +466,21 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         let (line, col) = t.doc.line_col(pr.head);
         let cur: String =
             t.doc.rope.line(line.min(t.doc.line_count() - 1)).chars().take(400).filter(|c| *c != '\n').collect();
-        let label = format!("Text editor{}", t.lang().map(|l| format!(", {}", l.name())).unwrap_or_default());
-        let pos = format!(
-            "Line {} of {}, column {}{}",
-            line + 1,
-            t.doc.line_count(),
-            col + 1,
-            if t.doc.sels.len() > 1 { format!(", {} cursors", t.doc.sels.len()) } else { String::new() }
-        );
+        let label = match t.lang() {
+            Some(l) => t!("accessibility.editor_lang", lang = l.name()),
+            None => t!("accessibility.editor"),
+        };
+        let pos = if t.doc.sels.len() > 1 {
+            t!(
+                "accessibility.position_cursors",
+                line = line + 1,
+                lines = t.doc.line_count(),
+                col = col + 1,
+                cursors = t!("status.cursors", count = t.doc.sels.len())
+            )
+        } else {
+            t!("accessibility.position", line = line + 1, lines = t.doc.line_count(), col = col + 1)
+        };
         let selected =
             (!pr.is_empty()).then(|| t.doc.slice_string(pr.range().start..pr.range().end.min(pr.range().start + 200)));
         ui.ctx().accesskit_node_builder(id, |n| {
@@ -479,7 +488,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
             n.set_label(label);
             n.set_value(cur);
             n.set_description(match selected {
-                Some(sel) => format!("{pos}. Selected: {sel}"),
+                Some(sel) => t!("accessibility.selected", pos = pos.as_str(), sel = sel),
                 None => pos,
             });
             if t.read_only {
@@ -657,7 +666,7 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
         let fold = t.folds.binary_search_by_key(&l, |f| f.start).ok().map(|i| t.folds[i]);
         let folded = fold.filter(|f| t.hidden.is_hidden(f.start + 1) && t.hidden.owner(f.start + 1) == Some(f.start));
         if let Some(f) = folded {
-            let label = format!("{} lines", f.hide_to - f.start);
+            let label = t!("count.lines", count = f.hide_to - f.start);
             let w = label.chars().count() as f32 * m.cw * 0.62 + 32.0;
             let x = g.text.left() + (line_v as f32 + 2.0) * m.cw - t.view.left_px;
             let r = Rect::from_min_size(egui::pos2(x, y + 3.0), vec2(w, m.lh - 6.0));
@@ -1150,7 +1159,7 @@ fn copy(ui: &Ui, t: &mut TextTab, out: &mut Out, cut: bool) {
     }
     let n: usize = t.doc.sels.iter().map(|s| s.end() - s.start()).sum();
     if n > MAX_CLIP_CHARS {
-        out.message = Some("The selection is too large for the clipboard.".into());
+        out.message = Some(t!("editor.clip_too_large"));
         t.doc.sels = saved;
         return;
     }

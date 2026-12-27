@@ -205,6 +205,12 @@ mod tests {
 
     impl Shot {
         pub fn new(name: &str, w: f32, h: f32, dark: bool) -> Shot {
+            crate::gui_tests::english();
+            Shot::build(name, w, h, dark)
+        }
+
+        /// A shot in whatever language is in use (the caller holds the language: `OtherLang`).
+        pub fn build(name: &str, w: f32, h: f32, dark: bool) -> Shot {
             let ctx = egui::Context::default();
             let ppp = 1.25;
             ctx.set_pixels_per_point(ppp);
@@ -612,6 +618,78 @@ mod tests {
                 }
             }
         }
+        assert!(stale.is_empty(), "screenshots not current: {stale:?}");
+    }
+
+    /// The window in German, Polish and Spanish at the default window size (docs/screenshots/*-de.png and so
+    /// on). Besides the pictures it checks that nothing is drawn outside the window.
+    /// `AXN_SCREENSHOTS=DIR cargo test -p axross-notepad screenshots_i18n -- --ignored`.
+    #[test]
+    #[ignore = "writes PNGs"]
+    fn screenshots_i18n() {
+        use crate::i18n::Lang;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let path = |v: std::ffi::OsString| {
+            let p = std::path::PathBuf::from(v);
+            if p.is_absolute() { p } else { root.join(p) }
+        };
+        let write = std::env::var_os("AXN_SCREENSHOTS").map(path);
+        let check = std::env::var_os("AXN_SCREENSHOTS_CHECK").map(path);
+        let mut stale = vec![];
+        let mut outside = vec![];
+        for lang in [Lang::De, Lang::Pl, Lang::Es] {
+            let _lang = crate::gui_tests::OtherLang::new(lang);
+            for scene in ["dark", "settings", "find-in-files", "shortcuts"] {
+                let name = format!("{scene}-{}", lang.code());
+                let mut s = Shot::build(&name, 1180.0, 760.0, true);
+                match scene {
+                    "dark" => {
+                        open_samples(&mut s);
+                        if let crate::tab::Body::Text(t) = &mut s.app.tabs[0].body {
+                            let at = t.doc.pos(24, 8);
+                            t.doc.sels = vec![axross_notepad_core::doc::Sel { anchor: at, head: at + 12 }];
+                            t.view.top = 14.0;
+                            t.view.reveal = false;
+                        }
+                        s.app.open_find(false);
+                        s.app.find.opts.pattern = "line".into();
+                        s.app.find.replace_mode = true;
+                        s.frame(false, vec![]);
+                        s.until("find settled", 20, |a| {
+                            a.find.step.is_none() && a.find.count.is_none() && a.find.total.is_some()
+                        });
+                    }
+                    "settings" => {
+                        open_samples(&mut s);
+                        s.app.modal = Some(crate::app::Modal::Prefs);
+                    }
+                    "shortcuts" => {
+                        open_samples(&mut s);
+                        s.app.modal = Some(crate::app::Modal::Shortcuts);
+                    }
+                    _ => scene_find_in_files(&mut s),
+                }
+                for _ in 0..8 {
+                    s.frame(false, vec![]);
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                s.frame(true, vec![]);
+                let used = s.ctx.globally_used_rect();
+                if used.right() > s.screen.right() + 0.5 || used.bottom() > s.screen.bottom() + 0.5 {
+                    outside.push(format!("{name}: draws up to {:?} in a window of {:?}", used.max, s.screen.max));
+                }
+                if let Some(out) = &write {
+                    s.write(out, &format!("{name}.png"));
+                }
+                if let Some(dir) = &check {
+                    let off = s.canvas.differs_from(&dir.join(format!("{name}.png"))).unwrap_or(1.0);
+                    if off > 0.002 {
+                        stale.push(format!("{name}.png ({:.2} % of the pixels)", off * 100.0));
+                    }
+                }
+            }
+        }
+        assert!(outside.is_empty(), "drawn outside the window: {outside:?}");
         assert!(stale.is_empty(), "screenshots not current: {stale:?}");
     }
 }

@@ -237,7 +237,7 @@ fn a_file_that_changed_since_the_search_is_not_touched() {
     assert_eq!(std::fs::read_to_string(root.join("a.rs")).unwrap(), "someone else wrote this needle\n");
     assert_eq!(std::fs::read(root.join("sub/b.txt")).unwrap(), b"a x here\r\nnothing\r\n");
     let g = h.state().results.fif.groups.iter().find(|g| g.path.ends_with("a.rs")).unwrap();
-    assert!(g.outcome.as_deref().unwrap().contains("changed"));
+    assert_eq!(g.outcome, Some(crate::results::GroupOutcome::Changed));
 }
 
 #[test]

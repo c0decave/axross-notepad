@@ -193,7 +193,7 @@ pub fn spawn(args: &[OsString]) -> Start {
         let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir);
     }
     let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(&log) else {
-        eprintln!("axross-notepad: cannot write its log {} - started in the foreground", log.display());
+        eprintln!("{}", t!("cli.msg.log_unwritable", path = log.as_path()));
         return Start::Run;
     };
     // (what this start writes begins here: only that is shown on a failure)
@@ -238,7 +238,7 @@ pub fn spawn(args: &[OsString]) -> Start {
     let mut child = match child {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("axross-notepad: could not start in the background ({e}) - started here");
+            eprintln!("{}", t!("cli.msg.detach_failed", detail = e.to_string()));
             return Start::Run;
         }
     };
@@ -259,15 +259,15 @@ pub fn spawn(args: &[OsString]) -> Start {
                 let _ = f.read_to_string(&mut text);
             }
             let tail: Vec<&str> = text.lines().rev().take(12).collect();
-            eprintln!("axross-notepad could not start:");
+            eprintln!("{}", t!("cli.msg.start_failed"));
             for line in tail.into_iter().rev() {
                 eprintln!("  {line}");
             }
-            eprintln!("(its log: {}; --foreground runs it in this terminal)", log.display());
+            eprintln!("{}", t!("cli.msg.start_failed_log", path = log.as_path()));
             Start::Exit(1)
         }
         Err(_) => {
-            eprintln!("axross-notepad is starting in the background (its log: {})", log.display());
+            eprintln!("{}", t!("cli.msg.starting", path = log.as_path()));
             Start::Exit(0)
         }
     }

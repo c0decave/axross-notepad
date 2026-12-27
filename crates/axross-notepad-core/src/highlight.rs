@@ -219,6 +219,11 @@ impl Highlighter {
         self.lang
     }
 
+    /// The kind of reason highlighting is off, for a text in the chosen language.
+    pub fn failed_kind(&self) -> Option<FailKind> {
+        self.failed.as_deref().map(FailKind::of)
+    }
+
     /// The reason highlighting is off for this text, if it is (a crash or a timeout of the helper).
     pub fn failed(&self) -> Option<&str> {
         self.failed.as_deref()
@@ -792,5 +797,46 @@ mod tests {
         let l1 = classes_for_line(&rope, &sp, 1, 0..12);
         assert_eq!(l1[1], Class::Comment);
         assert_eq!(l1[7], Class::Keyword);
+    }
+}
+
+/// Why highlighting is off (the helper's reasons come as English text; this sorts them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FailKind {
+    TooBig,
+    TooSlow,
+    CannotRead,
+    Unavailable,
+    Stopped,
+}
+
+impl FailKind {
+    pub fn of(reason: &str) -> FailKind {
+        if reason.contains("too big") {
+            FailKind::TooBig
+        } else if reason.contains("too long") {
+            FailKind::TooSlow
+        } else if reason.contains("cannot read") {
+            FailKind::CannotRead
+        } else if reason.contains("not available") {
+            FailKind::Unavailable
+        } else {
+            FailKind::Stopped
+        }
+    }
+}
+
+#[cfg(test)]
+mod fail_kind_tests {
+    use super::FailKind;
+
+    #[test]
+    fn the_helpers_reasons_are_sorted() {
+        assert_eq!(FailKind::of("this file is too big to highlight; shown as plain text"), FailKind::TooBig);
+        assert_eq!(FailKind::of("this file takes too long to highlight; shown as plain text"), FailKind::TooSlow);
+        assert_eq!(FailKind::of("this file took the highlighter too long"), FailKind::TooSlow);
+        assert_eq!(FailKind::of("the syntax highlighter cannot read this file"), FailKind::CannotRead);
+        assert_eq!(FailKind::of("syntax highlighting is not available (x)"), FailKind::Unavailable);
+        assert_eq!(FailKind::of("the highlighter helper stopped (signal)"), FailKind::Stopped);
     }
 }

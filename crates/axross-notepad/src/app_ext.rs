@@ -20,7 +20,7 @@ use super::{App, CompareLoad, EditDone, EditJob, MacroJob, Modal, Split};
 use crate::bg::Bg;
 use crate::diff_view::{DiffTab, Side};
 use crate::picker::{Mode, Picker};
-use crate::results::{Action, ListRow, ResTab};
+use crate::results::{Action, GroupOutcome, ListRow, ResTab};
 use crate::tab::{Body, Tab, TextTab};
 
 static NO_CANCEL: AtomicBool = AtomicBool::new(false);
@@ -130,13 +130,16 @@ impl App {
         f.armed = false;
         f.summary.clear();
         if f.opts.pattern.is_empty() {
-            f.error = Some("Nothing to look for.".into());
+            f.error = Some(t!("fif.error.nothing"));
             return;
         }
         let folder = f.folder.trim();
         let root = expand_folder(folder);
         if folder.is_empty() || !root.exists() {
-            f.error = Some(format!("{}: no such folder", if folder.is_empty() { "(no folder)" } else { folder }));
+            f.error = Some(t!(
+                "fif.error.no_folder",
+                folder = if folder.is_empty() { t!("fif.error.no_folder_given") } else { folder.to_string() }
+            ));
             return;
         }
         let mut o = FifOptions::new(root, f.opts.clone());
@@ -176,7 +179,7 @@ impl App {
                 _ => None,
             })
             .collect();
-        let mut notes: Vec<(usize, String)> = vec![];
+        let mut notes: Vec<(usize, GroupOutcome)> = vec![];
         for (gi, g) in self.results.fif.groups.iter().enumerate() {
             if g.outcome.is_some() {
                 continue;
@@ -188,7 +191,7 @@ impl App {
             }
             if let Some((id, _, version)) = tabs.iter().find(|(_, p, _)| *p == g.path) {
                 if self.results.fif.buffer_versions.get(&g.path) != Some(version) {
-                    notes.push((gi, "changed since the search: not touched".into()));
+                    notes.push((gi, GroupOutcome::Changed));
                     continue;
                 }
                 let Some(Body::Text(t)) = self.tabs.iter().find(|t| t.id == *id).map(|t| &t.body) else { continue };
@@ -244,7 +247,7 @@ impl App {
     pub fn undo_replace_files(&mut self, force: bool) {
         let Some(dir) = self.results.fif.journal.clone() else { return };
         self.results.fif.undo_job = Some(Bg::spawn(&self.ctx, "undo-replace", move |_| fif::undo_replace(&dir, force)));
-        self.results.fif.summary = "Putting the old content back...".into();
+        self.results.fif.summary = t!("fif.undoing");
     }
 
     fn finish_undo(&mut self, r: Vec<(PathBuf, Undone)>) {
@@ -254,15 +257,15 @@ impl App {
         let missing = count(&|u| *u == Undone::Missing);
         let failed = count(&|u| matches!(u, Undone::Failed(_)));
         self.results.fif.undo_changed = changed;
-        let mut s = format!("Undone in {restored} files");
+        let mut s = t!("fif.undone.restored", count = restored);
         if changed > 0 {
-            s.push_str(&format!(", {changed} edited since (left alone)"));
+            s.push_str(&format!(", {}", t!("fif.undone.changed", count = changed)));
         }
         if missing > 0 {
-            s.push_str(&format!(", {missing} missing"));
+            s.push_str(&format!(", {}", t!("fif.undone.missing", count = missing)));
         }
         if failed > 0 {
-            s.push_str(&format!(", {failed} failed"));
+            s.push_str(&format!(", {}", t!("fif.undone.failed", count = failed)));
         }
         for (p, u) in &r {
             if let Undone::Failed(e) = u {
@@ -276,7 +279,7 @@ impl App {
         self.results.fif.summary = s;
     }
 
-    fn set_outcome(&mut self, path: &Path, text: String) {
+    fn set_outcome(&mut self, path: &Path, text: GroupOutcome) {
         if let Some(g) = self.results.fif.groups.iter_mut().find(|g| g.path == path) {
             g.outcome = Some(text);
         }
@@ -296,30 +299,30 @@ impl App {
         let mut no_undo = 0;
         for g in &f.groups {
             match &g.outcome {
-                Some(o) if o.starts_with("replaced ") => {
+                Some(GroupOutcome::Replaced(n)) => {
                     files += 1;
-                    if o.contains("(no undo") {
-                        no_undo += 1;
-                    }
-                    hits += o["replaced ".len()..]
-                        .split_whitespace()
-                        .next()
-                        .and_then(|n| n.parse::<usize>().ok())
-                        .unwrap_or(0);
+                    hits += n;
+                }
+                Some(GroupOutcome::ReplacedNoUndo(n, _)) => {
+                    files += 1;
+                    no_undo += 1;
+                    hits += n;
                 }
                 Some(_) => skipped += 1,
                 None => {}
             }
         }
         if files + skipped > 0 && f.summary.is_empty() {
-            f.summary = format!(
-                "Replaced {hits} hits in {files} files{}",
-                if skipped > 0 { format!(", {skipped} not touched") } else { String::new() }
+            f.summary = t!(
+                "fif.summary.replaced",
+                hits = t!("fif.hits", count = hits),
+                files = t!("fif.in_files", count = files)
             );
+            if skipped > 0 {
+                f.summary.push_str(&format!(", {}", t!("fif.summary.not_touched", count = skipped)));
+            }
             if no_undo > 0 {
-                f.summary.push_str(&format!(
-                    ". Undo will not work for {no_undo} of them (the journal could not be written)"
-                ));
+                f.summary.push_str(&format!(". {}", t!("fif.summary.no_undo", count = no_undo)));
             }
         }
     }
@@ -342,11 +345,13 @@ impl App {
         }
         for (path, o) in got {
             let text = match o {
-                Outcome::Replaced(n) => format!("replaced {n}"),
-                Outcome::ReplacedNoUndo(n, e) => format!("replaced {n} (no undo for this file: {e})"),
-                Outcome::Changed => "changed since the search: not touched".into(),
-                Outcome::Skipped(s) => s,
-                Outcome::Failed(e) => format!("failed: {e}"),
+                Outcome::Replaced(n) => GroupOutcome::Replaced(n),
+                Outcome::ReplacedNoUndo(n, e) => GroupOutcome::ReplacedNoUndo(n, e),
+                Outcome::Changed => GroupOutcome::Changed,
+                Outcome::Skipped(s) => GroupOutcome::Skipped(s),
+                Outcome::Failed(e) => GroupOutcome::Failed(e),
+                Outcome::NoSafetyCopy(e) => GroupOutcome::NoSafetyCopy(e),
+                Outcome::NoJournal(e) => GroupOutcome::NoJournal(e),
             };
             self.set_outcome(&path, text);
         }
@@ -357,10 +362,7 @@ impl App {
             if let Some(d) = self.results.fif.new_journal.take() {
                 if d.join("journal.jsonl").exists() {
                     self.results.fif.journal = Some(d.clone());
-                    self.say(format!(
-                        "Old versions of the changed files are kept in {}: \"Undo replace\" puts them back",
-                        d.display()
-                    ));
+                    self.say(t!("toast.fif_journal", dir = d.as_path(), button = t!("fif.undo_replace")));
                 }
             }
         }
@@ -385,11 +387,7 @@ impl App {
             if !ok || edits.is_empty() {
                 self.set_outcome(
                     &path,
-                    if ok && stale == 0 {
-                        "nothing to replace".into()
-                    } else {
-                        "changed since the search: not touched".into()
-                    },
+                    if ok && stale == 0 { GroupOutcome::NothingToReplace } else { GroupOutcome::Changed },
                 );
                 continue;
             }
@@ -428,9 +426,9 @@ impl App {
                         t.doc.set_sels(ranges.into_iter().map(|r| Sel { anchor: r.start, head: r.end }).collect());
                         t.view.reveal = true;
                         let msg = if total > n {
-                            format!("{n} of {total} occurrences selected")
+                            t!("toast.occurrences_of", n = n, count = total)
                         } else {
-                            format!("{n} occurrences selected")
+                            t!("toast.occurrences", count = n)
                         };
                         self.say(msg);
                     }
@@ -444,7 +442,7 @@ impl App {
                     if t.doc.version == version {
                         let n = ranges.len();
                         t.doc.set_marks(ranges);
-                        self.say(format!("{n} marked"));
+                        self.say(t!("toast.marked", count = n));
                     }
                 }
             }
@@ -469,7 +467,11 @@ impl App {
                         );
                         self.add_diff_tab(c.left, right);
                     }
-                    Err(e) => self.say(format!("Cannot compare: {}: {e}", c.path.display())),
+                    Err(e) => self.say(t!(
+                        "toast.compare_failed",
+                        path = c.path.as_path(),
+                        detail = crate::app::io_error_text(&e)
+                    )),
                 }
             }
         }
@@ -484,9 +486,9 @@ impl App {
                             match r {
                                 Ok(_) => {
                                     s.doc.mark_clean();
-                                    notes.push(format!("Saved {}", s.title));
+                                    notes.push(t!("toast.saved", title = s.title.as_str()));
                                 }
-                                Err(e) => notes.push(format!("Not saved: {e}")),
+                                Err(e) => notes.push(t!("notice.save_failed", detail = crate::app::io_error_text(&e))),
                             }
                         }
                     }
@@ -541,10 +543,10 @@ impl App {
         for job in finished {
             match job.done {
                 EditDone::ReplaceAll => {
-                    self.find.status = format!("replaced {}", job.total);
+                    self.find.status = t!("outcome.replaced", count = job.total);
                     self.session_dirty = true;
                 }
-                EditDone::FifFile(p) => self.set_outcome(&p, format!("replaced {}", job.total)),
+                EditDone::FifFile(p) => self.set_outcome(&p, GroupOutcome::Replaced(job.total)),
             }
         }
     }
@@ -693,7 +695,7 @@ impl App {
             let l = Some(t.doc.primary()).map(|s| t.doc.line_col(s.head).0).unwrap_or(0);
             match t.doc.next_bookmark(l, forward) {
                 Some(n) => jump_in(t, n, 0, 0),
-                None => msg = Some("No bookmarks in this file"),
+                None => msg = Some(t!("toast.no_bookmarks")),
             }
         }
         if let Some(m) = msg {
@@ -764,7 +766,7 @@ impl App {
             self.occurrence_options().or_else(|| (!self.find.opts.pattern.is_empty()).then(|| self.find.opts.clone()))
         };
         let Some(o) = o else {
-            self.say("Select something, or type in the find bar, to mark it");
+            self.say(t!("toast.mark_hint"));
             return;
         };
         let Ok(re) = o.compile() else { return };
@@ -807,17 +809,17 @@ impl App {
 
     pub fn start_recording(&mut self) {
         self.recorder = Some(Recorder::default());
-        self.say("Recording a macro: Ctrl+Shift+R stops");
+        self.say(t!("toast.macro_recording"));
     }
 
     pub fn stop_recording(&mut self) {
         if let Some(r) = self.recorder.take() {
             if r.commands.is_empty() {
-                self.say("Nothing was recorded");
+                self.say(t!("toast.macro_empty"));
             } else {
                 let n = r.commands.len();
                 self.last_macro = Some(r.commands);
-                self.say(format!("Macro recorded: {n} steps. Ctrl+Shift+P plays it"));
+                self.say(t!("toast.macro_recorded", count = n));
             }
         }
     }
@@ -849,7 +851,7 @@ impl App {
     pub fn play_last_macro(&mut self, repeat: Repeat) {
         match self.last_macro.clone() {
             Some(c) => self.play_macro(c, repeat),
-            None => self.say("No macro yet: Ctrl+Shift+R records one"),
+            None => self.say(t!("toast.macro_none")),
         }
     }
 
@@ -862,8 +864,8 @@ impl App {
         self.macros.retain(|m| m.name != name);
         self.macros.push(Macro { name: name.clone(), commands: c, shortcut: None });
         match self.store.save_macros(&self.macros) {
-            Ok(()) => self.say(format!("Macro \"{name}\" saved")),
-            Err(e) => self.say(format!("Macro not saved: {e}")),
+            Ok(()) => self.say(t!("toast.macro_saved", name = name.as_str())),
+            Err(e) => self.say(t!("toast.macro_not_saved", detail = e.to_string())),
         }
     }
 
@@ -983,12 +985,9 @@ impl App {
         let passes = job.run.passes;
         if done || job.run.finished {
             if job.run.too_big {
-                self.say(format!(
-                    "Macro stopped after {passes} pass(es): the text grew past {} characters (Undo goes back)",
-                    job.run.char_limit
-                ));
+                self.say(t!("toast.macro_too_big", count = passes, limit = job.run.char_limit));
             } else {
-                self.say(format!("Macro done: {passes} {}", if passes == 1 { "pass" } else { "passes" }));
+                self.say(t!("toast.macro_done", count = passes));
             }
             self.session_dirty = true;
         } else {
@@ -1044,7 +1043,7 @@ impl App {
     }
 
     fn add_diff_tab(&mut self, left: Side, right: Side) {
-        let title = format!("{} vs {}", left.title, right.title);
+        let title = t!("tab.diff_title", left = left.title.as_str(), right = right.title.as_str());
         let id = self.next_id;
         self.next_id += 1;
         self.tabs.push(Tab {
@@ -1061,7 +1060,7 @@ impl App {
 
     pub fn compare_with_tab(&mut self, other: usize) {
         let (Some(l), Some(r)) = (self.side_of_tab(self.active), self.side_of_tab(other)) else {
-            self.say("Compare needs two text tabs");
+            self.say(t!("toast.compare_two"));
             return;
         };
         self.add_diff_tab(l, r);
@@ -1070,7 +1069,7 @@ impl App {
     /// The active tab against its file on disk (read on a worker).
     pub fn compare_with_disk(&mut self) {
         let Some(path) = self.tab().and_then(|t| t.path.clone()) else {
-            self.say("This tab has no file to compare with");
+            self.say(t!("toast.compare_no_file"));
             return;
         };
         self.compare_with_file(&path, true);
@@ -1078,7 +1077,7 @@ impl App {
 
     pub fn compare_with_file(&mut self, path: &Path, on_disk: bool) {
         let Some(left) = self.side_of_tab(self.active) else {
-            self.say("Compare needs a text tab");
+            self.say(t!("toast.compare_one"));
             return;
         };
         let p = path.to_path_buf();
@@ -1087,7 +1086,7 @@ impl App {
         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.compare_load = Some(CompareLoad {
             left,
-            right_title: if on_disk { format!("{name} (on disk)") } else { name },
+            right_title: if on_disk { t!("tab.on_disk", name = name.as_str()) } else { name },
             path: p,
             job,
         });

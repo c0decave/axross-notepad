@@ -222,19 +222,19 @@ pub fn show(ui: &mut Ui, d: &mut DiffTab, dark: bool, s: &Settings) -> DiffOut {
             ui.spacing_mut().button_padding = vec2(10.0, 3.0);
             ui.spacing_mut().interact_size.y = 26.0;
             let n = d.change_count();
-            if ui.add_enabled(n > 0, egui::Button::new("Previous change")).on_hover_text("Alt+Up").clicked() {
+            if ui.add_enabled(n > 0, egui::Button::new(t!("menu.compare.prev"))).on_hover_text("Alt+Up").clicked() {
                 d.step(false);
             }
-            if ui.add_enabled(n > 0, egui::Button::new("Next change")).on_hover_text("Alt+Down").clicked() {
+            if ui.add_enabled(n > 0, egui::Button::new(t!("menu.compare.next"))).on_hover_text("Alt+Down").clicked() {
                 d.step(true);
             }
             let label = match (&d.diff, busy) {
-                (None, _) => "comparing...".to_string(),
-                (Some(_), true) => format!("{n} changes, comparing again..."),
-                (Some(_), false) if n == 0 => "the two texts are the same".to_string(),
+                (None, _) => t!("diff.status.comparing"),
+                (Some(_), true) => t!("diff.status.again", changes = t!("count.changes", count = n)),
+                (Some(_), false) if n == 0 => t!("diff.status.same"),
                 (Some(_), false) => match d.current {
-                    Some(c) => format!("change {} of {n}", c + 1),
-                    None => format!("{n} changes"),
+                    Some(c) => t!("diff.status.at", n = c + 1, total = n),
+                    None => t!("count.changes", count = n),
                 },
             };
             ui.label(RichText::new(label).color(p.muted).size(12.5));
@@ -245,8 +245,11 @@ pub fn show(ui: &mut Ui, d: &mut DiffTab, dark: bool, s: &Settings) -> DiffOut {
                 for (right, side) in [(true, &d.right), (false, &d.left)] {
                     let can = side.path.is_some() && side.doc.is_dirty() && side.save.is_none();
                     if ui
-                        .add_enabled(can, egui::Button::new(if right { "Save right" } else { "Save left" }))
-                        .on_disabled_hover_text("nothing to save, or the side has no file")
+                        .add_enabled(
+                            can,
+                            egui::Button::new(if right { t!("diff.save_right") } else { t!("diff.save_left") }),
+                        )
+                        .on_disabled_hover_text(t!("diff.nothing_to_save"))
                         .clicked()
                     {
                         out.save = Some(right);
@@ -293,13 +296,13 @@ pub fn show(ui: &mut Ui, d: &mut DiffTab, dark: bool, s: &Settings) -> DiffOut {
         d.step(true);
     }
     if undo && !d.undo() {
-        out.message = Some("nothing to undo here".into());
+        out.message = Some(t!("diff.nothing_to_undo"));
     }
     let Some(df) = d.diff.clone() else {
         ui.painter().text(
             rect.center(),
             Align2::CENTER_CENTER,
-            "comparing...",
+            t!("diff.status.comparing"),
             egui::FontId::proportional(16.0),
             p.muted,
         );
@@ -424,11 +427,7 @@ pub fn show(ui: &mut Ui, d: &mut DiffTab, dark: bool, s: &Settings) -> DiffOut {
             let col = if r.hovered() { p.accent } else { p.muted };
             painter.rect_filled(b, CornerRadius::same(3), if r.hovered() { p.accent_soft } else { p.paper3 });
             painter.text(b.center(), Align2::CENTER_CENTER, label, egui::FontId::proportional(15.0), col);
-            r.clone().on_hover_text(if to_right {
-                "Copy this change to the right"
-            } else {
-                "Copy this change to the left"
-            });
+            r.clone().on_hover_text(if to_right { t!("diff.copy_right") } else { t!("diff.copy_left") });
             if r.clicked() {
                 copy = Some((hi, to_right));
             }
@@ -472,7 +471,8 @@ pub fn show(ui: &mut Ui, d: &mut DiffTab, dark: bool, s: &Settings) -> DiffOut {
     let _ = resp;
     if let Some((h, to_right)) = copy {
         d.copy_hunk(h, to_right);
-        out.message = Some(format!("Copied change {} to the {}", h + 1, if to_right { "right" } else { "left" }));
+        out.message =
+            Some(if to_right { t!("diff.copied_right", n = h + 1) } else { t!("diff.copied_left", n = h + 1) });
     }
     out
 }

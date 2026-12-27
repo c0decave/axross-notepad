@@ -80,6 +80,8 @@ pub struct Settings {
     pub wm_safe_keys: bool,
     /// The text cursor blinks (off: it stays visible; for people who dislike or cannot use blinking).
     pub caret_blink: bool,
+    /// The language of the texts: `de`, `en`, `pl`, `es`, or `auto` (the system's, else German).
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -98,8 +100,19 @@ impl Default for Settings {
             minimap: true,
             wm_safe_keys: false,
             caret_blink: true,
+            language: "auto".into(),
         }
     }
+}
+
+/// The language saved in the settings (`de`, `en`, `pl`, `es`), if one is chosen: read before
+/// the window starts, so that `--help` and the first messages already use it.
+pub fn saved_language() -> Option<String> {
+    let env = |k: &str| std::env::var_os(k);
+    let (_, config) = user_dirs(Os::current(), &env);
+    let s: Settings =
+        fs::read(config.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    Some(s.language).filter(|l| l != "auto" && !l.is_empty())
 }
 
 pub struct Store {

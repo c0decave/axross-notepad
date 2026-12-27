@@ -108,12 +108,12 @@ impl Picker {
         let mut result: Option<Option<Done>> = None;
         let mut go: Option<PathBuf> = None;
         ui.horizontal(|ui| {
-            if ui.button("Up").clicked() {
+            if ui.button(t!("picker.up")).clicked() {
                 if let Some(parent) = self.dir.parent() {
                     go = Some(parent.to_path_buf());
                 }
             }
-            if ui.button("Home").clicked() {
+            if ui.button(t!("picker.home")).clicked() {
                 go = std::env::var_os("HOME").map(PathBuf::from);
             }
             let r = ui.add(
@@ -131,9 +131,9 @@ impl Picker {
             }
         });
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("Filter").color(p.muted));
+            ui.label(egui::RichText::new(t!("picker.filter")).color(p.muted));
             ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(180.0));
-            ui.checkbox(&mut self.show_hidden, "hidden files");
+            ui.checkbox(&mut self.show_hidden, t!("picker.hidden_files"));
         });
         if let Some(e) = &self.error {
             ui.colored_label(p.bad, e);
@@ -145,7 +145,7 @@ impl Picker {
                 ui,
                 |ui| {
                     if self.listing.is_some() {
-                        ui.label(egui::RichText::new("reading the folder...").color(p.muted));
+                        ui.label(egui::RichText::new(t!("picker.reading")).color(p.muted));
                     }
                     for e in self.entries.iter().filter(|e| {
                         (self.show_hidden || !e.name.starts_with('.'))
@@ -196,7 +196,7 @@ impl Picker {
         });
         if self.mode == Mode::SaveAs {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new("Name").color(p.muted));
+                ui.label(egui::RichText::new(t!("picker.name")).color(p.muted));
                 let r = ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(f32::INFINITY));
                 if self.focus_name {
                     r.request_focus();
@@ -212,10 +212,10 @@ impl Picker {
         }
         ui.horizontal(|ui| {
             let label = match self.mode {
-                Mode::Open => "Open",
-                Mode::Folder => "Use this folder",
-                Mode::SaveAs if self.confirm_overwrite => "Overwrite",
-                Mode::SaveAs => "Save",
+                Mode::Open => t!("picker.open"),
+                Mode::Folder => t!("picker.use_folder"),
+                Mode::SaveAs if self.confirm_overwrite => t!("picker.overwrite"),
+                Mode::SaveAs => t!("picker.save"),
             };
             let can = match self.mode {
                 Mode::Open => {
@@ -240,11 +240,11 @@ impl Picker {
                     });
                 }
             }
-            if ui.button("Cancel").clicked() {
+            if ui.button(t!("button.cancel")).clicked() {
                 result = Some(None);
             }
             if self.confirm_overwrite {
-                ui.colored_label(p.bad, "A file with this name exists.");
+                ui.colored_label(p.bad, t!("picker.exists"));
             }
         });
         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {

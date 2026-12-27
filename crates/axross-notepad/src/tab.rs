@@ -57,8 +57,10 @@ pub enum Notice {
     SaveChanged,
     /// A save found the file read-only; nothing was written.
     SaveReadOnly,
-    /// A save failed (the reason); stays until dismissed.
+    /// A save failed (the reason: our own text or the system's); stays until dismissed.
     SaveFailed(String),
+    /// A file of the last session could not be read (the reason); its saved text is shown instead.
+    RestoreFailed(String),
 }
 
 pub struct View {

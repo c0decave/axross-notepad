@@ -160,7 +160,33 @@ pub struct App {
 }
 
 fn untitled_name(n: u32) -> String {
-    format!("new {n}")
+    t!("tab.untitled", n = n)
+}
+
+/// The text of a reason highlighting is off, in the language in use.
+pub fn hl_fail_text(kind: axross_notepad_core::highlight::FailKind) -> String {
+    use axross_notepad_core::highlight::FailKind;
+    match kind {
+        FailKind::TooBig => t!("hl.too_big"),
+        FailKind::TooSlow => t!("hl.too_slow"),
+        FailKind::CannotRead => t!("hl.cannot_read"),
+        FailKind::Unavailable => t!("hl.unavailable"),
+        FailKind::Stopped => t!("hl.stopped"),
+    }
+}
+
+/// The text of an error of a read or a write: our own reasons in the language in use, the system's own
+/// text (data) for the rest.
+pub fn io_error_text(e: &std::io::Error) -> String {
+    use axross_notepad_core::loader::{UserError, user_error};
+    match user_error(e) {
+        Some(UserError::NotRegular) => t!("error.not_regular"),
+        Some(UserError::TooBig) => t!("error.too_big"),
+        Some(UserError::NotValid(enc)) => t!("error.not_valid", encoding = *enc),
+        Some(UserError::Unencodable(c, enc)) => t!("error.unencodable", ch = c.to_string(), encoding = *enc),
+        Some(UserError::NoReader) => t!("error.no_reader"),
+        None => e.to_string(),
+    }
 }
 
 impl App {
@@ -444,16 +470,17 @@ impl App {
                     t.notices.push(if e.kind() == std::io::ErrorKind::NotFound {
                         Notice::DiskGone
                     } else {
-                        Notice::SaveFailed(format!(
-                            "The file could not be read ({e}). This is your unsaved text; saving writes it over the file."
-                        ))
+                        Notice::RestoreFailed(io_error_text(&e))
                     });
                     restore_selection(&mut t.doc, &s.sels);
                     t.view.reveal = false;
                     self.tabs[i].body = Body::Text(Box::new(t));
                 } else {
-                    self.tabs[i].body =
-                        Body::Failed(format!("{}: {e}", path.map(|p| p.display().to_string()).unwrap_or_default()));
+                    self.tabs[i].body = Body::Failed(format!(
+                        "{}: {}",
+                        path.map(|p| p.display().to_string()).unwrap_or_default(),
+                        io_error_text(&e)
+                    ));
                 }
             }
         }
@@ -479,12 +506,12 @@ impl App {
         // never a half-applied text: an undo, replace-all or macro in slices is finished first
         if busy || t.doc.slicing() {
             t.queued_save = Some(to_arg);
-            self.toast = Some(("Saving as soon as the running operation is done".into(), Instant::now()));
+            self.toast = Some((t!("toast.save_queued"), Instant::now()));
             return;
         }
         if t.save.is_some() {
             t.resave = true;
-            self.toast = Some(("Already saving: saving again when that is done".into(), Instant::now()));
+            self.toast = Some((t!("toast.save_again"), Instant::now()));
             return;
         }
         let (rope, enc, eol, depth) = (t.doc.rope.clone(), t.encoding, t.eol, t.doc.history_depth());
@@ -624,8 +651,8 @@ impl App {
                 t.doc.mark_dirty();
                 n += 1;
                 let title = match titles.get(&id).filter(|t| !t.is_empty()) {
-                    Some(name) => format!("recovered {name}"),
-                    None => format!("recovered s{n}"),
+                    Some(name) => t!("tab.recovered_named", name = name.as_str()),
+                    None => t!("tab.recovered_session", n = n),
                 };
                 self.tabs.push(Tab {
                     id: new_id,
@@ -641,7 +668,7 @@ impl App {
             }
         }
         if n > 0 {
-            self.say(format!("Recovered {n} unsaved text(s) of another window that ended"));
+            self.say(t!("toast.recovered_window", count = n));
             self.session_dirty = true;
         }
     }
@@ -661,7 +688,7 @@ impl App {
             n += 1;
             self.tabs.push(Tab {
                 id,
-                title: format!("recovered {n}"),
+                title: t!("tab.recovered_numbered", n = n),
                 path: None,
                 body: Body::Text(Box::new(t)),
                 pinned: false,
@@ -669,7 +696,7 @@ impl App {
             });
         }
         if n > 0 {
-            self.say(format!("Recovered {n} unsaved text(s) from the last run"));
+            self.say(t!("toast.recovered_run", count = n));
             self.session_dirty = true;
         }
     }
@@ -834,9 +861,7 @@ impl App {
             }
         }
         if skipped > 0 {
-            self.say(format!(
-                "{skipped} file(s) of a start were not opened (too many at once, or a path that is too long)"
-            ));
+            self.say(t!("toast.skipped_files", count = skipped));
         }
         self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
@@ -847,9 +872,7 @@ impl App {
         let mut finished = vec![];
         for (i, t) in self.tabs.iter_mut().enumerate() {
             if let Body::Loading(l) = &mut t.body {
-                if let Some(r) =
-                    l.job.poll_or(|| Err(std::io::Error::other("the file could not be opened (no thread to read it)")))
-                {
+                if let Some(r) = l.job.poll_or(|| Err(std::io::Error::other(loader::UserError::NoReader))) {
                     finished.push((i, r, l.restore.take()));
                 }
             }
@@ -884,7 +907,7 @@ impl App {
                                     }
                                     t.path = Some(path);
                                 }
-                                notes.push((i, format!("Saved {}", t.title)));
+                                notes.push((i, t!("toast.saved", title = t.title.as_str())));
                             }
                             (Err(e), _) => {
                                 let n = if loader::is_changed_on_disk(&e) {
@@ -892,14 +915,14 @@ impl App {
                                 } else if loader::is_read_only_file(&e) {
                                     Notice::SaveReadOnly
                                 } else {
-                                    Notice::SaveFailed(format!("Not saved: {e}"))
+                                    Notice::SaveFailed(io_error_text(&e))
                                 };
                                 x.notices.retain(|o| std::mem::discriminant(o) != std::mem::discriminant(&n));
                                 x.notices.push(n);
                                 x.resave = false;
                                 // (a failed "save, then close" must not close the tab at the next good save)
                                 self.pending_close.retain(|c| *c != t.id);
-                                notes.push((i, "Not saved".to_string()));
+                                notes.push((i, t!("toast.not_saved")));
                             }
                             _ => {}
                         }
@@ -1049,7 +1072,7 @@ impl App {
         }
         for i in reloads {
             self.reload(i, None);
-            self.say("Reloaded: the file changed on disk");
+            self.say(t!("toast.reloaded"));
         }
     }
 
@@ -1084,7 +1107,7 @@ impl App {
                 let s = t.doc.primary();
                 let from = if forward { s.end() } else { s.start() };
                 self.find.step = Some(find::spawn_step(&ctx, t.doc.rope.clone(), re, from, forward));
-                self.find.status = "searching...".into();
+                self.find.status = t!("find.status.searching");
             }
             Some(Body::Large(l)) => {
                 let Ok(bre) = self.find.opts.compile_bytes() else { return };
@@ -1094,7 +1117,7 @@ impl App {
                     .map(|f| if forward { f.1 } else { f.0 })
                     .unwrap_or_else(|| file.offset_of_line(l.top as u64).unwrap_or(0));
                 let progress = Arc::new(std::sync::atomic::AtomicU64::new(0));
-                self.find.status = "searching...".into();
+                self.find.status = t!("find.status.searching");
                 self.large_find = Some(Bg::spawn(&ctx, "find-large", move |cancel: &AtomicBool| {
                     let r = file.find(&bre, from, cancel, &progress)?;
                     if r.is_some() {
@@ -1114,7 +1137,7 @@ impl App {
                 match r {
                     Step::Found { range, wrapped } => {
                         let add = std::mem::take(&mut self.add_mode);
-                        let mut note = if wrapped { "wrapped around".to_string() } else { String::new() };
+                        let mut note = if wrapped { t!("find.status.wrapped") } else { String::new() };
                         if let Some(Body::Text(t)) = self.tabs.get_mut(self.active).map(|t| &mut t.body) {
                             if add {
                                 if t.doc
@@ -1122,7 +1145,7 @@ impl App {
                                     .iter()
                                     .any(|s| s.range() == range || (s.start() < range.end && range.start < s.end()))
                                 {
-                                    note = "no other occurrence".into();
+                                    note = t!("find.status.no_other");
                                 } else {
                                     t.doc.add_selection(range);
                                 }
@@ -1138,7 +1161,7 @@ impl App {
                     }
                     Step::NotFound => {
                         self.add_mode = false;
-                        self.find.status = "no match".into()
+                        self.find.status = t!("find.no_match")
                     }
                     Step::Cancelled => {
                         self.add_mode = false;
@@ -1156,10 +1179,10 @@ impl App {
                         self.find.status = String::new();
                         if let Ok(line) = l.file.line_of_offset(a) {
                             l.top = (line as f64 - 4.0).max(0.0);
-                            self.find.status = format!("found on line {}", line + 1);
+                            self.find.status = t!("find.status.found_on_line", line = line + 1);
                         }
                     }
-                    (Ok(None), _) => self.find.status = "no match".into(),
+                    (Ok(None), _) => self.find.status = t!("find.no_match"),
                     (Err(e), _) if e.kind() == std::io::ErrorKind::Interrupted => self.find.status = String::new(),
                     (Err(e), _) => self.find.status = e.to_string(),
                     _ => {}
@@ -1189,11 +1212,11 @@ impl App {
                             marker,
                             done: EditDone::ReplaceAll,
                         });
-                        self.find.status = format!("replacing {n}...");
+                        self.find.status = t!("find.status.replacing_n", n = n);
                     } else if n == 0 {
-                        self.find.status = "no match".into();
+                        self.find.status = t!("find.no_match");
                     } else {
-                        self.find.status = "the text changed meanwhile: nothing replaced".into();
+                        self.find.status = t!("find.status.changed_meanwhile");
                     }
                 }
             }
@@ -1272,7 +1295,7 @@ impl App {
                 self.find.replace.clone(),
                 self.find.opts.regex,
             ));
-            self.find.status = "replacing...".into();
+            self.find.status = t!("find.status.replacing");
         }
     }
 
@@ -1301,10 +1324,10 @@ impl App {
             let mut d = d;
             let mut done = None;
             egui::Window::new(match d.mode {
-                Mode::Open if self.compare_pick => "Compare with file",
-                Mode::Open => "Open file",
-                Mode::Folder => "Choose a folder",
-                Mode::SaveAs => "Save as",
+                Mode::Open if self.compare_pick => t!("picker.title.compare"),
+                Mode::Open => t!("picker.title.open"),
+                Mode::Folder => t!("picker.title.folder"),
+                Mode::SaveAs => t!("picker.title.save_as"),
             })
             .collapsible(false)
             .resizable(false)
@@ -1386,11 +1409,11 @@ impl App {
                 ui.centered_and_justified(|ui| {
                     ui.vertical_centered(|ui| {
                         ui.add_space(ui.available_height() / 3.0);
-                        ui.label(egui::RichText::new(format!("Opening {title}")).size(18.0));
+                        ui.label(egui::RichText::new(t!("loading.opening", title = title.as_str())).size(18.0));
                         ui.add_space(8.0);
                         ui.add(egui::ProgressBar::new(l.progress.fraction()).desired_width(320.0).fill(p.accent));
                         ui.add_space(8.0);
-                        if ui.button("Cancel").clicked() {
+                        if ui.button(t!("button.cancel")).clicked() {
                             l.progress.cancel.store(true, Ordering::Relaxed);
                         }
                     });
@@ -1400,11 +1423,11 @@ impl App {
             Body::Failed(msg) => {
                 ui.vertical_centered(|ui| {
                     ui.add_space(ui.available_height() / 3.0);
-                    ui.label(egui::RichText::new("This file could not be opened").size(18.0));
+                    ui.label(egui::RichText::new(t!("error.open_title")).size(18.0));
                     ui.add_space(6.0);
                     ui.colored_label(p.bad, msg.as_str());
                     ui.add_space(10.0);
-                    if ui.button("Close tab").clicked() {
+                    if ui.button(t!("menu.file.close_tab")).clicked() {
                         clicked = true;
                         reload = Some(usize::MAX);
                     }
@@ -1424,32 +1447,26 @@ impl App {
                             ui.spacing_mut().button_padding = egui::vec2(10.0, 2.0);
                             ui.horizontal(|ui| {
                                 ui.label(
-                                    egui::RichText::new(format!(
-                                        "Large file, read-only view - {}",
-                                        crate::picker::human(l.file.len)
-                                    ))
-                                    .color(p.cool),
+                                    egui::RichText::new(t!("banner.large", size = crate::picker::human(l.file.len)))
+                                        .color(p.cool),
                                 );
                                 if l.changed {
-                                    ui.label(
-                                        egui::RichText::new("The file changed on disk since it was opened.")
-                                            .color(p.bad),
-                                    );
-                                    if ui.button("Reload").clicked() {
+                                    ui.label(egui::RichText::new(t!("banner.large_changed")).color(p.bad));
+                                    if ui.button(t!("button.reload")).clicked() {
                                         reload = Some(active_i);
                                     }
                                 }
                                 if !l.file.index_done() {
                                     ui.label(
-                                        egui::RichText::new(format!(
-                                            "counting lines {:.0}%",
-                                            l.file.indexed_fraction() * 100.0
+                                        egui::RichText::new(t!(
+                                            "banner.large_counting",
+                                            pct = format!("{:.0}", l.file.indexed_fraction() * 100.0)
                                         ))
                                         .color(p.muted),
                                     );
                                 }
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if l.file.len < (2u64 << 30) && ui.button("Edit (load into memory)").clicked() {
+                                    if l.file.len < (2u64 << 30) && ui.button(t!("banner.large_edit")).clicked() {
                                         start_large_edit = Some(active_i);
                                     }
                                 });
@@ -1473,31 +1490,16 @@ impl App {
                 let mut dismiss = None;
                 let mut action = None;
                 for (i, n) in t.notices.iter().enumerate() {
-                    let (text, act): (&str, Option<&str>) = match n {
-                        Notice::DiskChangedDirty => {
-                            ("This file changed on disk, and you have unsaved edits.", Some("Reload from disk"))
-                        }
-                        Notice::DiskGone => {
-                            ("This file is gone from disk (or unreadable). Saving writes it again.", None)
-                        }
-                        Notice::Binary => (
-                            "This looks like a binary file. It is shown byte for byte (a CR shows as a symbol); saving writes the same bytes.",
-                            None,
-                        ),
-                        Notice::FellBack => (
-                            "Not valid in its own encoding: opened as Windows-1252, so saving writes the same bytes.",
-                            None,
-                        ),
-                        Notice::MixedEol => (
-                            "Mixed line endings (or stray CR characters): kept exactly as they are, CR shows as a symbol. Choose a line ending in the status bar to make them all the same.",
-                            None,
-                        ),
-                        Notice::SaveChanged => (
-                            "Not saved: the file changed on disk since you opened it (another program or a checkout wrote it). Overwriting loses those changes.",
-                            Some("Overwrite"),
-                        ),
-                        Notice::SaveReadOnly => ("Not saved: the file is read-only.", Some("Overwrite anyway")),
-                        Notice::SaveFailed(why) => (why.as_str(), None),
+                    let (text, act): (String, Option<String>) = match n {
+                        Notice::DiskChangedDirty => (t!("notice.disk_changed_dirty"), Some(t!("menu.file.reload"))),
+                        Notice::DiskGone => (t!("notice.disk_gone"), None),
+                        Notice::Binary => (t!("notice.binary"), None),
+                        Notice::FellBack => (t!("notice.fell_back"), None),
+                        Notice::MixedEol => (t!("notice.mixed_eol"), None),
+                        Notice::SaveChanged => (t!("notice.save_changed"), Some(t!("button.overwrite"))),
+                        Notice::SaveReadOnly => (t!("notice.save_read_only"), Some(t!("button.overwrite_anyway"))),
+                        Notice::SaveFailed(why) => (t!("notice.save_failed", detail = why.as_str()), None),
+                        Notice::RestoreFailed(why) => (t!("notice.restore_failed", detail = why.as_str()), None),
                     };
                     egui::Panel::top(format!("notice{i}"))
                         .show_separator_line(false)
@@ -1506,11 +1508,11 @@ impl App {
                             ui.horizontal(|ui| {
                                 ui.label(egui::RichText::new(text).color(p.ink2));
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button("Dismiss").clicked() {
+                                    if ui.small_button(t!("button.dismiss")).clicked() {
                                         dismiss = Some(i);
                                     }
                                     if let Some(a) = act {
-                                        if ui.small_button(a).clicked() {
+                                        if ui.small_button(a.as_str()).clicked() {
                                             action = Some(i);
                                         }
                                     }
@@ -1709,7 +1711,7 @@ impl App {
             p.text(
                 screen.center(),
                 egui::Align2::CENTER_CENTER,
-                "Drop to open",
+                t!("drop.to_open"),
                 egui::FontId::proportional(22.0),
                 egui::Color32::WHITE,
             );

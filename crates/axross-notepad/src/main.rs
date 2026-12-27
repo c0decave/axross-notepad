@@ -5,6 +5,7 @@
 //! axross-notepad --new-session    do not restore the last session
 //! axross-notepad --foreground     stay in the terminal (src/detach.rs)
 //! axross-notepad --debug          log to the terminal, stay in it
+//! axross-notepad --lang xx        the language of the texts: de, en, pl, es (also AXROSS_LANG)
 //! ```
 // (a Windows build is a GUI program: no console window; a start with options from a terminal attaches to it)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -12,6 +13,10 @@
 // (the let-chain form of nested `if let` reads worse in the polling code)
 #![allow(clippy::collapsible_if, clippy::collapsible_match, clippy::too_many_arguments, clippy::type_complexity)]
 
+#[macro_use]
+#[allow(dead_code)]
+#[rustfmt::skip]
+mod i18n;
 mod app;
 mod bg;
 mod chrome;
@@ -46,6 +51,9 @@ mod theme;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// The texts of the four languages (`i18n/*.tsv`), compiled in.
+pub(crate) const CATALOGS: i18n::Catalogs = i18n_catalogs!("../i18n");
+
 use axross_notepad_core::instance;
 use axross_notepad_core::session::Store;
 
@@ -66,21 +74,103 @@ pub static ENTRY: desktop_entry::Entry = desktop_entry::Entry {
     legacy_ids: &[],
 };
 
-const HELP: &str = "axross-notepad [OPTIONS] [FILE...]
+/// The `--help` text, in the language in use.
+fn help() -> String {
+    // (the option column is the same in every language: only the descriptions are translated)
+    let rows: [(&str, String); 6] = [
+        ("FILE...", t!("cli.help.files")),
+        ("--new-session", t!("cli.help.new_session")),
+        ("-F, --foreground", t!("cli.help.foreground")),
+        ("--debug", t!("cli.help.debug")),
+        ("--lang de|en|pl|es", t!("cli.help.lang")),
+        ("--install-desktop-entry / --remove-desktop-entry", t!("cli.help.desktop")),
+    ];
+    let mut out = format!("{}\n\n", t!("cli.help.usage"));
+    for (opt, text) in rows {
+        // (a long option name takes a line of its own)
+        if opt.len() > 18 {
+            out.push_str(&format!("  {opt}\n{:20}{text}\n", ""));
+        } else {
+            out.push_str(&format!("  {opt:<18}{text}\n"));
+        }
+    }
+    out.push_str(&format!("  {}\n\n", t!("cli.help.misc")));
+    out.push_str(&t!("cli.help.detach"));
+    out.push_str("\n\n");
+    out.push_str(&t!("cli.help.single"));
+    out
+}
 
-  FILE...            open these files (the last session comes back too)
-  --new-session      do not restore the last session
-  -F, --foreground   stay in the terminal (a start from a terminal goes to the background)
-  --debug            log to the terminal and stay in it
-  --install-desktop-entry / --remove-desktop-entry   add or remove the application menu entry
-  --version, --help
+/// The language the user asked for: `--lang` first, then the setting (`auto`: the system's).
+/// An invalid `--lang` prints the message and ends.
+fn start_language(args: &[String]) -> i18n::Lang {
+    let cli = match i18n::lang_from_args(args) {
+        Ok(l) => l,
+        Err(_) => {
+            // (the language of the message is the one the system has)
+            i18n::init(CATALOGS, None);
+            let value = args
+                .iter()
+                .enumerate()
+                .find_map(|(i, a)| match a.strip_prefix("--lang=") {
+                    Some(v) => Some(v.to_string()),
+                    None => (a == "--lang").then(|| args.get(i + 1).cloned().unwrap_or_default()),
+                })
+                .unwrap_or_default();
+            eprintln!("{}", t!("cli.msg.lang_invalid", value = value));
+            std::process::exit(2);
+        }
+    };
+    let setting = axross_notepad_core::session::saved_language();
+    let over = cli.map(|l| l.code().to_string()).or(setting);
+    i18n::init(CATALOGS, over.as_deref())
+}
 
-Started from a terminal, the window goes to the background and the prompt comes back
-(its output: detached.log in the state folder: ~/.local/state/axross-notepad on Linux,
-~/Library/Application Support/axross-notepad on macOS).
+/// A language chosen in the settings (`auto`: the system's, else German) takes effect at once: every
+/// text is looked up per frame.
+pub(crate) fn apply_language(setting: &str) {
+    let over = (setting != "auto").then_some(setting);
+    let (lang, _) = i18n::detect(over);
+    i18n::set_lang(lang);
+}
 
-One window per user: a second start hands its files to the running one and ends, and --new-session
-and --debug then have nothing to act on (the running window keeps its own).";
+/// `--install-desktop-entry` and `--remove-desktop-entry`: the same work as the shared kit's own
+/// command line, with the sentences in the language in use.
+fn desktop_entry_cli(flag: &str) -> i32 {
+    let env = desktop_entry::Env::from_process();
+    let install = flag == desktop_entry::INSTALL_FLAG;
+    let r = if install { ENTRY.install(&env) } else { ENTRY.remove(&env) };
+    match r {
+        Ok(r) => {
+            for f in &r.files {
+                println!("{}", f.display());
+            }
+            for n in &r.notes {
+                println!("{}", t!("cli.msg.desktop_note", note = n.as_str()));
+            }
+            let count = r.files.len();
+            println!(
+                "{}",
+                if install {
+                    t!("cli.msg.desktop_wrote", count = count)
+                } else {
+                    t!("cli.msg.desktop_removed", count = count)
+                }
+            );
+            if !r.kept.is_empty() {
+                println!("{}", t!("cli.msg.desktop_kept", count = r.kept.len()));
+                for k in &r.kept {
+                    println!("  {}", k.display());
+                }
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
 
 fn window_icon() -> Option<Arc<egui::IconData>> {
     let mut r = png::Decoder::new(std::io::Cursor::new(ENTRY.window_icon_png())).read_info().ok()?;
@@ -103,16 +193,24 @@ fn main() -> eframe::Result<()> {
     diag::early();
     let marker = detach::take_marker();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    start_language(&args);
     let mut files: Vec<PathBuf> = vec![];
     let mut restore = true;
     let mut debug = false;
     let mut only_files = false;
+    let mut skip_value = false;
     for a in &args {
         if only_files {
             files.push(a.into());
             continue;
         }
+        if std::mem::take(&mut skip_value) {
+            // (the value of `--lang`, checked by `start_language`)
+            continue;
+        }
         match a.as_str() {
+            "--lang" => skip_value = true,
+            o if o.starts_with("--lang=") => {}
             "--" => only_files = true,
             "--foreground" | "-F" => {}
             "--debug" => debug = true,
@@ -122,14 +220,14 @@ fn main() -> eframe::Result<()> {
                 return Ok(());
             }
             "--help" | "-h" => {
-                println!("{HELP}");
+                println!("{}", help());
                 return Ok(());
             }
-            o if o.starts_with("--") && ENTRY.cli(o).is_some() => {
-                std::process::exit(ENTRY.cli(o).unwrap_or(0));
+            o if o == desktop_entry::INSTALL_FLAG || o == desktop_entry::REMOVE_FLAG => {
+                std::process::exit(desktop_entry_cli(o));
             }
             o if o.starts_with("--") => {
-                eprintln!("axross-notepad: unknown option {o}\n\n{HELP}");
+                eprintln!("{}\n\n{}", t!("cli.msg.unknown_option", option = o), help());
                 std::process::exit(2);
             }
             f => files.push(f.into()),
@@ -162,9 +260,7 @@ fn main() -> eframe::Result<()> {
         instance::Role::Primary(p) => instance = Some(p),
         instance::Role::Forwarded => {
             if debug || !restore {
-                eprintln!(
-                    "axross-notepad: the running window has your files; --debug and --new-session do not apply to it"
-                );
+                eprintln!("{}", t!("cli.msg.forwarded_ignored"));
             }
             detach::signal_ready(&marker);
             return Ok(());
