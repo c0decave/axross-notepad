@@ -1,0 +1,408 @@
+# axross-notepad: Spanish: informal "tu", neutral
+menu.file	Archivo
+menu.file.new	Nuevo
+menu.file.open	Abrir…
+menu.file.save	Guardar
+menu.file.save_as	Guardar como…
+menu.file.reload	Recargar desde el disco
+menu.file.close_tab	Cerrar pestaña
+menu.file.quit	Salir
+menu.edit	Editar
+menu.edit.undo	Deshacer
+menu.edit.redo	Rehacer
+menu.edit.cut	Cortar
+menu.edit.copy	Copiar
+menu.edit.paste	Pegar
+menu.edit.select_all	Seleccionar todo
+menu.edit.duplicate_line	Duplicar línea
+menu.edit.delete_line	Eliminar línea
+menu.edit.move_up	Mover línea arriba
+menu.edit.move_down	Mover línea abajo
+menu.edit.toggle_comment	Alternar comentario
+menu.edit.add_next	Añadir la siguiente coincidencia
+menu.edit.select_occurrences	Seleccionar todas las coincidencias
+menu.edit.column_selection	Selección en columna
+menu.edit.cursor_above_below	Cursor arriba / abajo
+shortcut.column_drag	Alt+Shift+arrastrar
+hint.column_selection	Mantén pulsada Alt y arrastra, o usa Alt+Shift+flechas, para seleccionar un bloque
+menu.search	Buscar
+menu.search.find	Buscar…
+menu.search.replace	Reemplazar…
+menu.search.find_next	Buscar siguiente
+menu.search.find_prev	Buscar anterior
+menu.search.find_in_files	Buscar en archivos…
+menu.search.mark_all	Marcar todas las coincidencias
+menu.search.clear_marks	Quitar marcas
+menu.search.toggle_bookmark	Alternar marcador
+menu.search.next_bookmark	Marcador siguiente
+menu.search.prev_bookmark	Marcador anterior
+menu.search.clear_bookmarks	Quitar marcadores
+menu.search.list_bookmarks	Listar marcadores
+menu.search.goto_line	Ir a la línea…
+menu.view	Ver
+menu.view.line_numbers	Números de línea
+menu.view.whitespace	Mostrar espacios en blanco
+menu.view.wm_safe_keys	Dejar libres Alt+arrastrar y Ctrl+Alt+flechas
+menu.view.highlight_line	Resaltar la línea actual
+menu.view.caret_blink	Cursor parpadeante
+menu.view.minimap	Minimapa
+menu.view.fold_all	Plegar todo
+menu.view.unfold_all	Desplegar todo
+menu.view.fold_here	Plegar / desplegar aquí
+menu.view.close_split	Cerrar división
+menu.view.split_right	Dividir a la derecha
+menu.view.split_down	Dividir hacia abajo
+menu.view.other_beside	Mostrar otro archivo al lado
+menu.no_other_tab	No hay otra pestaña de texto abierta
+menu.view.sync_scroll	Desplazamiento sincronizado
+menu.view.larger	Texto más grande
+menu.view.smaller	Texto más pequeño
+menu.view.reset_size	Restablecer tamaño
+menu.macro	Macro
+menu.macro.start	Iniciar grabación
+menu.macro.stop	Detener grabación
+menu.macro.play	Reproducir
+menu.macro.run_times	Ejecutar varias veces…
+menu.macro.run_to_end	Ejecutar hasta el final del archivo
+menu.macro.save	Guardar la macro grabada…
+menu.macro.stop_running	Detener la macro en ejecución
+menu.macro.none	No hay macros guardadas
+menu.macro.entry.one	{name}  ({count} paso)
+menu.macro.entry.other	{name}  ({count} pasos)
+tooltip.macro.delete	Eliminar esta macro
+menu.compare	Comparar
+menu.compare.with_disk	Con el archivo en disco
+menu.compare.with_tab	Con otra pestaña
+menu.compare.with_file	Con un archivo…
+menu.compare.next	Siguiente cambio
+menu.compare.prev	Cambio anterior
+menu.help	Ayuda
+menu.help.shortcuts	Atajos de teclado
+menu.help.preferences	Preferencias…
+menu.help.about	Acerca de
+theme.light	Claro
+theme.dark	Oscuro
+tooltip.tab.new	Nuevo (Ctrl+N)
+tab.untitled	nuevo {n}
+tab.recovered_named	recuperado: {name}
+tab.recovered_numbered	recuperado {n}
+tab.recovered_session	recuperado s{n}
+tab.diff_title	{left} y {right}
+tab.on_disk	{name} (en el disco)
+status.pos	Ln {line}, Col {col}
+status.cursors.one	{count} cursor
+status.cursors.other	{count} cursores
+status.selected.one	{count} seleccionado
+status.selected.other	{count} seleccionados
+count.lines.one	{count} línea
+count.lines.other	{count} líneas
+count.chars.one	{count} carácter
+count.chars.other	{count} caracteres
+status.plain_text_why	Texto normal: {why}
+lang.plain_text	Texto normal
+status.save_as	Guardar como
+status.reopen_with	Reabrir con
+status.indent_tabs	Tabulaciones
+status.indent_spaces	Espacios: {n}
+count.changes.one	{count} cambio
+count.changes.other	{count} cambios
+status.diff.lines	Líneas: {left} / {right}
+status.large.lines.one	{count} línea{more}
+status.large.lines.other	{count} líneas{more}
+status.searching_secs	buscando: {secs} s
+button.cancel	Cancelar
+status.rec	REC
+status.macro.progress	macro {done} / {total}
+status.macro.pass	macro: pasada {n}
+button.stop	Parar
+status.replacing_progress	reemplazando {done} / {total}
+find.hint	Buscar
+tooltip.find.case	Coincidir mayúsculas y minúsculas
+tooltip.find.regex	Expresión regular
+tooltip.find.word	Palabra completa
+find.prev	Anterior
+find.next	Siguiente
+find.mark_all	Marcar todo
+tooltip.find.mark_all	Resaltar cada coincidencia (Ctrl+M)
+find.in_files	En archivos
+tooltip.find.in_files	Buscar el mismo texto en una carpeta (Ctrl+Shift+F)
+find.no_match	sin coincidencias
+find.matches.one	{count} coincidencia
+find.matches.other	{count} coincidencias
+find.counting	contando…
+button.close	Cerrar
+find.replace_toggle	Reemplazar
+find.replace_hint	Reemplazar por ($1, ${{name}} con regex)
+find.replace	Reemplazar
+find.replace_all	Reemplazar todo
+find.status.searching	buscando…
+find.status.wrapped	vuelta al principio
+find.status.no_other	no hay otra coincidencia
+find.status.found_on_line	encontrado en la línea {line}
+find.status.replacing_n	reemplazando {n}…
+find.status.replacing	reemplazando…
+find.status.changed_meanwhile	El texto cambió mientras tanto: no se reemplazó nada
+welcome.tagline	Un editor de texto bonito y rápido.
+welcome.new_file	Nuevo archivo
+welcome.open_file	Abrir archivo…
+welcome.keys	Ctrl+N nuevo    Ctrl+O abrir    Ctrl+F buscar
+dialog.goto.title	Ir a la línea
+dialog.goto.hint	línea o línea:columna
+dialog.unsaved.title	Cambios sin guardar
+dialog.unsaved.body	¿Guardar los cambios de «{title}»?
+button.save	Guardar
+button.dont_save	No guardar
+dialog.shortcuts.title	Atajos de teclado
+dialog.macro_run.title	Ejecutar la macro
+dialog.macro_run.times	Número de repeticiones
+dialog.macro_run.to_end	hasta el final del archivo
+button.run	Ejecutar
+dialog.macro_save.title	Guardar la macro
+dialog.macro_save.name	Nombre
+dialog.diff_unsaved.body	Esta comparación tiene cambios que no se han guardado en los archivos.
+dialog.diff_unsaved.discard	Cerrar y descartar
+dialog.diff_unsaved.keep	Mantener abierto
+dialog.prefs.title	Preferencias
+settings.language	Idioma
+settings.language.auto	Sistema
+settings.text_size	Tamaño del texto
+settings.tab_width	Ancho del tabulador
+settings.indent_with	Sangría con
+settings.indent_spaces	espacios
+settings.indent_tabs	tabulaciones
+settings.auto_indent	Sangría automática
+settings.restore_session	Restaurar la sesión
+settings.restore_session.hint	los archivos abiertos, los cursores y el texto sin guardar se recuperan
+settings.large_file_from	Archivo grande desde
+dialog.about.title	Acerca de
+dialog.about.version	versión {version}
+dialog.about.blurb	Un editor de texto en Rust: núcleo rope propio, resaltado con tree-sitter.
+shortcuts.file.title	Archivo y pestañas
+shortcuts.file.new_open	Nuevo, abrir
+shortcuts.file.save	Guardar, guardar como
+shortcuts.file.close	Cerrar pestaña
+shortcuts.file.switch	Pestaña siguiente, anterior
+shortcuts.file.goto	Ir a la línea (línea o línea:columna)
+shortcuts.edit.title	Edición
+shortcuts.edit.undo	Deshacer, rehacer
+shortcuts.edit.duplicate	Duplicar línea
+shortcuts.edit.delete	Eliminar línea
+shortcuts.edit.move	Mover línea arriba, abajo
+shortcuts.edit.comment	Alternar comentario de línea
+shortcuts.edit.indent	Aumentar, reducir sangría
+shortcuts.edit.size	Tamaño del texto
+shortcuts.cursors.title	Cursores y selecciones
+shortcuts.cursors.key_click	Ctrl+clic
+shortcuts.cursors.add	Añadir un cursor
+shortcuts.cursors.next	Añadir la siguiente coincidencia de la selección
+shortcuts.cursors.all	Seleccionar todas las coincidencias
+shortcuts.cursors.above_below	Añadir un cursor arriba, abajo (también Ctrl+Alt+Up / Down)
+shortcuts.cursors.key_column	Alt+Shift+arrastrar, arrastrar con el central
+shortcuts.cursors.column	Selección en columna (bloque) (también Alt+arrastrar)
+shortcuts.cursors.key_arrows	Alt+Shift+flechas
+shortcuts.cursors.column_keys	Selección en columna con el teclado
+shortcuts.cursors.single	Volver a un solo cursor
+shortcuts.search.title	Búsqueda
+shortcuts.search.find_replace	Buscar, reemplazar
+shortcuts.search.next	Buscar siguiente, anterior
+shortcuts.search.in_files	Buscar en archivos (y reemplazar en archivos)
+shortcuts.search.marks	Marcar todas las coincidencias, quitar marcas
+shortcuts.search.bookmark	Alternar marcador, siguiente, anterior
+shortcuts.search.clear_bookmarks	Quitar todos los marcadores
+shortcuts.view.title	Ver
+shortcuts.view.fold	Plegar todo, desplegar todo
+shortcuts.view.split	Dividir la vista
+shortcuts.view.list	Esta lista
+shortcuts.macro.title	Macros y comparación
+shortcuts.macro.record	Iniciar / detener la grabación
+shortcuts.macro.play	Reproducir la macro
+shortcuts.macro.stop	Detener una macro en ejecución
+shortcuts.macro.diff_step	Siguiente, anterior cambio en una comparación
+button.dismiss	Descartar
+button.reload	Recargar
+button.overwrite	Sobrescribir
+button.overwrite_anyway	Sobrescribir de todos modos
+notice.disk_changed_dirty	Este archivo cambió en el disco y tienes cambios sin guardar.
+notice.disk_gone	Este archivo ya no está en el disco (o no se puede leer). Al guardar se vuelve a escribir.
+notice.binary	Parece un archivo binario. Se muestra byte a byte (un CR aparece como símbolo); al guardar se escriben los mismos bytes.
+notice.fell_back	No es válido en su propia codificación: se abrió como Windows-1252, así que al guardar se escriben los mismos bytes.
+notice.mixed_eol	Finales de línea mezclados (o caracteres CR sueltos): se conservan tal cual, el CR aparece como símbolo. Elige un final de línea en la barra de estado para igualarlos todos.
+notice.save_changed	No se guardó: el archivo cambió en el disco desde que lo abriste (otro programa o un checkout lo escribió). Al sobrescribir se pierden esos cambios.
+notice.save_read_only	No se guardó: el archivo es de solo lectura.
+notice.save_failed	No se guardó: {detail}
+notice.restore_failed	No se pudo leer el archivo ({detail}). Este es tu texto sin guardar; al guardar se escribe sobre el archivo.
+loading.opening	Abriendo {title}
+error.open_title	No se pudo abrir este archivo
+banner.large	Archivo grande, vista de solo lectura - {size}
+banner.large_changed	El archivo cambió en el disco desde que se abrió.
+banner.large_counting	contando líneas: {pct} %
+banner.large_edit	Editar (cargar en memoria)
+toast.save_queued	Se guardará en cuanto termine la operación en curso
+toast.save_again	Ya se está guardando: se guardará de nuevo al terminar
+toast.saved	Guardado: {title}
+toast.not_saved	No se guardó
+toast.reloaded	Recargado: el archivo cambió en el disco
+toast.skipped_files.one	No se abrió {count} archivo de un inicio (demasiados a la vez o una ruta demasiado larga)
+toast.skipped_files.other	No se abrieron {count} archivos de un inicio (demasiados a la vez o una ruta demasiado larga)
+toast.recovered_window.one	Se recuperó {count} texto sin guardar de otra ventana que terminó
+toast.recovered_window.other	Se recuperaron {count} textos sin guardar de otra ventana que terminó
+toast.recovered_run.one	Se recuperó {count} texto sin guardar de la última ejecución
+toast.recovered_run.other	Se recuperaron {count} textos sin guardar de la última ejecución
+drop.to_open	Suelta para abrir
+accessibility.editor	Editor de texto
+accessibility.editor_lang	Editor de texto, {lang}
+accessibility.position	Línea {line} de {lines}, columna {col}
+accessibility.position_cursors	Línea {line} de {lines}, columna {col}, {cursors}
+accessibility.selected	{pos}. Seleccionado: {sel}
+editor.clip_too_large	La selección es demasiado grande para el portapapeles.
+picker.title.compare	Comparar con archivo
+picker.title.open	Abrir archivo
+picker.title.folder	Elige una carpeta
+picker.title.save_as	Guardar como
+picker.up	Subir
+picker.home	Inicio
+picker.filter	Filtro
+picker.hidden_files	archivos ocultos
+picker.reading	leyendo la carpeta…
+picker.name	Nombre
+picker.open	Abrir
+picker.use_folder	Usar esta carpeta
+picker.overwrite	Sobrescribir
+picker.save	Guardar
+picker.exists	Ya existe un archivo con este nombre.
+results.tab.files	Buscar en archivos
+results.tab.bookmarks	Marcadores
+results.tab.marks	Marcas
+results.no_bookmarks	No hay marcadores. Ctrl+F2 pone uno en la línea actual.
+results.no_marks	No hay marcas. Buscar > Marcar todas las coincidencias (Ctrl+M) resalta cada coincidencia.
+results.clear_all	Quitar todo
+results.entries.one	{count} entrada
+results.entries.other	{count} entradas
+fif.find	Buscar
+fif.hint_pattern	texto o regex
+fif.find_all	Buscar todo
+fif.folder	Carpeta
+fif.hint_folder	carpeta donde buscar
+fif.browse	Examinar…
+fif.this_folder	Carpeta de este archivo
+fif.files	Archivos
+fif.skip	Omitir
+fif.hidden	ocultos
+fif.max_mb	MB máx.
+fif.replace	Reemplazar
+fif.hint_replace	texto de reemplazo ($1, ${{name}} con regex)
+fif.armed	Haz clic otra vez: reemplazar {hits} en {files}
+fif.replace_checked	Reemplazar las marcadas ({hits})
+fif.never_mind	Mejor no
+fif.undo_replace	Deshacer reemplazo
+tooltip.fif.undo	Devolver el contenido anterior a los archivos que cambió este reemplazo
+fif.restore_edited.one	Restaurar también el {count} editado desde entonces
+fif.restore_edited.other	Restaurar también los {count} editados desde entonces
+tooltip.fif.restore_edited	Estos archivos se cambiaron después del reemplazo: esto sobrescribe esos cambios
+fif.in_files.one	{count} archivo
+fif.in_files.other	{count} archivos
+fif.hits.one	{count} coincidencia
+fif.hits.other	{count} coincidencias
+fif.status.found	{hits} en {files}
+fif.status.searched.one	{count} archivo examinado
+fif.status.searched.other	{count} archivos examinados
+fif.status.skipped	{binary} binarios y {large} grandes omitidos
+unit.seconds	{secs} s
+fif.searching	buscando…
+fif.no_match	sin coincidencias
+fif.empty_hint	Escribe lo que buscas y elige una carpeta. Ctrl+Shift+F abre este panel.
+fif.tag_open	abierto
+fif.error.nothing	No hay nada que buscar.
+fif.error.no_folder	{folder}: no existe esa carpeta
+fif.error.no_folder_given	(sin carpeta)
+fif.undoing	Devolviendo el contenido anterior…
+fif.undone.restored.one	Deshecho en {count} archivo
+fif.undone.restored.other	Deshecho en {count} archivos
+fif.undone.changed	{count} editados desde entonces (sin tocar)
+fif.undone.missing	{count} no existen
+fif.undone.failed	{count} fallaron
+fif.summary.replaced	Reemplazadas {hits} en {files}
+fif.summary.not_touched	{count} sin tocar
+fif.summary.no_undo	Deshacer no funcionará para {count} de ellos (no se pudo escribir el diario)
+outcome.replaced	{count} reemplazadas
+outcome.replaced_no_undo	{count} reemplazadas (sin deshacer para este archivo: {detail})
+outcome.changed	cambiado desde la búsqueda: sin tocar
+outcome.nothing	nada que reemplazar
+outcome.skip.outside_link	un enlace a un archivo fuera de la carpeta buscada: sin tocar
+outcome.skip.binary	archivo binario
+outcome.skip.mixed_eol	finales de línea mezclados (ábrelo en una pestaña para reemplazar)
+outcome.skip.read_only	archivo de solo lectura: sin tocar
+outcome.failed	falló: {detail}
+outcome.no_safety_copy	sin copia de seguridad ({detail}): sin tocar
+outcome.no_journal	no se puede escribir el diario de deshacer ({detail}): sin tocar
+toast.fif_journal	Las versiones anteriores de los archivos cambiados están en {dir}: «{button}» las devuelve
+toast.no_bookmarks	No hay marcadores en este archivo
+toast.mark_hint	Selecciona algo o escribe en la barra de búsqueda para marcarlo
+toast.macro_recording	Grabando una macro: Ctrl+Shift+R la detiene
+toast.macro_empty	No se grabó nada
+toast.macro_recorded.one	Macro grabada: {count} paso. Ctrl+Shift+P la reproduce
+toast.macro_recorded.other	Macro grabada: {count} pasos. Ctrl+Shift+P la reproduce
+toast.macro_none	Aún no hay macro: Ctrl+Shift+R graba una
+toast.macro_saved	Macro «{name}» guardada
+toast.macro_not_saved	No se guardó la macro: {detail}
+toast.macro_too_big.one	Macro detenida tras {count} pasada: el texto superó los {limit} caracteres (Deshacer vuelve atrás)
+toast.macro_too_big.other	Macro detenida tras {count} pasadas: el texto superó los {limit} caracteres (Deshacer vuelve atrás)
+toast.macro_done.one	Macro terminada: {count} pasada
+toast.macro_done.other	Macro terminada: {count} pasadas
+toast.occurrences_of.one	{n} de {count} coincidencia seleccionadas
+toast.occurrences_of.other	{n} de {count} coincidencias seleccionadas
+toast.occurrences.one	{count} coincidencia seleccionada
+toast.occurrences.other	{count} coincidencias seleccionadas
+toast.marked.one	{count} marcada
+toast.marked.other	{count} marcadas
+toast.compare_two	Comparar necesita dos pestañas de texto
+toast.compare_no_file	Esta pestaña no tiene un archivo con el que comparar
+toast.compare_one	Comparar necesita una pestaña de texto
+toast.compare_failed	No se puede comparar: {path}: {detail}
+diff.status.comparing	comparando…
+diff.status.again	{changes}, comparando de nuevo…
+diff.status.same	los dos textos son iguales
+diff.status.at	cambio {n} de {total}
+diff.save_right	Guardar derecho
+diff.save_left	Guardar izquierdo
+diff.nothing_to_save	nada que guardar, o el lado no tiene archivo
+diff.nothing_to_undo	aquí no hay nada que deshacer
+diff.copy_right	Copiar este cambio a la derecha
+diff.copy_left	Copiar este cambio a la izquierda
+diff.copied_right	Cambio {n} copiado a la derecha
+diff.copied_left	Cambio {n} copiado a la izquierda
+cli.help.usage	axross-notepad [OPCIONES] [ARCHIVO...]
+cli.help.files	abrir estos archivos (la última sesión también vuelve)
+cli.help.new_session	no restaurar la última sesión
+cli.help.foreground	quedarse en el terminal (un inicio desde un terminal pasa a segundo plano)
+cli.help.debug	registrar en el terminal y quedarse en él
+cli.help.lang	idioma de los textos: de, en, pl o es (también AXROSS_LANG; si no, el del sistema, si no, de)
+cli.help.desktop	añadir o quitar la entrada del menú de aplicaciones
+cli.help.misc	--version, --help
+cli.help.detach	Si se inicia desde un terminal, la ventana pasa a segundo plano y vuelve el indicador\n(su salida: detached.log en la carpeta de estado: ~/.local/state/axross-notepad en Linux,\n~/Library/Application Support/axross-notepad en macOS).
+cli.help.single	Una ventana por usuario: un segundo inicio pasa sus archivos a la que está en marcha y termina; --new-session\ny --debug entonces no tienen a qué aplicarse (la ventana en marcha conserva las suyas).
+cli.msg.unknown_option	axross-notepad: opción desconocida {option}
+cli.msg.forwarded_ignored	axross-notepad: la ventana en marcha tiene tus archivos; --debug y --new-session no se aplican a ella
+cli.msg.log_unwritable	axross-notepad: no se puede escribir el registro {path} - iniciado en primer plano
+cli.msg.detach_failed	axross-notepad: no se pudo iniciar en segundo plano ({detail}) - iniciado aquí
+cli.msg.start_failed	axross-notepad no pudo iniciarse:
+cli.msg.start_failed_log	(su registro: {path}; --foreground lo ejecuta en este terminal)
+cli.msg.starting	axross-notepad se está iniciando en segundo plano (su registro: {path})
+cli.msg.lang_invalid	axross-notepad: idioma desconocido «{value}» (usa de, en, pl o es)
+cli.msg.desktop_note	nota: {note}
+cli.msg.desktop_wrote.one	Se escribió {count} archivo.
+cli.msg.desktop_wrote.other	Se escribieron {count} archivos.
+cli.msg.desktop_removed.one	Se quitó {count} archivo.
+cli.msg.desktop_removed.other	Se quitaron {count} archivos.
+cli.msg.desktop_kept.one	Se conservó {count} archivo modificado:
+cli.msg.desktop_kept.other	Se conservaron {count} archivos modificados:
+error.not_regular	no es un archivo normal (una carpeta, un dispositivo o una tubería)
+error.too_big	el archivo es demasiado grande para cargarlo
+error.not_valid	no es {encoding} válido
+error.unencodable	el carácter «{ch}» no se puede guardar como {encoding}
+hl.too_big	este archivo es demasiado grande para resaltarlo; se muestra como texto normal
+hl.too_slow	resaltar este archivo tarda demasiado; se muestra como texto normal
+hl.cannot_read	el resaltador de sintaxis no puede leer este archivo
+hl.unavailable	el resaltado de sintaxis no está disponible
+hl.stopped	el resaltador se detuvo
+error.no_reader	no se pudo abrir el archivo (no hay un hilo para leerlo)

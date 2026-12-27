@@ -1,0 +1,460 @@
+# axross-notepad: Polish: informal "ty"
+menu.file	Plik
+menu.file.new	Nowy
+menu.file.open	Otwórz…
+menu.file.save	Zapisz
+menu.file.save_as	Zapisz jako…
+menu.file.reload	Wczytaj ponownie z dysku
+menu.file.close_tab	Zamknij kartę
+menu.file.quit	Zakończ
+menu.edit	Edycja
+menu.edit.undo	Cofnij
+menu.edit.redo	Ponów
+menu.edit.cut	Wytnij
+menu.edit.copy	Kopiuj
+menu.edit.paste	Wklej
+menu.edit.select_all	Zaznacz wszystko
+menu.edit.duplicate_line	Powiel wiersz
+menu.edit.delete_line	Usuń wiersz
+menu.edit.move_up	Przesuń wiersz w górę
+menu.edit.move_down	Przesuń wiersz w dół
+menu.edit.toggle_comment	Przełącz komentarz
+menu.edit.add_next	Dodaj następne wystąpienie
+menu.edit.select_occurrences	Zaznacz wszystkie wystąpienia
+menu.edit.column_selection	Zaznaczanie kolumnowe
+menu.edit.cursor_above_below	Kursor powyżej / poniżej
+shortcut.column_drag	Alt+Shift+przeciąganie
+hint.column_selection	Przytrzymaj Alt i przeciągnij albo użyj Alt+Shift+strzałek, aby zaznaczyć blok
+menu.search	Szukaj
+menu.search.find	Znajdź…
+menu.search.replace	Zamień…
+menu.search.find_next	Znajdź następne
+menu.search.find_prev	Znajdź poprzednie
+menu.search.find_in_files	Znajdź w plikach…
+menu.search.mark_all	Oznacz wszystkie trafienia
+menu.search.clear_marks	Usuń oznaczenia
+menu.search.toggle_bookmark	Przełącz zakładkę
+menu.search.next_bookmark	Następna zakładka
+menu.search.prev_bookmark	Poprzednia zakładka
+menu.search.clear_bookmarks	Usuń zakładki
+menu.search.list_bookmarks	Pokaż listę zakładek
+menu.search.goto_line	Przejdź do wiersza…
+menu.view	Widok
+menu.view.line_numbers	Numery wierszy
+menu.view.whitespace	Pokaż białe znaki
+menu.view.wm_safe_keys	Zostaw wolne Alt+przeciąganie i Ctrl+Alt+strzałki
+menu.view.highlight_line	Podświetl bieżący wiersz
+menu.view.caret_blink	Migający kursor
+menu.view.minimap	Minimapa
+menu.view.fold_all	Zwiń wszystko
+menu.view.unfold_all	Rozwiń wszystko
+menu.view.fold_here	Zwiń / rozwiń tutaj
+menu.view.close_split	Zamknij podział
+menu.view.split_right	Podziel w prawo
+menu.view.split_down	Podziel w dół
+menu.view.other_beside	Pokaż obok inny plik
+menu.no_other_tab	Nie otwarto innej karty tekstowej
+menu.view.sync_scroll	Przewijanie synchroniczne
+menu.view.larger	Większy tekst
+menu.view.smaller	Mniejszy tekst
+menu.view.reset_size	Przywróć rozmiar
+menu.macro	Makro
+menu.macro.start	Rozpocznij nagrywanie
+menu.macro.stop	Zatrzymaj nagrywanie
+menu.macro.play	Odtwórz
+menu.macro.run_times	Uruchom wiele razy…
+menu.macro.run_to_end	Uruchom do końca pliku
+menu.macro.save	Zapisz nagrane makro…
+menu.macro.stop_running	Zatrzymaj działające makro
+menu.macro.none	Brak zapisanych makr
+menu.macro.entry.one	{name}  ({count} krok)
+menu.macro.entry.few	{name}  ({count} kroki)
+menu.macro.entry.many	{name}  ({count} kroków)
+menu.macro.entry.other	{name}  ({count} kroku)
+tooltip.macro.delete	Usuń to makro
+menu.compare	Porównaj
+menu.compare.with_disk	Z plikiem na dysku
+menu.compare.with_tab	Z inną kartą
+menu.compare.with_file	Z plikiem…
+menu.compare.next	Następna zmiana
+menu.compare.prev	Poprzednia zmiana
+menu.help	Pomoc
+menu.help.shortcuts	Skróty klawiszowe
+menu.help.preferences	Ustawienia…
+menu.help.about	O programie
+theme.light	Jasny
+theme.dark	Ciemny
+tooltip.tab.new	Nowy (Ctrl+N)
+tab.untitled	nowy {n}
+tab.recovered_named	odzyskano: {name}
+tab.recovered_numbered	odzyskano {n}
+tab.recovered_session	odzyskano s{n}
+tab.diff_title	{left} i {right}
+tab.on_disk	{name} (na dysku)
+status.pos	Wiersz {line}, kol. {col}
+status.cursors.one	{count} kursor
+status.cursors.few	{count} kursory
+status.cursors.many	{count} kursorów
+status.cursors.other	{count} kursora
+status.selected.one	zaznaczono {count}
+status.selected.few	zaznaczono {count}
+status.selected.many	zaznaczono {count}
+status.selected.other	zaznaczono {count}
+count.lines.one	{count} wiersz
+count.lines.few	{count} wiersze
+count.lines.many	{count} wierszy
+count.lines.other	{count} wiersza
+count.chars.one	{count} znak
+count.chars.few	{count} znaki
+count.chars.many	{count} znaków
+count.chars.other	{count} znaku
+status.plain_text_why	Zwykły tekst: {why}
+lang.plain_text	Zwykły tekst
+status.save_as	Zapisz jako
+status.reopen_with	Otwórz ponownie jako
+status.indent_tabs	Tabulatory
+status.indent_spaces	Spacje: {n}
+count.changes.one	{count} zmiana
+count.changes.few	{count} zmiany
+count.changes.many	{count} zmian
+count.changes.other	{count} zmiany
+status.diff.lines	Wiersze: {left} / {right}
+status.large.lines.one	{count} wiersz{more}
+status.large.lines.few	{count} wiersze{more}
+status.large.lines.many	{count} wierszy{more}
+status.large.lines.other	{count} wiersza{more}
+status.searching_secs	szukanie: {secs} s
+button.cancel	Anuluj
+status.rec	REC
+status.macro.progress	makro {done} / {total}
+status.macro.pass	makro: przebieg {n}
+button.stop	Stop
+status.replacing_progress	zamiana {done} / {total}
+find.hint	Znajdź
+tooltip.find.case	Uwzględnij wielkość liter
+tooltip.find.regex	Wyrażenie regularne
+tooltip.find.word	Całe słowo
+find.prev	Wstecz
+find.next	Dalej
+find.mark_all	Oznacz wszystkie
+tooltip.find.mark_all	Zaznacz kolorem każde trafienie (Ctrl+M)
+find.in_files	W plikach
+tooltip.find.in_files	Szukaj tego samego tekstu w folderze (Ctrl+Shift+F)
+find.no_match	brak trafień
+find.matches.one	{count} trafienie
+find.matches.few	{count} trafienia
+find.matches.many	{count} trafień
+find.matches.other	{count} trafienia
+find.counting	liczenie…
+button.close	Zamknij
+find.replace_toggle	Zamień
+find.replace_hint	Zamień na ($1, ${{name}} w regex)
+find.replace	Zamień
+find.replace_all	Zamień wszystko
+find.status.searching	szukanie…
+find.status.wrapped	od początku
+find.status.no_other	brak innych wystąpień
+find.status.found_on_line	znaleziono w wierszu {line}
+find.status.replacing_n	zamiana: {n}…
+find.status.replacing	zamiana…
+find.status.changed_meanwhile	Tekst zmienił się w międzyczasie: nic nie zamieniono
+welcome.tagline	Piękny, szybki edytor tekstu.
+welcome.new_file	Nowy plik
+welcome.open_file	Otwórz plik…
+welcome.keys	Ctrl+N nowy    Ctrl+O otwórz    Ctrl+F znajdź
+dialog.goto.title	Przejdź do wiersza
+dialog.goto.hint	wiersz lub wiersz:kolumna
+dialog.unsaved.title	Niezapisane zmiany
+dialog.unsaved.body	Zapisać zmiany w „{title}”?
+button.save	Zapisz
+button.dont_save	Nie zapisuj
+dialog.shortcuts.title	Skróty klawiszowe
+dialog.macro_run.title	Uruchom makro
+dialog.macro_run.times	Liczba powtórzeń
+dialog.macro_run.to_end	do końca pliku
+button.run	Uruchom
+dialog.macro_save.title	Zapisz makro
+dialog.macro_save.name	Nazwa
+dialog.diff_unsaved.body	To porównanie zawiera zmiany, które nie zostały zapisane w plikach.
+dialog.diff_unsaved.discard	Zamknij i odrzuć
+dialog.diff_unsaved.keep	Zostaw otwarte
+dialog.prefs.title	Ustawienia
+settings.language	Język
+settings.language.auto	System
+settings.text_size	Rozmiar tekstu
+settings.tab_width	Szerokość tabulatora
+settings.indent_with	Wcięcia
+settings.indent_spaces	spacje
+settings.indent_tabs	tabulatory
+settings.auto_indent	Automatyczne wcięcia
+settings.restore_session	Przywróć sesję
+settings.restore_session.hint	otwarte pliki, kursory i niezapisany tekst wracają
+settings.large_file_from	Duży plik od
+dialog.about.title	O programie
+dialog.about.version	wersja {version}
+dialog.about.blurb	Edytor tekstu w Rust: własny rdzeń rope, kolorowanie składni z tree-sitter.
+shortcuts.file.title	Plik i karty
+shortcuts.file.new_open	Nowy, otwórz
+shortcuts.file.save	Zapisz, zapisz jako
+shortcuts.file.close	Zamknij kartę
+shortcuts.file.switch	Następna, poprzednia karta
+shortcuts.file.goto	Przejdź do wiersza (wiersz lub wiersz:kolumna)
+shortcuts.edit.title	Edycja
+shortcuts.edit.undo	Cofnij, ponów
+shortcuts.edit.duplicate	Powiel wiersz
+shortcuts.edit.delete	Usuń wiersz
+shortcuts.edit.move	Przesuń wiersz w górę, w dół
+shortcuts.edit.comment	Przełącz komentarz wiersza
+shortcuts.edit.indent	Zwiększ, zmniejsz wcięcie
+shortcuts.edit.size	Rozmiar tekstu
+shortcuts.cursors.title	Kursory i zaznaczenia
+shortcuts.cursors.key_click	Ctrl+klik
+shortcuts.cursors.add	Dodaj kursor
+shortcuts.cursors.next	Dodaj następne wystąpienie zaznaczenia
+shortcuts.cursors.all	Zaznacz wszystkie wystąpienia
+shortcuts.cursors.above_below	Dodaj kursor powyżej, poniżej (także Ctrl+Alt+Up / Down)
+shortcuts.cursors.key_column	Alt+Shift+przeciąganie, przeciąganie środkowym
+shortcuts.cursors.column	Zaznaczanie kolumnowe (blokowe) (także Alt+przeciąganie)
+shortcuts.cursors.key_arrows	Alt+Shift+strzałki
+shortcuts.cursors.column_keys	Zaznaczanie kolumnowe klawiszami
+shortcuts.cursors.single	Wróć do jednego kursora
+shortcuts.search.title	Szukanie
+shortcuts.search.find_replace	Znajdź, zamień
+shortcuts.search.next	Znajdź następne, poprzednie
+shortcuts.search.in_files	Znajdź w plikach (i zamień w plikach)
+shortcuts.search.marks	Oznacz wszystkie trafienia, usuń oznaczenia
+shortcuts.search.bookmark	Przełącz zakładkę, następna, poprzednia
+shortcuts.search.clear_bookmarks	Usuń wszystkie zakładki
+shortcuts.view.title	Widok
+shortcuts.view.fold	Zwiń wszystko, rozwiń wszystko
+shortcuts.view.split	Podziel widok
+shortcuts.view.list	Ta lista
+shortcuts.macro.title	Makra i porównywanie
+shortcuts.macro.record	Rozpocznij / zatrzymaj nagrywanie
+shortcuts.macro.play	Odtwórz makro
+shortcuts.macro.stop	Zatrzymaj działające makro
+shortcuts.macro.diff_step	Następna, poprzednia zmiana w porównaniu
+button.dismiss	Ukryj
+button.reload	Wczytaj ponownie
+button.overwrite	Nadpisz
+button.overwrite_anyway	Nadpisz mimo to
+notice.disk_changed_dirty	Ten plik zmienił się na dysku, a masz niezapisane zmiany.
+notice.disk_gone	Tego pliku nie ma już na dysku (lub nie można go odczytać). Zapis utworzy go ponownie.
+notice.binary	To wygląda na plik binarny. Jest pokazany bajt po bajcie (CR widać jako symbol); zapis zapisuje te same bajty.
+notice.fell_back	Niepoprawny w swoim kodowaniu: otwarto jako Windows-1252, więc zapis zapisuje te same bajty.
+notice.mixed_eol	Mieszane zakończenia wierszy (lub pojedyncze znaki CR): zachowane bez zmian, CR widać jako symbol. Wybierz zakończenie wiersza na pasku stanu, aby ujednolicić wszystkie.
+notice.save_changed	Nie zapisano: plik zmienił się na dysku od otwarcia (zapisał go inny program lub checkout). Nadpisanie utraci te zmiany.
+notice.save_read_only	Nie zapisano: plik jest tylko do odczytu.
+notice.save_failed	Nie zapisano: {detail}
+notice.restore_failed	Nie można odczytać pliku ({detail}). To jest Twój niezapisany tekst; zapis nadpisze nim plik.
+loading.opening	Otwieranie: {title}
+error.open_title	Nie można otworzyć tego pliku
+banner.large	Duży plik, widok tylko do odczytu - {size}
+banner.large_changed	Plik zmienił się na dysku od otwarcia.
+banner.large_counting	liczenie wierszy: {pct}%
+banner.large_edit	Edytuj (wczytaj do pamięci)
+toast.save_queued	Zapis nastąpi po zakończeniu trwającej operacji
+toast.save_again	Zapis już trwa: po jego zakończeniu nastąpi kolejny
+toast.saved	Zapisano: {title}
+toast.not_saved	Nie zapisano
+toast.reloaded	Wczytano ponownie: plik zmienił się na dysku
+toast.skipped_files.one	Nie otwarto {count} pliku z uruchomienia (za dużo naraz lub zbyt długa ścieżka)
+toast.skipped_files.few	Nie otwarto {count} plików z uruchomienia (za dużo naraz lub zbyt długa ścieżka)
+toast.skipped_files.many	Nie otwarto {count} plików z uruchomienia (za dużo naraz lub zbyt długa ścieżka)
+toast.skipped_files.other	Nie otwarto {count} pliku z uruchomienia (za dużo naraz lub zbyt długa ścieżka)
+toast.recovered_window.one	Odzyskano {count} niezapisany tekst z innego okna, które się zakończyło
+toast.recovered_window.few	Odzyskano {count} niezapisane teksty z innego okna, które się zakończyło
+toast.recovered_window.many	Odzyskano {count} niezapisanych tekstów z innego okna, które się zakończyło
+toast.recovered_window.other	Odzyskano {count} niezapisanego tekstu z innego okna, które się zakończyło
+toast.recovered_run.one	Odzyskano {count} niezapisany tekst z ostatniego uruchomienia
+toast.recovered_run.few	Odzyskano {count} niezapisane teksty z ostatniego uruchomienia
+toast.recovered_run.many	Odzyskano {count} niezapisanych tekstów z ostatniego uruchomienia
+toast.recovered_run.other	Odzyskano {count} niezapisanego tekstu z ostatniego uruchomienia
+drop.to_open	Upuść, aby otworzyć
+accessibility.editor	Edytor tekstu
+accessibility.editor_lang	Edytor tekstu, {lang}
+accessibility.position	Wiersz {line} z {lines}, kolumna {col}
+accessibility.position_cursors	Wiersz {line} z {lines}, kolumna {col}, {cursors}
+accessibility.selected	{pos}. Zaznaczono: {sel}
+editor.clip_too_large	Zaznaczenie jest zbyt duże dla schowka.
+picker.title.compare	Porównaj z plikiem
+picker.title.open	Otwórz plik
+picker.title.folder	Wybierz folder
+picker.title.save_as	Zapisz jako
+picker.up	W górę
+picker.home	Katalog domowy
+picker.filter	Filtr
+picker.hidden_files	ukryte pliki
+picker.reading	odczytywanie folderu…
+picker.name	Nazwa
+picker.open	Otwórz
+picker.use_folder	Użyj tego folderu
+picker.overwrite	Nadpisz
+picker.save	Zapisz
+picker.exists	Plik o tej nazwie już istnieje.
+results.tab.files	Znajdź w plikach
+results.tab.bookmarks	Zakładki
+results.tab.marks	Oznaczenia
+results.no_bookmarks	Brak zakładek. Ctrl+F2 ustawia zakładkę w bieżącym wierszu.
+results.no_marks	Brak oznaczeń. Szukaj > Oznacz wszystkie trafienia (Ctrl+M) koloruje każde trafienie.
+results.clear_all	Wyczyść wszystko
+results.entries.one	{count} wpis
+results.entries.few	{count} wpisy
+results.entries.many	{count} wpisów
+results.entries.other	{count} wpisu
+fif.find	Znajdź
+fif.hint_pattern	tekst lub regex
+fif.find_all	Znajdź wszystko
+fif.folder	Folder
+fif.hint_folder	folder do przeszukania
+fif.browse	Przeglądaj…
+fif.this_folder	Folder tego pliku
+fif.files	Pliki
+fif.skip	Pomiń
+fif.hidden	ukryte
+fif.max_mb	MB maks.
+fif.replace	Zamień
+fif.hint_replace	tekst zastępczy ($1, ${{name}} w regex)
+fif.armed	Kliknij ponownie: zamień {hits} w {files}
+fif.replace_checked	Zamień zaznaczone ({hits})
+fif.never_mind	Rezygnuję
+fif.undo_replace	Cofnij zamianę
+tooltip.fif.undo	Przywróć stare zawartości plików zmienionych przez tę zamianę
+fif.restore_edited.one	Przywróć też {count} edytowany od tego czasu
+fif.restore_edited.few	Przywróć też {count} edytowane od tego czasu
+fif.restore_edited.many	Przywróć też {count} edytowanych od tego czasu
+fif.restore_edited.other	Przywróć też {count} edytowanego od tego czasu
+tooltip.fif.restore_edited	Te pliki zmieniono po zamianie: to nadpisze te zmiany
+fif.in_files.one	{count} pliku
+fif.in_files.few	{count} plikach
+fif.in_files.many	{count} plikach
+fif.in_files.other	{count} pliku
+fif.hits.one	{count} trafienie
+fif.hits.few	{count} trafienia
+fif.hits.many	{count} trafień
+fif.hits.other	{count} trafienia
+fif.status.found	{hits} w {files}
+fif.status.searched.one	przeszukano {count} plik
+fif.status.searched.few	przeszukano {count} pliki
+fif.status.searched.many	przeszukano {count} plików
+fif.status.searched.other	przeszukano {count} pliku
+fif.status.skipped	pominięto: {binary} binarnych i {large} dużych
+unit.seconds	{secs} s
+fif.searching	szukanie…
+fif.no_match	brak trafień
+fif.empty_hint	Wpisz, czego szukasz, i wybierz folder. Ctrl+Shift+F otwiera ten panel.
+fif.tag_open	otwarty
+fif.error.nothing	Nie ma czego szukać.
+fif.error.no_folder	{folder}: nie ma takiego folderu
+fif.error.no_folder_given	(brak folderu)
+fif.undoing	Przywracanie starej zawartości…
+fif.undone.restored.one	Cofnięto w {count} pliku
+fif.undone.restored.few	Cofnięto w {count} plikach
+fif.undone.restored.many	Cofnięto w {count} plikach
+fif.undone.restored.other	Cofnięto w {count} pliku
+fif.undone.changed	{count} edytowanych od tego czasu (pozostawiono)
+fif.undone.missing	brak: {count}
+fif.undone.failed	niepowodzenia: {count}
+fif.summary.replaced	Zamieniono {hits} w {files}
+fif.summary.not_touched	nietknięte: {count}
+fif.summary.no_undo	Cofnięcie nie zadziała dla {count} z nich (nie udało się zapisać dziennika)
+outcome.replaced	zamieniono: {count}
+outcome.replaced_no_undo	zamieniono: {count} (bez cofania dla tego pliku: {detail})
+outcome.changed	zmieniony od czasu szukania: nie ruszano
+outcome.nothing	nic do zamiany
+outcome.skip.outside_link	link do pliku poza przeszukiwanym folderem: nie ruszano
+outcome.skip.binary	plik binarny
+outcome.skip.mixed_eol	mieszane zakończenia wierszy (otwórz w karcie, aby zamienić)
+outcome.skip.read_only	plik tylko do odczytu: nie ruszano
+outcome.failed	niepowodzenie: {detail}
+outcome.no_safety_copy	brak kopii zapasowej ({detail}): nie ruszano
+outcome.no_journal	nie można zapisać dziennika cofania ({detail}): nie ruszano
+toast.fif_journal	Stare wersje zmienionych plików są w {dir}: „{button}” je przywraca
+toast.no_bookmarks	Brak zakładek w tym pliku
+toast.mark_hint	Zaznacz coś lub wpisz tekst w pasku wyszukiwania, aby to oznaczyć
+toast.macro_recording	Nagrywanie makra: Ctrl+Shift+R kończy
+toast.macro_empty	Nic nie nagrano
+toast.macro_recorded.one	Nagrano makro: {count} krok. Ctrl+Shift+P odtwarza je
+toast.macro_recorded.few	Nagrano makro: {count} kroki. Ctrl+Shift+P odtwarza je
+toast.macro_recorded.many	Nagrano makro: {count} kroków. Ctrl+Shift+P odtwarza je
+toast.macro_recorded.other	Nagrano makro: {count} kroku. Ctrl+Shift+P odtwarza je
+toast.macro_none	Brak makra: Ctrl+Shift+R nagrywa nowe
+toast.macro_saved	Zapisano makro „{name}”
+toast.macro_not_saved	Nie zapisano makra: {detail}
+toast.macro_too_big.one	Makro zatrzymano po {count} przebiegu: tekst przekroczył {limit} znaków (Cofnij przywraca)
+toast.macro_too_big.few	Makro zatrzymano po {count} przebiegach: tekst przekroczył {limit} znaków (Cofnij przywraca)
+toast.macro_too_big.many	Makro zatrzymano po {count} przebiegach: tekst przekroczył {limit} znaków (Cofnij przywraca)
+toast.macro_too_big.other	Makro zatrzymano po {count} przebiegu: tekst przekroczył {limit} znaków (Cofnij przywraca)
+toast.macro_done.one	Makro zakończone: {count} przebieg
+toast.macro_done.few	Makro zakończone: {count} przebiegi
+toast.macro_done.many	Makro zakończone: {count} przebiegów
+toast.macro_done.other	Makro zakończone: {count} przebiegu
+toast.occurrences_of.one	Zaznaczono {n} z {count} wystąpienia
+toast.occurrences_of.few	Zaznaczono {n} z {count} wystąpień
+toast.occurrences_of.many	Zaznaczono {n} z {count} wystąpień
+toast.occurrences_of.other	Zaznaczono {n} z {count} wystąpienia
+toast.occurrences.one	Zaznaczono {count} wystąpienie
+toast.occurrences.few	Zaznaczono {count} wystąpienia
+toast.occurrences.many	Zaznaczono {count} wystąpień
+toast.occurrences.other	Zaznaczono {count} wystąpienia
+toast.marked.one	oznaczono {count}
+toast.marked.few	oznaczono {count}
+toast.marked.many	oznaczono {count}
+toast.marked.other	oznaczono {count}
+toast.compare_two	Porównanie wymaga dwóch kart tekstowych
+toast.compare_no_file	Ta karta nie ma pliku do porównania
+toast.compare_one	Porównanie wymaga karty tekstowej
+toast.compare_failed	Nie można porównać: {path}: {detail}
+diff.status.comparing	porównywanie…
+diff.status.again	{changes}, ponowne porównywanie…
+diff.status.same	oba teksty są takie same
+diff.status.at	zmiana {n} z {total}
+diff.save_right	Zapisz prawy
+diff.save_left	Zapisz lewy
+diff.nothing_to_save	nic do zapisania lub strona nie ma pliku
+diff.nothing_to_undo	nie ma tu nic do cofnięcia
+diff.copy_right	Kopiuj tę zmianę w prawo
+diff.copy_left	Kopiuj tę zmianę w lewo
+diff.copied_right	Skopiowano zmianę {n} w prawo
+diff.copied_left	Skopiowano zmianę {n} w lewo
+cli.help.usage	axross-notepad [OPCJE] [PLIK...]
+cli.help.files	otwórz te pliki (ostatnia sesja też wraca)
+cli.help.new_session	nie przywracaj ostatniej sesji
+cli.help.foreground	zostań w terminalu (uruchomienie z terminala domyślnie przechodzi w tło)
+cli.help.debug	loguj do terminala i zostań w nim
+cli.help.lang	język tekstów: de, en, pl lub es (także AXROSS_LANG; w innym razie język systemu, a potem de)
+cli.help.desktop	dodaj lub usuń wpis w menu aplikacji
+cli.help.misc	--version, --help
+cli.help.detach	Uruchomione z terminala, okno przechodzi w tło, a znak zachęty wraca\n(jego wyjście: detached.log w folderze stanu: ~/.local/state/axross-notepad w Linuksie,\n~/Library/Application Support/axross-notepad w macOS).
+cli.help.single	Jedno okno na użytkownika: drugie uruchomienie przekazuje swoje pliki działającemu i kończy się, a --new-session\ni --debug nie mają wtedy na co działać (działające okno zachowuje własne).
+cli.msg.unknown_option	axross-notepad: nieznana opcja {option}
+cli.msg.forwarded_ignored	axross-notepad: działające okno ma już Twoje pliki; --debug i --new-session go nie dotyczą
+cli.msg.log_unwritable	axross-notepad: nie można zapisać dziennika {path} - uruchomiono na pierwszym planie
+cli.msg.detach_failed	axross-notepad: nie udało się uruchomić w tle ({detail}) - uruchomiono tutaj
+cli.msg.start_failed	axross-notepad nie mógł się uruchomić:
+cli.msg.start_failed_log	(jego dziennik: {path}; --foreground uruchamia je w tym terminalu)
+cli.msg.starting	axross-notepad uruchamia się w tle (jego dziennik: {path})
+cli.msg.lang_invalid	axross-notepad: nieznany język „{value}” (użyj de, en, pl lub es)
+cli.msg.desktop_note	uwaga: {note}
+cli.msg.desktop_wrote.one	Zapisano {count} plik.
+cli.msg.desktop_wrote.few	Zapisano {count} pliki.
+cli.msg.desktop_wrote.many	Zapisano {count} plików.
+cli.msg.desktop_wrote.other	Zapisano {count} pliku.
+cli.msg.desktop_removed.one	Usunięto {count} plik.
+cli.msg.desktop_removed.few	Usunięto {count} pliki.
+cli.msg.desktop_removed.many	Usunięto {count} plików.
+cli.msg.desktop_removed.other	Usunięto {count} pliku.
+cli.msg.desktop_kept.one	Zachowano {count} zmieniony plik:
+cli.msg.desktop_kept.few	Zachowano {count} zmienione pliki:
+cli.msg.desktop_kept.many	Zachowano {count} zmienionych plików:
+cli.msg.desktop_kept.other	Zachowano {count} zmienionego pliku:
+error.not_regular	to nie jest zwykły plik (folder, urządzenie lub potok)
+error.too_big	plik jest zbyt duży, aby go wczytać
+error.not_valid	niepoprawne dane w kodowaniu {encoding}
+error.unencodable	znaku „{ch}” nie można zapisać jako {encoding}
+hl.too_big	ten plik jest zbyt duży do kolorowania; pokazany jako zwykły tekst
+hl.too_slow	kolorowanie tego pliku trwa zbyt długo; pokazany jako zwykły tekst
+hl.cannot_read	koloryzator składni nie może odczytać tego pliku
+hl.unavailable	kolorowanie składni jest niedostępne
+hl.stopped	koloryzator został zatrzymany
+error.no_reader	nie można otworzyć pliku (brak wątku do odczytu)

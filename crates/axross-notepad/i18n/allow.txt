@@ -1,0 +1,19 @@
+# Texts that are the same in more than one language on purpose (names, units, key names).
+identical-key menu.view.minimap
+identical-key status.indent_tabs
+identical-key status.rec
+identical-key dialog.macro_save.name
+identical-key settings.language.auto
+identical-key picker.home
+identical-key picker.filter
+identical-key picker.name
+identical-key results.tab.bookmarks
+identical-key fif.folder
+identical-key unit.seconds
+identical-key cli.help.misc
+identical-key button.stop
+identical-key menu.macro
+identical-key status.pos
+identical-key status.cursors.one
+identical-key status.macro.progress
+identical-key fif.status.found

@@ -1,0 +1,408 @@
+# axross-notepad: English (the source texts)
+menu.file	File
+menu.file.new	New
+menu.file.open	Open…
+menu.file.save	Save
+menu.file.save_as	Save as…
+menu.file.reload	Reload from disk
+menu.file.close_tab	Close tab
+menu.file.quit	Quit
+menu.edit	Edit
+menu.edit.undo	Undo
+menu.edit.redo	Redo
+menu.edit.cut	Cut
+menu.edit.copy	Copy
+menu.edit.paste	Paste
+menu.edit.select_all	Select all
+menu.edit.duplicate_line	Duplicate line
+menu.edit.delete_line	Delete line
+menu.edit.move_up	Move line up
+menu.edit.move_down	Move line down
+menu.edit.toggle_comment	Toggle comment
+menu.edit.add_next	Add next occurrence
+menu.edit.select_occurrences	Select all occurrences
+menu.edit.column_selection	Column selection
+menu.edit.cursor_above_below	Cursor above / below
+shortcut.column_drag	Alt+Shift+drag
+hint.column_selection	Hold Alt and drag, or Alt+Shift+arrow keys, to select a block
+menu.search	Search
+menu.search.find	Find…
+menu.search.replace	Replace…
+menu.search.find_next	Find next
+menu.search.find_prev	Find previous
+menu.search.find_in_files	Find in files…
+menu.search.mark_all	Mark all matches
+menu.search.clear_marks	Clear marks
+menu.search.toggle_bookmark	Toggle bookmark
+menu.search.next_bookmark	Next bookmark
+menu.search.prev_bookmark	Previous bookmark
+menu.search.clear_bookmarks	Clear bookmarks
+menu.search.list_bookmarks	List bookmarks
+menu.search.goto_line	Go to line…
+menu.view	View
+menu.view.line_numbers	Line numbers
+menu.view.whitespace	Show whitespace
+menu.view.wm_safe_keys	Keep Alt+drag and Ctrl+Alt+arrows free
+menu.view.highlight_line	Highlight current line
+menu.view.caret_blink	Blinking cursor
+menu.view.minimap	Minimap
+menu.view.fold_all	Fold all
+menu.view.unfold_all	Unfold all
+menu.view.fold_here	Fold / unfold here
+menu.view.close_split	Close split
+menu.view.split_right	Split right
+menu.view.split_down	Split down
+menu.view.other_beside	Show another file beside
+menu.no_other_tab	No other text tab is open
+menu.view.sync_scroll	Synchronised scrolling
+menu.view.larger	Larger text
+menu.view.smaller	Smaller text
+menu.view.reset_size	Reset size
+menu.macro	Macro
+menu.macro.start	Start recording
+menu.macro.stop	Stop recording
+menu.macro.play	Play back
+menu.macro.run_times	Run multiple times…
+menu.macro.run_to_end	Run to the end of the file
+menu.macro.save	Save the recorded macro…
+menu.macro.stop_running	Stop the running macro
+menu.macro.none	No saved macros
+menu.macro.entry.one	{name}  ({count} step)
+menu.macro.entry.other	{name}  ({count} steps)
+tooltip.macro.delete	Delete this macro
+menu.compare	Compare
+menu.compare.with_disk	With the file on disk
+menu.compare.with_tab	With another tab
+menu.compare.with_file	With a file…
+menu.compare.next	Next change
+menu.compare.prev	Previous change
+menu.help	Help
+menu.help.shortcuts	Keyboard shortcuts
+menu.help.preferences	Preferences…
+menu.help.about	About
+theme.light	Light
+theme.dark	Dark
+tooltip.tab.new	New (Ctrl+N)
+tab.untitled	new {n}
+tab.recovered_named	recovered {name}
+tab.recovered_numbered	recovered {n}
+tab.recovered_session	recovered s{n}
+tab.diff_title	{left} vs {right}
+tab.on_disk	{name} (on disk)
+status.pos	Ln {line}, Col {col}
+status.cursors.one	{count} cursor
+status.cursors.other	{count} cursors
+status.selected.one	{count} selected
+status.selected.other	{count} selected
+count.lines.one	{count} line
+count.lines.other	{count} lines
+count.chars.one	{count} char
+count.chars.other	{count} chars
+status.plain_text_why	Plain text: {why}
+lang.plain_text	Plain text
+status.save_as	Save as
+status.reopen_with	Reopen with
+status.indent_tabs	Tabs
+status.indent_spaces	Spaces: {n}
+count.changes.one	{count} change
+count.changes.other	{count} changes
+status.diff.lines	Lines: {left} / {right}
+status.large.lines.one	{count} line{more}
+status.large.lines.other	{count} lines{more}
+status.searching_secs	searching {secs} s
+button.cancel	Cancel
+status.rec	REC
+status.macro.progress	macro {done} / {total}
+status.macro.pass	macro: pass {n}
+button.stop	Stop
+status.replacing_progress	replacing {done} / {total}
+find.hint	Find
+tooltip.find.case	Match case
+tooltip.find.regex	Regular expression
+tooltip.find.word	Whole word
+find.prev	Prev
+find.next	Next
+find.mark_all	Mark all
+tooltip.find.mark_all	Paint every match (Ctrl+M)
+find.in_files	In files
+tooltip.find.in_files	Search the same text in a folder (Ctrl+Shift+F)
+find.no_match	no match
+find.matches.one	{count} match
+find.matches.other	{count} matches
+find.counting	counting…
+button.close	Close
+find.replace_toggle	Replace
+find.replace_hint	Replace with ($1, ${{name}} with regex)
+find.replace	Replace
+find.replace_all	Replace all
+find.status.searching	searching…
+find.status.wrapped	wrapped around
+find.status.no_other	no other occurrence
+find.status.found_on_line	found on line {line}
+find.status.replacing_n	replacing {n}…
+find.status.replacing	replacing…
+find.status.changed_meanwhile	the text changed meanwhile: nothing replaced
+welcome.tagline	A pretty, fast text editor.
+welcome.new_file	New file
+welcome.open_file	Open file…
+welcome.keys	Ctrl+N new    Ctrl+O open    Ctrl+F find
+dialog.goto.title	Go to line
+dialog.goto.hint	line or line:column
+dialog.unsaved.title	Unsaved changes
+dialog.unsaved.body	Save the changes to “{title}”?
+button.save	Save
+button.dont_save	Don't save
+dialog.shortcuts.title	Keyboard shortcuts
+dialog.macro_run.title	Run the macro
+dialog.macro_run.times	Number of runs
+dialog.macro_run.to_end	until the end of the file
+button.run	Run
+dialog.macro_save.title	Save the macro
+dialog.macro_save.name	Name
+dialog.diff_unsaved.body	This comparison has changes that are not saved to the files.
+dialog.diff_unsaved.discard	Close and discard
+dialog.diff_unsaved.keep	Keep it open
+dialog.prefs.title	Preferences
+settings.language	Language
+settings.language.auto	System
+settings.text_size	Text size
+settings.tab_width	Tab width
+settings.indent_with	Indent with
+settings.indent_spaces	spaces
+settings.indent_tabs	tabs
+settings.auto_indent	Auto-indent
+settings.restore_session	Restore the session
+settings.restore_session.hint	open files, cursors and unsaved text come back
+settings.large_file_from	Large file from
+dialog.about.title	About
+dialog.about.version	version {version}
+dialog.about.blurb	A text editor in Rust: own rope core, tree-sitter highlighting.
+shortcuts.file.title	File and tabs
+shortcuts.file.new_open	New, open
+shortcuts.file.save	Save, save as
+shortcuts.file.close	Close tab
+shortcuts.file.switch	Next, previous tab
+shortcuts.file.goto	Go to line (line or line:column)
+shortcuts.edit.title	Editing
+shortcuts.edit.undo	Undo, redo
+shortcuts.edit.duplicate	Duplicate line
+shortcuts.edit.delete	Delete line
+shortcuts.edit.move	Move line up, down
+shortcuts.edit.comment	Toggle line comment
+shortcuts.edit.indent	Indent, outdent
+shortcuts.edit.size	Text size
+shortcuts.cursors.title	Cursors and selections
+shortcuts.cursors.key_click	Ctrl+click
+shortcuts.cursors.add	Add a cursor
+shortcuts.cursors.next	Add the next occurrence of the selection
+shortcuts.cursors.all	Select all occurrences
+shortcuts.cursors.above_below	Add a cursor above, below (also Ctrl+Alt+Up / Down)
+shortcuts.cursors.key_column	Alt+Shift+drag, middle drag
+shortcuts.cursors.column	Column (block) selection (also Alt+drag)
+shortcuts.cursors.key_arrows	Alt+Shift+arrows
+shortcuts.cursors.column_keys	Column selection with the keys
+shortcuts.cursors.single	Back to one cursor
+shortcuts.search.title	Search
+shortcuts.search.find_replace	Find, replace
+shortcuts.search.next	Find next, previous
+shortcuts.search.in_files	Find in files (and replace in files)
+shortcuts.search.marks	Mark all matches, clear marks
+shortcuts.search.bookmark	Toggle bookmark, next, previous
+shortcuts.search.clear_bookmarks	Clear all bookmarks
+shortcuts.view.title	View
+shortcuts.view.fold	Fold all, unfold all
+shortcuts.view.split	Split the view
+shortcuts.view.list	This list
+shortcuts.macro.title	Macros and compare
+shortcuts.macro.record	Start / stop recording
+shortcuts.macro.play	Play the macro back
+shortcuts.macro.stop	Stop a running macro
+shortcuts.macro.diff_step	Next, previous change in a comparison
+button.dismiss	Dismiss
+button.reload	Reload
+button.overwrite	Overwrite
+button.overwrite_anyway	Overwrite anyway
+notice.disk_changed_dirty	This file changed on disk, and you have unsaved edits.
+notice.disk_gone	This file is gone from disk (or unreadable). Saving writes it again.
+notice.binary	This looks like a binary file. It is shown byte for byte (a CR shows as a symbol); saving writes the same bytes.
+notice.fell_back	Not valid in its own encoding: opened as Windows-1252, so saving writes the same bytes.
+notice.mixed_eol	Mixed line endings (or stray CR characters): kept exactly as they are, CR shows as a symbol. Choose a line ending in the status bar to make them all the same.
+notice.save_changed	Not saved: the file changed on disk since you opened it (another program or a checkout wrote it). Overwriting loses those changes.
+notice.save_read_only	Not saved: the file is read-only.
+notice.save_failed	Not saved: {detail}
+notice.restore_failed	The file could not be read ({detail}). This is your unsaved text; saving writes it over the file.
+loading.opening	Opening {title}
+error.open_title	This file could not be opened
+banner.large	Large file, read-only view - {size}
+banner.large_changed	The file changed on disk since it was opened.
+banner.large_counting	counting lines {pct}%
+banner.large_edit	Edit (load into memory)
+toast.save_queued	Saving as soon as the running operation is done
+toast.save_again	Already saving: saving again when that is done
+toast.saved	Saved {title}
+toast.not_saved	Not saved
+toast.reloaded	Reloaded: the file changed on disk
+toast.skipped_files.one	{count} file of a start was not opened (too many at once, or a path that is too long)
+toast.skipped_files.other	{count} files of a start were not opened (too many at once, or a path that is too long)
+toast.recovered_window.one	Recovered {count} unsaved text of another window that ended
+toast.recovered_window.other	Recovered {count} unsaved texts of another window that ended
+toast.recovered_run.one	Recovered {count} unsaved text from the last run
+toast.recovered_run.other	Recovered {count} unsaved texts from the last run
+drop.to_open	Drop to open
+accessibility.editor	Text editor
+accessibility.editor_lang	Text editor, {lang}
+accessibility.position	Line {line} of {lines}, column {col}
+accessibility.position_cursors	Line {line} of {lines}, column {col}, {cursors}
+accessibility.selected	{pos}. Selected: {sel}
+editor.clip_too_large	The selection is too large for the clipboard.
+picker.title.compare	Compare with file
+picker.title.open	Open file
+picker.title.folder	Choose a folder
+picker.title.save_as	Save as
+picker.up	Up
+picker.home	Home
+picker.filter	Filter
+picker.hidden_files	hidden files
+picker.reading	reading the folder…
+picker.name	Name
+picker.open	Open
+picker.use_folder	Use this folder
+picker.overwrite	Overwrite
+picker.save	Save
+picker.exists	A file with this name exists.
+results.tab.files	Find in files
+results.tab.bookmarks	Bookmarks
+results.tab.marks	Marks
+results.no_bookmarks	No bookmarks. Ctrl+F2 sets one on the current line.
+results.no_marks	No marks. Search > Mark all matches (Ctrl+M) paints every match.
+results.clear_all	Clear all
+results.entries.one	{count} entry
+results.entries.other	{count} entries
+fif.find	Find
+fif.hint_pattern	text or regex
+fif.find_all	Find all
+fif.folder	Folder
+fif.hint_folder	folder to search
+fif.browse	Browse…
+fif.this_folder	This file's folder
+fif.files	Files
+fif.skip	Skip
+fif.hidden	hidden
+fif.max_mb	MB max
+fif.replace	Replace
+fif.hint_replace	replacement ($1, ${{name}} with regex)
+fif.armed	Click again: replace {hits} in {files}
+fif.replace_checked	Replace checked ({hits})
+fif.never_mind	Never mind
+fif.undo_replace	Undo replace
+tooltip.fif.undo	Put the old content back into the files this replace changed
+fif.restore_edited.one	Restore the {count} edited since, too
+fif.restore_edited.other	Restore the {count} edited since, too
+tooltip.fif.restore_edited	These files were changed after the replace: this overwrites those changes
+fif.in_files.one	{count} file
+fif.in_files.other	{count} files
+fif.hits.one	{count} hit
+fif.hits.other	{count} hits
+fif.status.found	{hits} in {files}
+fif.status.searched.one	{count} file searched
+fif.status.searched.other	{count} files searched
+fif.status.skipped	{binary} binary and {large} large skipped
+unit.seconds	{secs} s
+fif.searching	searching…
+fif.no_match	no match
+fif.empty_hint	Type what to look for and choose a folder. Ctrl+Shift+F opens this panel.
+fif.tag_open	open
+fif.error.nothing	Nothing to look for.
+fif.error.no_folder	{folder}: no such folder
+fif.error.no_folder_given	(no folder)
+fif.undoing	Putting the old content back…
+fif.undone.restored.one	Undone in {count} file
+fif.undone.restored.other	Undone in {count} files
+fif.undone.changed	{count} edited since (left alone)
+fif.undone.missing	{count} missing
+fif.undone.failed	{count} failed
+fif.summary.replaced	Replaced {hits} in {files}
+fif.summary.not_touched	{count} not touched
+fif.summary.no_undo	Undo will not work for {count} of them (the journal could not be written)
+outcome.replaced	replaced {count}
+outcome.replaced_no_undo	replaced {count} (no undo for this file: {detail})
+outcome.changed	changed since the search: not touched
+outcome.nothing	nothing to replace
+outcome.skip.outside_link	a link to a file outside the searched folder: not touched
+outcome.skip.binary	binary file
+outcome.skip.mixed_eol	mixed line endings (open it in a tab to replace)
+outcome.skip.read_only	read-only file: not touched
+outcome.failed	failed: {detail}
+outcome.no_safety_copy	no safety copy ({detail}): not touched
+outcome.no_journal	the undo journal cannot be written ({detail}): not touched
+toast.fif_journal	Old versions of the changed files are kept in {dir}: “{button}” puts them back
+toast.no_bookmarks	No bookmarks in this file
+toast.mark_hint	Select something, or type in the find bar, to mark it
+toast.macro_recording	Recording a macro: Ctrl+Shift+R stops
+toast.macro_empty	Nothing was recorded
+toast.macro_recorded.one	Macro recorded: {count} step. Ctrl+Shift+P plays it
+toast.macro_recorded.other	Macro recorded: {count} steps. Ctrl+Shift+P plays it
+toast.macro_none	No macro yet: Ctrl+Shift+R records one
+toast.macro_saved	Macro “{name}” saved
+toast.macro_not_saved	Macro not saved: {detail}
+toast.macro_too_big.one	Macro stopped after {count} pass: the text grew past {limit} characters (Undo goes back)
+toast.macro_too_big.other	Macro stopped after {count} passes: the text grew past {limit} characters (Undo goes back)
+toast.macro_done.one	Macro done: {count} pass
+toast.macro_done.other	Macro done: {count} passes
+toast.occurrences_of.one	{n} of {count} occurrence selected
+toast.occurrences_of.other	{n} of {count} occurrences selected
+toast.occurrences.one	{count} occurrence selected
+toast.occurrences.other	{count} occurrences selected
+toast.marked.one	{count} marked
+toast.marked.other	{count} marked
+toast.compare_two	Compare needs two text tabs
+toast.compare_no_file	This tab has no file to compare with
+toast.compare_one	Compare needs a text tab
+toast.compare_failed	Cannot compare: {path}: {detail}
+diff.status.comparing	comparing…
+diff.status.again	{changes}, comparing again…
+diff.status.same	the two texts are the same
+diff.status.at	change {n} of {total}
+diff.save_right	Save right
+diff.save_left	Save left
+diff.nothing_to_save	nothing to save, or the side has no file
+diff.nothing_to_undo	nothing to undo here
+diff.copy_right	Copy this change to the right
+diff.copy_left	Copy this change to the left
+diff.copied_right	Copied change {n} to the right
+diff.copied_left	Copied change {n} to the left
+cli.help.usage	axross-notepad [OPTIONS] [FILE...]
+cli.help.files	open these files (the last session comes back too)
+cli.help.new_session	do not restore the last session
+cli.help.foreground	stay in the terminal (a start from a terminal goes to the background)
+cli.help.debug	log to the terminal and stay in it
+cli.help.lang	language of the texts: de, en, pl or es (also AXROSS_LANG; else the system language, else de)
+cli.help.desktop	add or remove the application menu entry
+cli.help.misc	--version, --help
+cli.help.detach	Started from a terminal, the window goes to the background and the prompt comes back\n(its output: detached.log in the state folder: ~/.local/state/axross-notepad on Linux,\n~/Library/Application Support/axross-notepad on macOS).
+cli.help.single	One window per user: a second start hands its files to the running one and ends, and --new-session\nand --debug then have nothing to act on (the running window keeps its own).
+cli.msg.unknown_option	axross-notepad: unknown option {option}
+cli.msg.forwarded_ignored	axross-notepad: the running window has your files; --debug and --new-session do not apply to it
+cli.msg.log_unwritable	axross-notepad: cannot write its log {path} - started in the foreground
+cli.msg.detach_failed	axross-notepad: could not start in the background ({detail}) - started here
+cli.msg.start_failed	axross-notepad could not start:
+cli.msg.start_failed_log	(its log: {path}; --foreground runs it in this terminal)
+cli.msg.starting	axross-notepad is starting in the background (its log: {path})
+cli.msg.lang_invalid	axross-notepad: unknown language “{value}” (use de, en, pl or es)
+cli.msg.desktop_note	note: {note}
+cli.msg.desktop_wrote.one	Wrote {count} file.
+cli.msg.desktop_wrote.other	Wrote {count} files.
+cli.msg.desktop_removed.one	Removed {count} file.
+cli.msg.desktop_removed.other	Removed {count} files.
+cli.msg.desktop_kept.one	Kept {count} changed file:
+cli.msg.desktop_kept.other	Kept {count} changed files:
+error.not_regular	not a regular file (a folder, device or pipe)
+error.too_big	the file is too big to load
+error.not_valid	not valid {encoding}
+error.unencodable	the character “{ch}” cannot be saved as {encoding}
+hl.too_big	this file is too big to highlight; shown as plain text
+hl.too_slow	this file takes too long to highlight; shown as plain text
+hl.cannot_read	the syntax highlighter cannot read this file
+hl.unavailable	syntax highlighting is not available
+hl.stopped	the highlighter stopped
+error.no_reader	the file could not be opened (no thread to read it)
