@@ -1,3 +1,5 @@
+**English** | [Deutsch](README-full_de.md) | [Polski](README-full_pl.md) | [Español](README-full_es.md)
+
 # axross-notepad: the long README
 
 Short version: [../README.md](../README.md). Design: [DESIGN.md](DESIGN.md).
@@ -24,6 +26,7 @@ Short version: [../README.md](../README.md). Design: [DESIGN.md](DESIGN.md).
 | Huge files | read-only view from 128 MB (setting) with line index, find, go to line; "Edit" loads it in the background |
 | Session | tabs, cursors, scroll, bookmarks, marks, folds, unsaved text restored; atomic writes; external changes noticed |
 | Look | dark (default) and light, WCAG-AA syntax colours, flat status bar, window icon, app id; F1 shows the shortcut list |
+| Languages | German, English, Polish, Spanish: the system language (else German), `--lang xx`, `AXROSS_LANG`, or Preferences > Language (switches at once); menus, dialogs, notices, status bar, `--help`, the READMEs and the store texts are translated, log files stay English |
 
 ## Not built (yet)
 
@@ -86,12 +89,13 @@ cargo build --release
 cargo test --workspace           # unit, property and GUI (egui_kittest) tests
 cargo test -p axross-notepad large_file -- --ignored --nocapture   # 1 GB no-freeze test (AXN_LARGE_GB=2 for more)
 cargo test -p axross-notepad find_in_files_over -- --ignored --nocapture   # 50 000 files / 2 GB (AXN_FIF_FILES, AXN_FIF_GB)
-AXN_SCREENSHOTS=docs/screenshots cargo test -p axross-notepad screenshots -- --ignored       # software-rendered pictures
+AXN_SCREENSHOTS=docs/screenshots cargo test -p axross-notepad screenshots -- --ignored       # software-rendered pictures (also screenshots_i18n: German, Polish, Spanish)
 AXN_SCREENSHOTS=docs/screenshots cargo test -p axross-notepad screenshots_pro -- --ignored   # find in files, compare, minimap, cursors
+python3 -I scripts/kit/check_catalogs.py --dir crates/axross-notepad/i18n --src crates/axross-notepad/src --allow crates/axross-notepad/i18n/allow.txt --strict   # all four languages are complete
 ```
 
 ## Supply chain and privacy
 
 - Crates: `security/` has the gate config and one reviewed entry per crate; CI runs the gate before any build.
-- Copies of shared axross code (`diag.rs`, `desktop_entry.rs`, `scripts/kit/kit_sync.py`) are pinned by `kit.lock`.
+- Copies of shared axross code (`diag.rs`, `desktop_entry.rs`, `i18n.rs`, `scripts/kit/kit_sync.py`) are pinned by `kit.lock`.
 - Nothing leaves the machine. Unsaved text lives only in the private state folder. Panic text never reaches crash.log.

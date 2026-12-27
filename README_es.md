@@ -1,0 +1,48 @@
+[English](README.md) | [Deutsch](README_de.md) | [Polski](README_pl.md) | **Español**
+
+# axross-notepad
+
+Un editor de texto bonito y rápido en Rust: pestañas, resaltado de sintaxis, archivos enormes, oscuro por defecto.
+Núcleo de edición propio (búfer rope, tree-sitter), egui para la ventana.
+
+> Estado: versión preliminar (la edición básica, la búsqueda y la edición avanzada están construidas y probadas). Aún no publicada.
+
+![axross-notepad, oscuro, en español](docs/screenshots/dark-es.png)
+
+| Buscar (y reemplazar) en archivos | Preferencias |
+|---|---|
+| ![Buscar en archivos](docs/screenshots/find-in-files-es.png) | ![Preferencias](docs/screenshots/settings-es.png) |
+
+Más imágenes (interfaz en inglés): [comparación](docs/screenshots/diff-dark.png), [minimapa](docs/screenshots/minimap-dark.png), [varios cursores](docs/screenshots/multicursor-dark.png), [vista dividida](docs/screenshots/split-light.png), [archivo enorme](docs/screenshots/large.png).
+
+## Por qué
+
+- **Oscuro por defecto**, más un tema claro; el mismo aspecto Hallmark que las demás herramientas de axross.
+- **Nunca se congela**: cargar, guardar, buscar, analizar, plegar, el minimapa y la comparación se ejecutan en hilos de trabajo; reemplazar todo, las ejecuciones de macros y su deshacer se aplican unos milisegundos por fotograma. Cada fotograma tiene una prueba de presupuesto de tiempo (50 000 archivos / 2 GB, un millón de líneas, medio millón de reemplazos).
+- **Buscar y reemplazar en archivos**: selector de carpeta, patrones glob para incluir y excluir, regex / mayúsculas / palabra completa, omisión de binarios y archivos grandes, resultados en vivo agrupados por archivo, una casilla por archivo y por coincidencia con vista previa del texto nuevo, escritura atómica; los archivos abiertos cambian con su propio paso de deshacer.
+- **Edición avanzada**: Ctrl+D (siguiente coincidencia), seleccionar todas las coincidencias, selección en columna (Alt+arrastrar), cursores arriba y abajo, macros (grabar, reproducir N veces o hasta el final del archivo, guardar con un nombre), vista dividida (el mismo archivo dos veces o dos archivos, desplazamiento sincronizado), plegado de código, un minimapa en el que se puede hacer clic y arrastrar, marcadores y marcas que siguen tus ediciones.
+- **Comparar dos archivos**: lado a lado, líneas y caracteres cambiados marcados, cambio siguiente / anterior, copiar un cambio al otro lado.
+- **Archivos enormes**: un registro de 1 GB se abre al instante (vista de solo lectura con índice de líneas), se desplaza y busca en milisegundos; «Editar» lo carga en segundo plano.
+- **Resaltado de sintaxis** con tree-sitter: 52 gramáticas (Rust, Python, JS/TS/TSX, C/C++, C#, Java, Go, Swift, Scala, Ruby, PHP, Lua, Haskell, OCaml, Elixir, Zig, Dart, Shell, PowerShell, JSON, YAML, TOML, INI, Markdown, HTML, CSS, SQL, XML y más).
+- **Pestañas y restauración de la sesión**: los archivos abiertos, los cursores, el desplazamiento, los marcadores, los pliegues y el *texto sin guardar* vuelven tras reiniciar.
+- **Codificaciones y finales de línea**: UTF-8 (+BOM), UTF-16 LE/BE, Windows-1252, ISO-8859-1; LF/CRLF/CR; mostrados, convertidos, nunca con pérdidas.
+- **Cuatro idiomas**: alemán, inglés, polaco y español, en la ventana, en la línea de órdenes y en la documentación. Decide el idioma del sistema (si no, alemán); `--lang xx`, `AXROSS_LANG` y las preferencias lo sustituyen, y las preferencias lo cambian al instante.
+- **Ligero y auditado**: cada crate pasa por la puerta de la cadena de suministro de axross; diagnósticos (registro, crash.log, volcado con `kill -USR1`, vigilante de bloqueos); F1 muestra todos los atajos.
+
+## Inicio rápido
+
+```sh
+cargo build --release                 # el binario: target/release/axross-notepad
+axross-notepad notes.txt src/main.rs  # abrir archivos (la ventana pasa a segundo plano)
+axross-notepad -F                     # quedarse en el terminal (--foreground); --debug también registra allí
+axross-notepad --new-session          # no restaurar la última sesión
+axross-notepad --lang pl              # de, en, pl o es (también AXROSS_LANG=pl)
+axross-notepad --install-desktop-entry   # añadir la entrada del menú de aplicaciones y el icono (opcional)
+```
+
+Más: [docs/README-full_es.md](docs/README-full_es.md) (funciones, atajos, archivos, pruebas) y
+[docs/DESIGN.md](docs/DESIGN.md) (arquitectura, dependencias, riesgos; en inglés).
+
+Límites conocidos (el portapapeles solo admite texto, aún no hay soporte para lectores de pantalla, el traspaso en Windows usa una carpeta de entrada, deshacer un reemplazo solo hasta cerrar la ventana y más): [docs/README-full_es.md#límites-conocidos](docs/README-full_es.md#límites-conocidos).
+
+Licencia: Apache-2.0. Avisos de cada crate, de las gramáticas y de las fuentes: [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

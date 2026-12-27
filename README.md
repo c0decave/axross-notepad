@@ -1,3 +1,5 @@
+**English** | [Deutsch](README_de.md) | [Polski](README_pl.md) | [Español](README_es.md)
+
 # axross-notepad
 
 A pretty, fast text editor in Rust: tabs, syntax highlighting, huge files, dark by default.
@@ -20,6 +22,7 @@ Own editor core (rope buffer, tree-sitter), egui for the window.
 | ![light](docs/screenshots/light.png) | ![split](docs/screenshots/split-light.png) | ![large](docs/screenshots/large.png) |
 
 (Every picture also exists in the other theme: `docs/screenshots/*-light.png`, `*-dark.png`.)
+The window speaks German, English, Polish and Spanish: [Deutsch](docs/screenshots/dark-de.png), [Polski](docs/screenshots/dark-pl.png), [Español](docs/screenshots/dark-es.png).
 
 ## Why
 
@@ -32,6 +35,7 @@ Own editor core (rope buffer, tree-sitter), egui for the window.
 - **Syntax highlighting** with tree-sitter: 52 grammars (Rust, Python, JS/TS/TSX, C/C++, C#, Java, Go, Swift, Scala, Ruby, PHP, Lua, Haskell, OCaml, Elixir, Zig, Dart, Shell, PowerShell, JSON, YAML, TOML, INI, Markdown, HTML, CSS, SQL, XML and more).
 - **Tabs and session restore**: open files, cursors, scroll, bookmarks, folds and *unsaved text* come back after a restart.
 - **Encodings and line endings**: UTF-8 (+BOM), UTF-16 LE/BE, Windows-1252, ISO-8859-1; LF/CRLF/CR; shown, converted, never lossy.
+- **Four languages**: German, English, Polish and Spanish, in the window, on the command line and in the docs. The system language decides (else German); `--lang xx`, `AXROSS_LANG` and Preferences override it, and Preferences switch at once.
 - **Lean and audited**: every crate through the axross supply-chain gate; diagnostics (log, crash.log, `kill -USR1` dump, stall watchdog); F1 lists every shortcut.
 
 ## Quickstart
@@ -41,10 +45,11 @@ cargo build --release                 # the binary: target/release/axross-notepa
 axross-notepad notes.txt src/main.rs  # open files (the window goes to the background)
 axross-notepad -F                     # stay in the terminal (--foreground); --debug logs there too
 axross-notepad --new-session          # do not restore the last session
+axross-notepad --lang pl              # de, en, pl or es (also AXROSS_LANG=pl)
 axross-notepad --install-desktop-entry   # add the application menu entry and icon (opt-in)
 ```
 
-More: [docs/README-full.md](docs/README-full.md) (features, shortcuts, files, tests) and
+More: [docs/README-full.md](docs/README-full.md) ([de](docs/README-full_de.md), [pl](docs/README-full_pl.md), [es](docs/README-full_es.md)) (features, shortcuts, files, tests) and
 [docs/DESIGN.md](docs/DESIGN.md) (architecture, dependencies, risks).
 
 Known limits (clipboard is text only, no screen-reader support yet, Windows hand-over by inbox folder, undo of a replace until the window closes, and more): [docs/README-full.md#known-limits](docs/README-full.md#known-limits).
