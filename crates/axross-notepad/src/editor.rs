@@ -739,7 +739,9 @@ pub fn text_editor(ui: &mut Ui, t: &mut TextTab, cx: &Ctx) -> Out {
             let y = origin_y + ri as f32 * m.lh;
             let cursor_rect = Rect::from_min_size(egui::pos2(x, y), vec2(2.0, m.lh));
             ui.ctx().output_mut(|o| {
-                o.ime = Some(egui::output::IMEOutput { purpose: egui::IMEPurpose::Normal, rect: g.text,
+                o.ime = Some(egui::output::IMEOutput {
+                    purpose: egui::IMEPurpose::Normal,
+                    rect: g.text,
                     cursor_rect,
                     should_interrupt_composition: false,
                 })
@@ -1226,13 +1228,7 @@ fn paste(t: &mut TextTab, raw: String, out: &mut Out) {
     if raw.len() > SLICED_PASTE && t.doc.sels.len() == 1 && t.paste_job.is_none() {
         // a big text goes in a slice a frame, as one undo step
         let crlf = t.raw_eol && doc_is_crlf(&t.doc);
-        t.paste_job = Some(PasteJob {
-            raw,
-            pos: 0,
-            marker: t.doc.begin_batch(),
-            cleaner: Default::default(),
-            crlf,
-        });
+        t.paste_job = Some(PasteJob { raw, pos: 0, marker: t.doc.begin_batch(), cleaner: Default::default(), crlf });
         return;
     }
     let clean = axross_notepad_core::clip::clean_paste(&raw);
@@ -1343,7 +1339,10 @@ fn handle_events(ui: &mut Ui, t: &mut TextTab, cx: &Ctx, m: &Metrics, g: &Geo, o
                 let h = t.doc.primary().head;
                 let n = t.doc.len_chars();
                 t.doc.apply(
-                    vec![(h.saturating_sub(before_chars)..h, String::new()), (h..(h + after_chars).min(n), String::new())],
+                    vec![
+                        (h.saturating_sub(before_chars)..h, String::new()),
+                        (h..(h + after_chars).min(n), String::new()),
+                    ],
                     axross_notepad_core::doc::Kind::Other,
                     None,
                 );

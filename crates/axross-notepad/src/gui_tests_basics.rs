@@ -350,8 +350,12 @@ fn the_edit_menu_has_cut_copy_and_paste() {
     assert!(h.query_by_label_contains("Cut").is_some());
     assert!(h.query_by_label_contains("Copy").is_some());
     h.get_by_label_contains("Paste").click();
-    h.run_steps(2);
-    assert!(viewport_cmds(&h).contains(&egui::ViewportCommand::RequestPaste) || h.state_mut().text().is_some());
+    let mut asked = false;
+    for _ in 0..4 {
+        h.step();
+        asked |= viewport_cmds(&h).contains(&egui::ViewportCommand::RequestPaste);
+    }
+    assert!(asked, "the Paste entry asks the window for the clipboard");
 }
 
 #[test]
@@ -374,19 +378,35 @@ fn a_middle_click_pastes_primary_where_it_was_made_and_a_drag_does_not() {
     let p = at(&mut h, 1, 3);
     ev(&mut h, Event::PointerMoved(p));
     // (the window sends both in one frame)
-    h.input_mut().events.push(Event::PointerButton { pos: p, button: PointerButton::Middle, pressed: true, modifiers: Modifiers::NONE });
+    h.input_mut().events.push(Event::PointerButton {
+        pos: p,
+        button: PointerButton::Middle,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
     h.input_mut().events.push(Event::MiddleClickPaste { pos: p, text: "XY".into() });
     h.step();
-    ev(&mut h, Event::PointerButton { pos: p, button: PointerButton::Middle, pressed: false, modifiers: Modifiers::NONE });
+    ev(
+        &mut h,
+        Event::PointerButton { pos: p, button: PointerButton::Middle, pressed: false, modifiers: Modifiers::NONE },
+    );
     assert_eq!(txt(&mut h), "abcdef\nabcXYdef");
     // a drag with the middle button is a column selection: nothing is pasted
     let (a, b) = (at(&mut h, 0, 1), at(&mut h, 0, 3));
     ev(&mut h, Event::PointerMoved(a));
-    h.input_mut().events.push(Event::PointerButton { pos: a, button: PointerButton::Middle, pressed: true, modifiers: Modifiers::NONE });
+    h.input_mut().events.push(Event::PointerButton {
+        pos: a,
+        button: PointerButton::Middle,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
     h.input_mut().events.push(Event::MiddleClickPaste { pos: a, text: "QQ".into() });
     h.step();
     ev(&mut h, Event::PointerMoved(b));
-    ev(&mut h, Event::PointerButton { pos: b, button: PointerButton::Middle, pressed: false, modifiers: Modifiers::NONE });
+    ev(
+        &mut h,
+        Event::PointerButton { pos: b, button: PointerButton::Middle, pressed: false, modifiers: Modifiers::NONE },
+    );
     assert_eq!(txt(&mut h), "abcdef\nabcXYdef");
 }
 
@@ -668,7 +688,13 @@ fn zoom_with_ctrl_wheel_and_ctrl_plus_minus_zero() {
     ev(&mut h, Event::PointerMoved(p));
     evm(
         &mut h,
-        Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, 2.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: CMD },
+        Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 2.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: CMD,
+        },
         CMD,
     );
     assert!(h.state().settings.font_size > 14.0, "ctrl+wheel up zooms in: {}", h.state().settings.font_size);
@@ -681,11 +707,29 @@ fn the_wheel_scrolls_the_text() {
     let mut h = start(&env, &text);
     let p = at(&mut h, 2, 2);
     ev(&mut h, Event::PointerMoved(p));
-    ev(&mut h, Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, -5.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
+    ev(
+        &mut h,
+        Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, -5.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        },
+    );
     h.run_steps(3);
     let top = tab(&mut h).view.top;
     assert!(top > 2.0, "scrolled to {top}");
-    ev(&mut h, Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, 50.0), phase: egui::TouchPhase::Move, source: egui::MouseWheelSource::Wheel, modifiers: Modifiers::NONE });
+    ev(
+        &mut h,
+        Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 50.0),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::NONE,
+        },
+    );
     h.run_steps(3);
     assert_eq!(tab(&mut h).view.top, 0.0);
 }
@@ -845,4 +889,20 @@ fn a_tab_that_is_not_modified_closes_without_asking() {
     h.run_steps(2);
     assert!(h.state().modal.is_none());
     assert_eq!(h.state().tabs.len(), n - 1);
+}
+
+#[test]
+fn the_context_menu_has_cut_copy_paste_and_select_all() {
+    use egui_kittest::kittest::Queryable;
+    let env = Env::new("b-context");
+    let mut h = start(&env, "some text");
+    let p = at(&mut h, 0, 3);
+    click(&mut h, p, Modifiers::NONE, PointerButton::Secondary);
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("Cut").is_some());
+    assert!(h.query_by_label_contains("Copy").is_some());
+    assert!(h.query_by_label_contains("Paste").is_some());
+    h.get_by_label_contains("Select all").click();
+    h.run_steps(3);
+    assert_eq!(sels(&mut h), vec![(0, 9)]);
 }

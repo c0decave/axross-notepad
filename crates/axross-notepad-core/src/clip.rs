@@ -78,4 +78,3 @@ mod tests {
         assert_eq!(with_eol("a\nb", false), "a\nb");
     }
 }
-

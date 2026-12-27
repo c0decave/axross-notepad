@@ -178,12 +178,19 @@ fn run_case_n(seed: u64, steps: usize) {
                 }
                 let lines: Vec<&str> = t.split('\n').collect();
                 let per = ranges.len() > 1 && lines.len() == ranges.len();
+                // (whole lines, ending in a newline: each caret gets its line with the newline)
+                let whole = ranges.len() > 1 && lines.len() == ranges.len() + 1 && lines[ranges.len()].is_empty();
                 // (the document sorts first: its pieces go to the sorted selections)
                 let mut out: Vec<char> = vec![];
                 let mut pos = 0;
                 for (i, (a, b)) in ranges.iter().enumerate() {
                     out.extend(&model[pos..*a]);
-                    out.extend(if per { lines[i] } else { &t }.chars());
+                    if whole {
+                        out.extend(lines[i].chars());
+                        out.push('\n');
+                    } else {
+                        out.extend(if per { lines[i] } else { &t }.chars());
+                    }
                     pos = *b;
                 }
                 out.extend(&model[pos..]);

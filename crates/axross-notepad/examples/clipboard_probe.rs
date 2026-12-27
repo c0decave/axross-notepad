@@ -4,8 +4,15 @@
 //!   clipboard_probe get | get-primary
 //!   clipboard_probe set TEXT [SECONDS]   (owns the clipboard for SECONDS, default 20)
 
+#[cfg(all(unix, not(target_os = "macos")))]
 use arboard::{Clipboard, GetExtLinux, LinuxClipboardKind, SetExtLinux};
 
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+fn main() {
+    eprintln!("the end-to-end clipboard check runs on X11 only");
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut cb = Clipboard::new().expect("no clipboard");
