@@ -20,6 +20,12 @@ import annotate  # noqa: E402
 
 
 def main(argv):
+    # (a Windows runner's console would otherwise choke on the characters of rustc's messages)
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     args = argv[2:]
     advisory = bool(args) and args[0] == "--advisory"
     if advisory:
@@ -31,7 +37,7 @@ def main(argv):
     log = os.path.join(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir(), "ci-%s.log" % kind)
     with open(log, "w", encoding="utf-8", errors="replace") as f:
         try:
-            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", bufsize=1)
         except OSError as e:
             f.write("cannot start %s: %s\n" % (cmd[0], e))
             print("cannot start %s: %s" % (cmd[0], e))
