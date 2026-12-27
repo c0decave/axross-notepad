@@ -478,6 +478,16 @@ test helper and a text match in a `grammar.js`). The gate now reads `363 crates,
 file-dialog crate (own `picker.rs`), `memmap2`, `chardetng` (own detection, section 9), `ignore`/`globset` (own
 small glob matcher for find in files, to keep the set lean; reconsider if `.gitignore` semantics prove hard).
 
+The system clipboard (eframe's `clipboard` feature, enabled after a bug report: without it Ctrl+C/X/V did nothing) adds six
+crates, reviewed by reading their sources against the version already in the lock where there is one: `calloop` 0.14.5
+(0.13.0 stays for winit; event loop, `unsafe` only for fd borrowing, signalfd and epoll), `calloop-wayland-source` 0.4.1,
+`smithay-client-toolkit` 0.20.0 (its `build.rs` only runs pkg-config for the optional `xkbcommon` feature),
+`smithay-clipboard` 0.7.3 (the Wayland data-offer pipes; `unsafe` for the foreign display pointer and `O_NONBLOCK`) and the
+generated protocol crates `wayland-protocols-experimental` and `wayland-protocols-misc`. None has a proc-macro of its own, network, process or
+file-system access beyond its pipes, or a binary; all are older than 14 days. The gate reads `369 crates, 0 problems - PASSED`.
+`arboard` (already in the lock through egui-winit) is also a dev-dependency, for the end-to-end check
+(`scripts/e2e_clipboard_x11.py`: Xvfb, XTEST keys, a second client reads and writes the clipboard).
+
 Gate (`security/`): `supply-chain-cargo.toml` + one reviewed JSON per crate in `cargo_baseline/`. Entries for
 crates already reviewed by another axross project were copied (same name, same version, same SHA-256 of the
 `.crate`). 28 packages were new and reviewed by hand: for each the `.crate` was fetched, the `build.rs` read

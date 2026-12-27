@@ -2,6 +2,17 @@
 
 ## 0.1.0 - unreleased
 
+### Basics review (clipboard and the plain features)
+- Fixed: copy/cut/paste had no system clipboard (the eframe `clipboard` feature was off): Ctrl+C/X wrote nothing and Ctrl+V pasted nothing. Now also Shift+Insert, Ctrl+Insert, Shift+Delete, Cut/Copy/Paste in the Edit menu and a context menu. Checked end to end on a virtual X11 display with another program reading and writing the clipboard.
+- Clipboard: copy without a selection copies the line (and pastes it above the caret's line); one piece per caret and as many lines as carets paste one line each (whole lines too); a column selection copies an empty line for a short line; paste turns CR LF and CR into the document's line ending (CR LF in files kept as they are), drops control characters, and a paste of 100 MB goes in slices (no frozen window, one undo step, Escape gives up).
+- PRIMARY selection (X11/Wayland): a selection made with the mouse is offered, a middle click (not a drag) pastes it.
+- Fixed: double and triple click did not select a word or a line (egui counts them on release).
+- Fixed: Ctrl+wheel did not zoom (egui turns it into a zoom factor); the whole-UI zoom of egui is off, the text size is the app's own.
+- Fixed: the caret and Delete/Backspace work on whole characters (accents, emoji sequences, flags, CR LF) instead of code points.
+- Fixed: Enter in the Go to line box did nothing.
+- Added: files dropped on the window open in tabs; the window title shows the file and `*` for unsaved changes; input methods work (the window is told the caret position, the composing text is shown); AltGr on Windows does not trigger Ctrl shortcuts; text with CJK, Arabic, emoji and the like is drawn with a system font when there is one; control characters are drawn by name (CR, NUL) and no longer as boxes.
+- New dependencies (all through the gate): calloop 0.14.5, calloop-wayland-source 0.4.1, smithay-client-toolkit 0.20.0, smithay-clipboard 0.7.3, wayland-protocols-experimental 20250721.0.1, wayland-protocols-misc 0.3.12; unicode-segmentation (already in the lock) is a direct dependency of the core.
+
 ### Fix round 4 (confirmation review)
 - Orphaned `.name.axn-*.tmp` / `.axn-undo*` files of crashed saves are removed on the next open or save in that folder (exact names, plain files of this user, older than 10 minutes, a day when their process still lives; once per folder and run).
 - Replace in files: the undo journal is written before a file is touched (a failing journal means the file is not replaced); a failed final line says "no undo for this file" in the outcome and the summary; no partial safety copy is left; the previous undo stays offered until the new replace has written an entry; an undo of a restore that was cut short by a crash restores it instead of "edited since".
