@@ -2,6 +2,14 @@
 
 ## 0.1.0 - unreleased
 
+### Languages
+- Languages: German, English, Polish, Spanish. The language is the system's if it is one of the four, else German; `--lang xx`, `AXROSS_LANG` and Preferences > Language (switches at once, no restart) override it. Everything is translated: menus, dialogs, banners, tooltips, the status bar, settings, the F1 list, error and notice texts, `--help` and the command line messages, the README (`README_de.md`, `README_pl.md`, `README_es.md`, and the long one in `docs/`), the `.desktop` entry and the AppStream metainfo. Log files stay English.
+- The texts come from `crates/axross-notepad/i18n/{de,en,pl,es}.tsv` through the shared i18n kit (`src/i18n.rs`, `scripts/kit/check_catalogs.py`; CI checks that all four are complete, with the same placeholders and every plural form, Polish with its four forms). Text that comes from a file or the system (file names, system error texts) is shown as it is.
+- Tests: a scan fails when a text of the window is written in the code instead of the catalog, the catalogs' characters are checked against the bundled fonts, and the window is checked at its default size in every language (menus, find bar, find in files, every dialog). Pictures: `docs/screenshots/*-de.png`, `*-pl.png`, `*-es.png`.
+- Fixed with it: the find in files form clipped its last fields in German and Polish (the rows wrap now); the shortcut list was taller than a small window (it scrolls); the scrollbar of a text area squeezed to nothing by banners and panels could panic.
+- Replace in files: the outcome of a file is a typed value (no more text compared by its words); the core reports why a file was skipped as a value too, so the window can say it in any language.
+- Menu items show their keys at the right edge (they were padded with blanks into the text).
+
 ### Basics review (clipboard and the plain features)
 - Fixed: copy/cut/paste had no system clipboard (the eframe `clipboard` feature was off): Ctrl+C/X wrote nothing and Ctrl+V pasted nothing. Now also Shift+Insert, Ctrl+Insert, Shift+Delete, Cut/Copy/Paste in the Edit menu and a context menu. Checked end to end on a virtual X11 display with another program reading and writing the clipboard.
 - Clipboard: copy without a selection copies the line (and pastes it above the caret's line); one piece per caret and as many lines as carets paste one line each (whole lines too); a column selection copies an empty line for a short line; paste turns CR LF and CR into the document's line ending (CR LF in files kept as they are), drops control characters, and a paste of 100 MB goes in slices (no frozen window, one undo step, Escape gives up).
