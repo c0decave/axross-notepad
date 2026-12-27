@@ -357,7 +357,9 @@ mod tests {
                     // (the count and the jump to the first match run in the background: wait for them, or
                     // the picture shows one state or the other, depending on the machine's speed)
                     s.frame(false, vec![]);
-                    s.until("find settled", 20, |a| a.find.step.is_none() && a.find.count.is_none() && a.find.total.is_some());
+                    s.until("find settled", 20, |a| {
+                        a.find.step.is_none() && a.find.count.is_none() && a.find.total.is_some()
+                    });
                 } else {
                     // Python, three cursors, the second tab
                     s.app.active = 1;
