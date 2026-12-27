@@ -16,7 +16,9 @@ use crate::tab::Body;
 
 fn open(h: &mut H, p: &Path) {
     h.state_mut().open_path(p);
-    let id = h.state().tabs.iter().position(|t| t.path.as_deref() == std::fs::canonicalize(p).ok().as_deref()).unwrap();
+    // (open_path makes the new or already open tab the active one; its path is the canonical one only
+    // after the worker has loaded it, and on Windows the canonical form is a `\\?\` path)
+    let id = h.state().active;
     until(h, "load", 30, FRAME, |a| matches!(a.tabs[id].body, Body::Text(_)));
     h.run_steps(2);
 }
