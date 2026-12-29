@@ -4,6 +4,8 @@
 
 ### Start here (a folder argument)
 - `axross-notepad FOLDER` opens (or raises) the window with a new empty tab whose Open and Save As dialogs begin in that folder; it works when handed to the running window and mixes with files. Nothing is created or written. A missing or unreadable folder is a message in a tab. A window of an earlier build shows the folder as "not a regular file".
+- `axross-notepad +LINE[:COL] FILE` opens the file at that line and column (from 1), on a fresh start and when handed to the running window; a window of an earlier build opens the file without the position.
+- A file that turns into a folder while it is open, or between two runs, is reported as before ("not a regular file"); only a folder named when opening starts a tab there.
 - Fixed with it: File > Open, File > Save As and the welcome button start in the current tab's folder, as Ctrl+O does.
 
 ### Languages

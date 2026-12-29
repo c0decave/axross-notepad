@@ -70,6 +70,7 @@ Ta sama lista jest w aplikacji: **F1** lub Pomoc > Skróty klawiszowe. Używane 
 - Awaria podczas zapisu może zostawić ukryty `.nazwa.axn-*.tmp` obok pliku; następne otwarcie lub zapis w tym folderze usuwa te, które są starsze niż 10 minut, należą do Ciebie i nie są używane.
 - Drugie uruchomienie nie uwzględnia `--debug` ani `--new-session`; osobne okna (gdy pierwsze nie odpowiada) mają własną sesję, a niezapisany tekst zakończonego jest proponowany jako karty „odzyskane”.
 - Folder jako argument (`axross-notepad FOLDER`) oznacza „zacznij tutaj”: nowa pusta karta, której okna Otwórz i Zapisz jako zaczynają w tym folderze; przejmuje go działające okno i nic nie jest tworzone. Okno starszej kompilacji pokazuje folder jako „to nie jest zwykły plik”.
+- `axross-notepad +WIERSZ[:KOL] PLIK` otwiera plik z kursorem w tym miejscu (od 1), także gdy przejmuje go działające okno; duży plik w przeglądarce przechodzi do wiersza. `+` z cyframi to pozycja: plik o takiej nazwie podaj po `--` albo jako `./+5`.
 - Otwarcie tysięcy plików naraz ustawia je w kolejce na 4 wątkach roboczych (więcej tylko wtedy, gdy udział sieciowy nie odpowiada); jedno uruchomienie przekazuje najwyżej 10 000 plików.
 - Stan wersji przedpremierowych w macOS i Windows jest raz kopiowany do nowych folderów przy pierwszym uruchomieniu (oznacza to `.migrated-from-prerelease`); stare foldery zostają.
 

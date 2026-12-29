@@ -70,6 +70,7 @@ Dieselbe Liste gibt es in der App: **F1** oder Hilfe > Tastatur-Shortcuts. Die T
 - Ein Absturz beim Speichern kann eine versteckte `.name.axn-*.tmp` neben der Datei hinterlassen; das nächste Öffnen oder Speichern in diesem Ordner entfernt die, die älter als 10 Minuten sind, dir gehören und nicht in Benutzung sind.
 - Ein zweiter Start beachtet `--debug` und `--new-session` nicht; getrennte Fenster (wenn das erste nicht antwortet) behalten ihre eigene Sitzung, und ungespeicherter Text eines beendeten wird als „wiederhergestellte“ Tabs angeboten.
 - Ein Ordner als Argument (`axross-notepad ORDNER`) heißt „hier starten“: ein neuer leerer Tab, dessen Dialoge „Öffnen“ und „Speichern unter“ dort beginnen; das laufende Fenster übernimmt ihn, nichts wird angelegt. Ein Fenster eines älteren Builds zeigt den Ordner als „keine normale Datei“.
+- `axross-notepad +ZEILE[:SPALTE] DATEI` öffnet die Datei mit dem Cursor dort (ab 1), auch wenn das laufende Fenster sie übernimmt; eine große Datei in der Ansicht springt zur Zeile. `+` mit Ziffern ist eine Position: eine Datei, die so heißt, gibst du nach `--` oder als `./+5` an.
 - Das Öffnen von Tausenden Dateien auf einmal reiht sie auf 4 Workern ein (mehr nur, wenn eine Freigabe nicht antwortet); ein Start leitet höchstens 10 000 Dateien weiter.
 - Der Zustand von Vorabversionen unter macOS und Windows wird beim ersten Start einmal in die neuen Ordner kopiert (`.migrated-from-prerelease` markiert das); die alten Ordner bleiben.
 

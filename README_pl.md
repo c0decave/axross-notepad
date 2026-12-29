@@ -34,6 +34,7 @@ Więcej obrazów (angielski interfejs): [porównywanie](docs/screenshots/diff-da
 ```sh
 cargo build --release                 # plik wykonywalny: target/release/axross-notepad
 axross-notepad notes.txt src/main.rs  # otwórz pliki (okno przechodzi w tło)
+axross-notepad +12:5 src/main.rs     # otwórz w wierszu 12, kolumnie 5
 axross-notepad ~/projects             # zacznij tutaj: nowa pusta karta, której okna dialogowe zaczynają w tym folderze
 axross-notepad -F                     # zostań w terminalu (--foreground); --debug też tam loguje
 axross-notepad --new-session          # nie przywracaj ostatniej sesji

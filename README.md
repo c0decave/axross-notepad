@@ -43,6 +43,7 @@ The window speaks German, English, Polish and Spanish: [Deutsch](docs/screenshot
 ```sh
 cargo build --release                 # the binary: target/release/axross-notepad
 axross-notepad notes.txt src/main.rs  # open files (the window goes to the background)
+axross-notepad +12:5 src/main.rs     # open at line 12, column 5
 axross-notepad ~/projects             # start here: a new empty tab whose dialogs begin in that folder
 axross-notepad -F                     # stay in the terminal (--foreground); --debug logs there too
 axross-notepad --new-session          # do not restore the last session

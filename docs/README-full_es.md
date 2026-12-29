@@ -70,6 +70,7 @@ La misma lista está en la aplicación: **F1** o Ayuda > Atajos de teclado. Se u
 - Un fallo durante un guardado puede dejar un `.nombre.axn-*.tmp` oculto junto al archivo; la siguiente apertura o guardado en esa carpeta elimina los que tienen más de 10 minutos, son tuyos y no están en uso.
 - Un segundo inicio no respeta `--debug` ni `--new-session`; las ventanas separadas (cuando la primera no responde) conservan su propia sesión, y el texto sin guardar de una que terminó se ofrece como pestañas «recuperadas».
 - Una carpeta como argumento (`axross-notepad CARPETA`) significa «empezar aquí»: una pestaña nueva vacía cuyos diálogos Abrir y Guardar como empiezan allí; la ventana en marcha la recibe y no se crea nada. Una ventana de una compilación anterior muestra la carpeta como «no es un archivo normal».
+- `axross-notepad +LÍNEA[:COL] ARCHIVO` abre el archivo con el cursor ahí (desde 1), también cuando lo recibe la ventana ya abierta; un archivo grande en el visor salta a la línea. `+` seguido de cifras es una posición: un archivo que se llame así va después de `--` o como `./+5`.
 - Abrir miles de archivos a la vez los pone en cola en 4 hilos de trabajo (más solo cuando un recurso compartido no responde); un inicio reenvía como máximo 10 000 archivos.
 - El estado de las versiones previas en macOS y Windows se copia una vez a las carpetas nuevas en el primer inicio (`.migrated-from-prerelease` lo marca); las carpetas antiguas se quedan.
 
