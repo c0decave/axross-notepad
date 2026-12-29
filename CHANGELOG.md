@@ -2,6 +2,8 @@
 
 ## 0.1.0 - unreleased
 
+- A file name that is not valid UTF-8, given on the command line, opens (the program ended with a panic).
+
 ### Start here (a folder argument)
 - `axross-notepad FOLDER` opens (or raises) the window with a new empty tab whose Open and Save As dialogs begin in that folder; it works when handed to the running window and mixes with files. Nothing is created or written. A missing or unreadable folder is a message in a tab. A window of an earlier build shows the folder as "not a regular file".
 - `axross-notepad +LINE[:COL] FILE` opens the file at that line and column (from 1), on a fresh start and when handed to the running window; a window of an earlier build opens the file without the position.

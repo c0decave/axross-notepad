@@ -206,15 +206,18 @@ fn window_icon() -> Option<Arc<egui::IconData>> {
 
 fn main() -> eframe::Result<()> {
     // the syntax highlighting helper process (core/src/hlproc.rs): this same program, no window
-    if std::env::args().nth(1).as_deref() == Some("--highlight-helper") {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--highlight-helper")) {
         axross_notepad_core::hlproc::helper_main();
     }
-    if std::env::args().skip(1).any(|a| a.starts_with('-')) {
+    if std::env::args_os().skip(1).any(|a| a.to_string_lossy().starts_with('-')) {
         axross_notepad_core::attach_parent_console();
     }
     diag::early();
     let marker = detach::take_marker();
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // (a file name need not be UTF-8, and `args()` panics on one: options are matched on a lossy copy,
+    // files are taken from the argument itself)
+    let given: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let args: Vec<String> = given.iter().map(|a| a.to_string_lossy().into_owned()).collect();
     start_language(&args);
     let mut files: Vec<PathBuf> = vec![];
     let mut restore = true;
@@ -224,12 +227,12 @@ fn main() -> eframe::Result<()> {
     // (the position waiting for its file, and those that have one: (index into `files`, line, column))
     let mut next: Option<(&String, (usize, usize))> = None;
     let mut at: Vec<(usize, usize, usize)> = vec![];
-    for a in &args {
+    for (a, raw) in args.iter().zip(&given) {
         if only_files {
             if let Some((_, (line, col))) = next.take() {
                 at.push((files.len(), line, col));
             }
-            files.push(a.into());
+            files.push(raw.into());
             continue;
         }
         if std::mem::take(&mut skip_value) {
@@ -265,7 +268,7 @@ fn main() -> eframe::Result<()> {
                     if let Some((_, (line, col))) = next.take() {
                         at.push((files.len(), line, col));
                     }
-                    files.push(f.into());
+                    files.push(raw.into());
                 }
             },
         }
@@ -274,14 +277,13 @@ fn main() -> eframe::Result<()> {
         bad_position(arg);
     }
     if detach::decide(&args, &detach::facts(&marker)) {
-        let passed: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-        match detach::spawn(&passed) {
+        match detach::spawn(&given) {
             detach::Start::Exit(code) => std::process::exit(code),
             detach::Start::Run => {}
         }
     }
     #[cfg(debug_assertions)]
-    fake_window(&marker);
+    fake_window(&marker, &files);
     let mut cfg = diag::Config::new("axross-notepad", env!("CARGO_PKG_VERSION"));
     cfg.debug = debug;
     cfg.targets = vec!["axross_notepad", "axross_notepad_core"];
@@ -364,13 +366,22 @@ impl eframe::App for Shell {
 /// The tests' stand-in for the window (debug builds only): `AXROSS_NOTEPAD_FAKE_WINDOW=N`
 /// says it is up, writes its pid to `AXROSS_NOTEPAD_FAKE_PIDFILE` and ends after N seconds.
 #[cfg(debug_assertions)]
-fn fake_window(marker: &detach::Marker) {
+fn fake_window(marker: &detach::Marker, files: &[PathBuf]) {
     let Some(secs) = std::env::var("AXROSS_NOTEPAD_FAKE_WINDOW").ok().and_then(|v| v.parse::<u64>().ok()) else {
         return;
     };
     if let Some(path) = std::env::var_os("AXROSS_NOTEPAD_FAKE_PIDFILE") {
         let _ = std::fs::write(path, std::process::id().to_string());
     }
+    // (the files it was given, one after another, each ended by a NUL)
+    #[cfg(unix)]
+    if let Some(path) = std::env::var_os("AXROSS_NOTEPAD_FAKE_FILES") {
+        use std::os::unix::ffi::OsStrExt;
+        let all: Vec<u8> = files.iter().flat_map(|f| f.as_os_str().as_bytes().iter().copied().chain([0])).collect();
+        let _ = std::fs::write(path, all);
+    }
+    #[cfg(not(unix))]
+    let _ = files;
     detach::signal_ready(marker);
     std::thread::sleep(std::time::Duration::from_secs(secs));
     std::process::exit(0);

@@ -751,6 +751,21 @@ mod tests {
     }
 
     /// The reviewer's N3: 20 000 carets typing on a 3 000-line file froze the window for 2.4 s.
+    /// This thread's CPU time; the wall clock where there is no such clock.
+    #[allow(unsafe_code)]
+    fn work_clock() -> Duration {
+        #[cfg(unix)]
+        {
+            // SAFETY: fills the timespec given.
+            let mut t: libc::timespec = unsafe { std::mem::zeroed() };
+            if unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) } == 0 {
+                return Duration::new(t.tv_sec as u64, t.tv_nsec as u32);
+            }
+        }
+        static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+        START.get_or_init(Instant::now).elapsed()
+    }
+
     #[test]
     fn twenty_thousand_edits_remap_within_the_frame_budget() {
         let src = "fn main() { let x = 1; println!(\"hi {}\", x); } // c\n".repeat(3000);
@@ -781,9 +796,10 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(5));
             }
             let _ = hh.spans(&Rope::from_str(&src), 0..90_000);
-            let t = Instant::now();
+            // (the work itself, not the waiting for a CPU on a busy machine: `edited` never blocks)
+            let t = work_clock();
             hh.edited(&d.ts_edits);
-            best = best.min(t.elapsed());
+            best = best.min(work_clock().saturating_sub(t));
         }
         assert!(best < Duration::from_millis(50), "edited() took {best:?} for {} edits", d.ts_edits.len());
     }
