@@ -96,11 +96,7 @@ pub fn update_with(
     )
     .map_err(failed)?;
     if !got.in_place {
-        say(t!(
-            "cli.update.saved",
-                version = got.version.to_string(),
-            path = got.path.display().to_string()
-        ))?;
+        say(t!("cli.update.saved", version = got.version.to_string(), path = got.path.display().to_string()))?;
         return Ok(1);
     }
     let installed = update::install(&got, source.self_test).map_err(failed)?;

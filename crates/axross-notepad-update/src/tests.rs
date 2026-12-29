@@ -277,7 +277,8 @@ fn edge_how_the_program_runs_picks_the_file() {
     let name = |i: &Install| asset_name(i, v);
     let bin = detect("linux", "x86_64", Path::new("/opt/amp/axross-notepad"), None, None);
     assert_eq!(name(&bin).as_deref(), Some("axross-notepad-1.2.3-linux-x86_64"));
-    let image = detect("linux",
+    let image = detect(
+        "linux",
         "x86_64",
         Path::new("/tmp/.mount_axrossX/usr/bin/axross-notepad"),
         Some("/opt/u/Apps/axross-notepad-1.0.0-x86_64.AppImage".into()),
@@ -287,14 +288,16 @@ fn edge_how_the_program_runs_picks_the_file() {
     assert_eq!(image.target, Path::new("/opt/u/Apps/axross-notepad-1.0.0-x86_64.AppImage"));
     assert_eq!(name(&image).as_deref(), Some("axross-notepad-1.2.3-x86_64.AppImage"));
     // APPIMAGE set by hand, the program not inside APPDIR: the binary
-    let hand = detect("linux",
+    let hand = detect(
+        "linux",
         "x86_64",
         Path::new("/opt/amp/axross-notepad"),
         Some("/opt/u/x.AppImage".into()),
         Some("/tmp/.mount_x".into()),
     );
     assert_eq!(hand.kind, Kind::Binary);
-    let app = detect("macos",
+    let app = detect(
+        "macos",
         "aarch64",
         Path::new("/Applications/axross-notepad.app/Contents/MacOS/axross-notepad"),
         None,

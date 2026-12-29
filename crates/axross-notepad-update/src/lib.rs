@@ -410,16 +410,9 @@ impl Install {
     /// Why this program is not updated here (None: it is).
     pub fn why_not(&self) -> Option<String> {
         match self.kind {
-            Kind::Cargo => Some(
-                "installed with cargo: update with \"cargo install axross-notepad\"".into(),
-            ),
-            Kind::Source => {
-                Some("a build from the source tree: update the checkout and build again".into())
-            }
-            Kind::Unsupported => Some(format!(
-                "the releases have no program for {} on {}",
-                self.os, self.arch
-            )),
+            Kind::Cargo => Some("installed with cargo: update with \"cargo install axross-notepad\"".into()),
+            Kind::Source => Some("a build from the source tree: update the checkout and build again".into()),
+            Kind::Unsupported => Some(format!("the releases have no program for {} on {}", self.os, self.arch)),
             Kind::Packaged => Some(
                 "installed by a package (built without the updater): \
                  update it with the package manager"
@@ -450,8 +443,9 @@ fn built_by_cargo(exe: &Path) -> bool {
 /// `APPIMAGE_EXTRACT_AND_RUN`, its unpacked copy. So that `APPDIR=/` set by hand does not make a
 /// plain binary an AppImage, whose file the updater would then replace.
 fn runtime_mount(dir: &Path) -> bool {
-    dir.file_name()
-        .is_some_and(|n| n.to_string_lossy().starts_with(".mount_") || n.to_string_lossy().starts_with("appimage_extracted_"))
+    dir.file_name().is_some_and(|n| {
+        n.to_string_lossy().starts_with(".mount_") || n.to_string_lossy().starts_with("appimage_extracted_")
+    })
 }
 
 /// How the program at *exe* runs. *appimage* / *appdir*: the AppImage
@@ -1155,10 +1149,7 @@ pub fn install(
         let _ = fs::remove_file(&downloaded.path);
         // (never put in place by itself again)
         refuse(target, downloaded.version);
-        return Err(format!(
-            "{NAME} {} was not installed: {why}; this one is kept",
-            downloaded.version
-        ));
+        return Err(format!("{NAME} {} was not installed: {why}; this one is kept", downloaded.version));
     }
     let previous = previous_of(target);
     let fail = |e: std::io::Error| {
@@ -1264,7 +1255,12 @@ pub const RESTART_ARGS: [&str; 1] = ["--after-update"];
 /// and watch its start for up to *wait*: Ok when it still runs after *wait* (or ended well: it
 /// handed over to a window already there), Err when it failed before - then [`roll_back`]. The
 /// caller has closed its own window: two programs never write one session.
-pub fn restart(path: &Path, sha256: &[u8; 32], wait: std::time::Duration, args: &[std::ffi::OsString]) -> Result<(), String> {
+pub fn restart(
+    path: &Path,
+    sha256: &[u8; 32],
+    wait: std::time::Duration,
+    args: &[std::ffi::OsString],
+) -> Result<(), String> {
     if sha256_of(path).map_err(|e| e.to_string())? != *sha256 {
         return Err("the new program changed since it was checked; not started".into());
     }

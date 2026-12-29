@@ -45,6 +45,8 @@ mod gui_tests_pro;
 mod gui_tests_safety;
 #[cfg(test)]
 mod i18n_tests;
+#[allow(unsafe_code)]
+mod macos_menu;
 mod minimap_view;
 mod picker;
 mod quit;
@@ -52,8 +54,6 @@ mod restart;
 mod results;
 #[cfg(test)]
 mod shot;
-#[allow(unsafe_code)]
-mod macos_menu;
 #[allow(unsafe_code)]
 mod signals;
 mod tab;

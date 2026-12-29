@@ -347,8 +347,7 @@ impl App {
         let id = restore.as_ref().map(|r| r.id).unwrap_or_else(|| self.alloc_id());
         let start_here = restore.is_none();
         // (a restored tab with unsaved text is loaded to edit it: the large-file view would drop the text)
-        let limit =
-            if restore.as_ref().is_some_and(|r| r.dirty) { u64::MAX } else { self.settings.large_file_bytes };
+        let limit = if restore.as_ref().is_some_and(|r| r.dirty) { u64::MAX } else { self.settings.large_file_bytes };
         let mut load = start_load(&self.ctx, self.fs.clone(), &path, force, restore, limit);
         load.start_here = start_here;
         let body = Body::Loading(load);

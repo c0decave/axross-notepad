@@ -285,8 +285,7 @@ impl App {
             Some(Answer::SaveAll) => {
                 let dirty: Vec<usize> = (0..self.tabs.len())
                     .filter(|&i| {
-                        self.tabs[i].path.is_some()
-                            && matches!(&self.tabs[i].body, Body::Text(x) if x.doc.is_dirty())
+                        self.tabs[i].path.is_some() && matches!(&self.tabs[i].body, Body::Text(x) if x.doc.is_dirty())
                     })
                     .collect();
                 for i in dirty {

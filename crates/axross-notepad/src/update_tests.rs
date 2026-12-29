@@ -295,7 +295,11 @@ fn unsaved_changes_to_a_large_file_come_back() {
     let mut again = harness(&env, true);
     loaded(&mut again);
     let all = texts(&again);
-    assert!(all.iter().any(|(_, t)| t.starts_with("edited line")), "{:?}", all.iter().map(|(n, _)| n).collect::<Vec<_>>());
+    assert!(
+        all.iter().any(|(_, t)| t.starts_with("edited line")),
+        "{:?}",
+        all.iter().map(|(n, _)| n).collect::<Vec<_>>()
+    );
 }
 
 /// A new version that fails at its start is put back, and the old one is started to restore the

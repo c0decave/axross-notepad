@@ -11,8 +11,8 @@
 //! session. The window writes the session (unsaved text included), closes, and only then starts the
 //! new one (`restart.rs`).
 
-use axross_notepad_update::{self as update, Fetch, Install, Installed, Release, UpdateMode, Version, Web};
 use axross_notepad_core::session::Settings;
+use axross_notepad_update::{self as update, Fetch, Install, Installed, Release, UpdateMode, Version, Web};
 use egui::{RichText, Ui};
 use std::path::PathBuf;
 use std::sync::Arc;
