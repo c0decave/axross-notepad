@@ -197,6 +197,7 @@ shortcuts.file.title	Plik i karty
 shortcuts.file.new_open	Nowy, otwórz
 shortcuts.file.save	Zapisz, zapisz jako
 shortcuts.file.close	Zamknij kartę
+shortcuts.file.quit	Zakończ
 shortcuts.file.switch	Następna, poprzednia karta
 shortcuts.file.goto	Przejdź do wiersza (wiersz lub wiersz:kolumna)
 shortcuts.edit.title	Edycja
@@ -463,3 +464,78 @@ hl.cannot_read	koloryzator składni nie może odczytać tego pliku
 hl.unavailable	kolorowanie składni jest niedostępne
 hl.stopped	koloryzator został zatrzymany
 error.no_reader	nie można otworzyć pliku (brak wątku do odczytu)
+# updates and quitting
+menu.help.updates	Sprawdź aktualizacje…
+cli.help.check_update	zapytaj GitHub, czy ukazała się nowsza wersja (nigdy samo z siebie)
+cli.help.update	pobierz nowszą wersję, sprawdź jej podpis i wgraj (stara zostaje jako <name>.previous)
+quit.title	Zakończyć axross-notepad?
+quit.restart.title	Uruchomić ponownie w nowej wersji?
+quit.unsaved.one	{count} karta ma niezapisany tekst:
+quit.unsaved.few	{count} karty mają niezapisany tekst:
+quit.unsaved.many	{count} kart ma niezapisany tekst:
+quit.unsaved.other	{count} karty ma niezapisany tekst:
+quit.more.one	i jeszcze {count}
+quit.more.few	i jeszcze {count}
+quit.more.many	i jeszcze {count}
+quit.more.other	i jeszcze {count}
+quit.kept	Zostanie zachowany i wróci przy następnym uruchomieniu.
+quit.not_kept	„Przywracaj sesję” jest wyłączone: tekst nie wróci.
+quit.compare	Zmiany w porównaniu nie są zachowywane.
+quit.busy	Trwa jeszcze zapis, zamiana lub makro.
+quit.write_failed	Nie udało się zapisać niezapisanego tekstu ({reason}). Zapisz go przed zakończeniem.
+quit.save_all	Zapisz wszystko
+quit.keep	Zakończ, zachowaj na później
+quit.discard	Zakończ bez zapisywania
+quit.anyway	Zakończ mimo to
+quit.restart.discard	Uruchom ponownie i odrzuć
+update.restart_rolled_back	Nowa wersja nie wystartowała; to jest stara, {version}.
+update.mode.off	Wyłączone
+update.mode.notify	Powiedz, gdy jest nowa wersja
+update.mode.install	Pobieraj i instaluj samodzielnie
+update.mode.title	Aktualizacje (przy starcie, potem raz dziennie):
+update.mode.off.tip	Domyślnie: żadnych zapytań do GitHuba, dopóki sam o to nie poprosisz
+update.mode.notify.tip	Jedno zapytanie dziennie do GitHuba: informacja, gdy jest nowa wersja
+update.mode.install.tip	Pobrana, podpis i suma kontrolna sprawdzone, uruchomiona raz i wgrana; działa od następnego startu - nic nie jest restartowane
+update.check	Sprawdź aktualizacje…
+update.title	Aktualizacje
+update.this_is	To jest axross-notepad {version}.
+update.not_here	Tutaj nie aktualizuję: {why}.
+update.releases	Wydania na GitHubie
+update.no_key	Ta wersja nie ma jeszcze klucza do podpisywania wydań: nie sprawdzi aktualizacji. Nowe wydania znajdziesz na GitHubie.
+update.latest	Najnowsze wydanie to {version}: nie ma czego aktualizować.
+update.failed	Aktualizacja się nie powiodła: {reason}
+update.as_it_was	Program pozostał bez zmian.
+update.check_now	Sprawdź teraz
+update.asking	Pytam GitHub o najnowsze wydanie…
+update.is_out	Ukazał się axross-notepad {version}.
+update.explain	„Pobierz i zainstaluj” pobiera wydanie, sprawdza podpis i sumę kontrolną i wstawia je w miejsce tego programu; zadziała po następnym uruchomieniu. Niezapisany tekst zostaje: ponowne uruchomienie zamyka to okno i otwiera nową wersję z tymi samymi kartami.
+update.download	Pobierz i zainstaluj
+update.release_page	Wydanie na GitHubie
+update.downloading	Pobieram axross-notepad {version}…
+update.progress	{done} z {total} MB
+update.cancel	Anuluj
+update.in_place	axross-notepad {version} jest na miejscu; działa od następnego uruchomienia.
+update.old_kept	Gdyby nie wystartowała, stary program przez pierwszą minutę leży jako {previous}: przywróć go w miejsce {path}.
+update.restart	Uruchom ponownie teraz
+update.saved	axross-notepad {version} jest sprawdzony, ale do folderu tego programu nie da się zapisać. Nowy program to {path}: wstaw go w miejsce tego.
+update.not_rolled_back	{why}; nie udało się przywrócić starego programu ({reason}): to {path}
+update.notice.refused	axross-notepad {version} już raz tu nie wystartował: nie zostanie ponownie wgrany samodzielnie (Pomoc › Sprawdź aktualizacje…)
+update.notice.not_by_itself	Ukazał się axross-notepad {version}; nie można go wgrać samodzielnie: {why} (Pomoc › Sprawdź aktualizacje…)
+update.notice.out	Ukazał się axross-notepad {version}: Pomoc › Sprawdź aktualizacje…
+update.notice.installed	axross-notepad {version} jest zainstalowany: działa od następnego uruchomienia (Pomoc › Sprawdź aktualizacje… uruchomi go teraz)
+update.notice.failed	Aktualizacja nie została zainstalowana: {reason}
+update.notice.kept	axross-notepad {version} jest sprawdzony i leży jako {path}: do folderu tego programu nie da się zapisać - wstaw go ręcznie
+update.notice.replaced	axross-notepad został w międzyczasie zaktualizowany przez inną kopię: uruchom go ponownie, by użyć nowego
+update.quit.downloading	Aktualizacja jest pobierana i wgrywana. Zakończenie teraz ją przerwie: program zostanie taki, jaki jest, a aktualizację można pobrać ponownie.
+update.start_rolled_back	axross-notepad {version} nie narysował okna przy pierwszym starcie: stary program został przywrócony i działa zamiast niego
+cli.update.this	axross-notepad {version}
+cli.update.not_here	Tutaj nie aktualizuję: {why}.
+cli.update.no_key	Ta wersja nie ma jeszcze klucza do podpisywania wydań: nie sprawdzi aktualizacji. Nowe wydania: {url}
+cli.update.latest	Najnowsze wydanie to {version}: nie ma czego aktualizować.
+cli.update.is_out	Ukazał się axross-notepad {version} (to jest {current}): {page}
+cli.update.failed	Aktualizacja się nie powiodła: {reason}
+cli.update.as_it_was	Program pozostał bez zmian.
+cli.update.downloading	Pobieram axross-notepad {version}...
+cli.update.in_place	axross-notepad {version} jest na miejscu; działa od następnego uruchomienia. Stary program zostaje jako {previous}, dopóki nowe okno nie popracuje minuty. Otwarte okno działa w starej wersji, dopóki go nie zamkniesz.
+cli.update.saved	axross-notepad {version} jest sprawdzony, ale do folderu tego programu nie da się zapisać. Nowy program to {path}: wstaw go w miejsce tego.
+cli.update.refused	{version} już raz tu nie wystartowała: to polecenie nie wgra jej ponownie. Usuń {path}, by spróbować jeszcze raz.

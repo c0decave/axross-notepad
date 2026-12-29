@@ -149,7 +149,18 @@ pub struct App {
     pub folder_pick: bool,
     /// The widget id of the text area drawn last frame.
     pub editor_id: Option<egui::Id>,
-    pub quit: bool,
+    pub quit: crate::quit::QuitState,
+    /// The check for new releases and the self-update (the setting `update_mode`).
+    pub updater: crate::updater::Updater,
+    /// The update *Restart now* starts once this window is gone (`main`).
+    pub restart_slot: crate::quit::RestartSlot,
+    /// This window runs beside another editor, with a session of its own.
+    pub separate: bool,
+    /// The session was restored because of *Restart now*: the note of it goes once the window is drawn.
+    restored_once: bool,
+    /// ... or once this window has run this long (as long as the old program is kept).
+    pub restore_note_for: Duration,
+    started: Instant,
     /// Tabs to close as soon as their save is done.
     pub pending_close: Vec<u64>,
     pub desk_state: Option<crate::desktop_entry::State>,
@@ -228,7 +239,13 @@ impl App {
             compare_pick: false,
             folder_pick: false,
             editor_id: None,
-            quit: false,
+            quit: Default::default(),
+            updater: Default::default(),
+            restart_slot: Default::default(),
+            separate: false,
+            restored_once: false,
+            restore_note_for: Duration::from_secs(axross_notepad_update::KEEP_PREVIOUS_SECS),
+            started: Instant::now(),
             pending_close: vec![],
             desk_state: None,
             desk_task: None,
@@ -236,7 +253,10 @@ impl App {
             instance: None,
         };
         a.macros = a.store.load_macros();
-        if restore && a.settings.restore_session {
+        // (after *Restart now*: also when restoring is off or the command line says otherwise - the
+        // unsaved text of the window that closed is in it)
+        a.restored_once = a.store.restore_once();
+        if a.restored_once || restore && a.settings.restore_session {
             a.restore_session();
         }
         a
@@ -326,7 +346,10 @@ impl App {
         );
         let id = restore.as_ref().map(|r| r.id).unwrap_or_else(|| self.alloc_id());
         let start_here = restore.is_none();
-        let mut load = start_load(&self.ctx, self.fs.clone(), &path, force, restore, self.settings.large_file_bytes);
+        // (a restored tab with unsaved text is loaded to edit it: the large-file view would drop the text)
+        let limit =
+            if restore.as_ref().is_some_and(|r| r.dirty) { u64::MAX } else { self.settings.large_file_bytes };
+        let mut load = start_load(&self.ctx, self.fs.clone(), &path, force, restore, limit);
         load.start_here = start_here;
         let body = Body::Loading(load);
         self.tabs.push(Tab { id, title, path: Some(path), body, pinned: false, start_dir: None, jump: None });
@@ -845,6 +868,24 @@ impl App {
             p.close();
             late = p.drain().into_iter().flat_map(|r| r.open).collect();
         }
+        if let Err(e) = self.write_session(late) {
+            log::error!("the session could not be written: {}", axross_notepad_core::esc(&e));
+        }
+        let _ = self.store.save_settings(&self.settings);
+        // (closed by the user - not for a restart: what quitting said about the next start holds)
+        if self.restored_once && self.restart_slot.lock().unwrap_or_else(|e| e.into_inner()).is_none() {
+            self.restored_once = false;
+            self.store.clear_restore_once();
+        }
+    }
+
+    /// The session and every unsaved text on disk now, the window staying: before it closes and says
+    /// the text is kept.
+    pub fn write_state(&mut self) -> std::io::Result<()> {
+        self.write_session(vec![])
+    }
+
+    fn write_session(&mut self, late: Vec<PathBuf>) -> std::io::Result<()> {
         // (a running write is waited for: two writers on one file, and a clean-up with an old list, lose text)
         if let Some(mut p) = self.persist.take() {
             let _ = p.wait(std::time::Duration::from_secs(10));
@@ -874,17 +915,23 @@ impl App {
             });
             snap.next_id += 1;
         }
+        let mut failed = None;
         for t in &self.tabs {
             if let Body::Text(x) = &t.body
                 && (x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0)
+                && let Err(e) = self.store.write_backup(t.id, &x.doc.rope)
             {
-                let _ = self.store.write_backup(t.id, &x.doc.rope);
+                failed = Some(e);
             }
         }
         let keep: Vec<u64> = snap.tabs.iter().map(|t| t.id).collect();
-        let _ = self.store.save_session(&snap);
-        self.store.gc_backups(&keep);
-        let _ = self.store.save_settings(&self.settings);
+        match self.store.save_session(&snap) {
+            // (nothing is cleaned up unless the new session is there)
+            Ok(()) if failed.is_none() => self.store.gc_backups(&keep),
+            Ok(()) => {}
+            Err(e) => failed = Some(e),
+        }
+        failed.map_or(Ok(()), Err)
     }
 
     // ------------------------------------------------------------------ per frame
@@ -1349,9 +1396,36 @@ impl App {
 
     // ------------------------------------------------------------------ one frame
 
+    /// The update's work and what follows from it, each frame.
+    fn update_frame(&mut self, ctx: &egui::Context) {
+        let mode = crate::updater::mode_of(&self.settings);
+        self.updater.background(ctx, mode);
+        if let Some(notice) = self.updater.take_notice() {
+            self.say(notice);
+        }
+        if let Some(installed) = self.updater.take_restart() {
+            self.request_restart(installed);
+        }
+        // (not at the first frame: a new version that draws and then ends is put back, and the old
+        // one is to restore the session too)
+        if self.restored_once {
+            if self.started.elapsed() >= self.restore_note_for {
+                self.restored_once = false;
+                let store = self.store.clone();
+                std::thread::spawn(move || store.clear_restore_once());
+            } else {
+                ctx.request_repaint_after(self.restore_note_for);
+            }
+        }
+    }
+
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let _frame = crate::diag::heartbeat();
         self.poll();
+        let ctx = ui.ctx().clone();
+        self.quit_keys(&ctx);
+        self.hold_close(&ctx);
+        self.update_frame(&ctx);
         self.shortcuts(ui);
         crate::chrome::menu_bar(self, ui);
         crate::chrome::tab_strip(self, ui);
@@ -1407,14 +1481,16 @@ impl App {
                 }
             }
         }
-        if self.quit {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        if self.updater.window(&ctx, &mut self.settings.update_mode) {
+            let _ = self.store.save_settings(&self.settings);
         }
+        self.quit_dialog(&ctx);
     }
 
     fn body(&mut self, ui: &mut egui::Ui) -> Option<(usize, usize)> {
         let dark = self.dark();
         let keyboard_elsewhere = self.modal.is_some()
+            || self.quit.asking
             || self.picker.is_some()
             || (self.find.open && self.find.focus)
             || self.macro_run.is_some()
@@ -1801,7 +1877,7 @@ impl App {
         let hit = |m: M, k: Key| ctx.input_mut(|i| i.consume_shortcut(&K::new(m, k)));
         let cmd = M::COMMAND;
         let cmd_shift = M::COMMAND | M::SHIFT;
-        if self.modal.is_some() || self.picker.is_some() {
+        if self.modal.is_some() || self.picker.is_some() || self.quit.asking {
             return;
         }
         if hit(cmd, Key::N) {

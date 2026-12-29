@@ -181,6 +181,7 @@ shortcuts.file.title	Archivo y pestañas
 shortcuts.file.new_open	Nuevo, abrir
 shortcuts.file.save	Guardar, guardar como
 shortcuts.file.close	Cerrar pestaña
+shortcuts.file.quit	Salir
 shortcuts.file.switch	Pestaña siguiente, anterior
 shortcuts.file.goto	Ir a la línea (línea o línea:columna)
 shortcuts.edit.title	Edición
@@ -411,3 +412,74 @@ hl.cannot_read	el resaltador de sintaxis no puede leer este archivo
 hl.unavailable	el resaltado de sintaxis no está disponible
 hl.stopped	el resaltador se detuvo
 error.no_reader	no se pudo abrir el archivo (no hay un hilo para leerlo)
+# updates and quitting
+menu.help.updates	Buscar actualizaciones…
+cli.help.check_update	preguntar a GitHub si hay una versión más nueva (nunca por sí solo)
+cli.help.update	descargar una versión más nueva, comprobar su firma y colocarla (la antigua queda como <name>.previous)
+quit.title	¿Salir de axross-notepad?
+quit.restart.title	¿Reiniciar con la versión nueva?
+quit.unsaved.one	{count} pestaña tiene texto sin guardar:
+quit.unsaved.other	{count} pestañas tienen texto sin guardar:
+quit.more.one	y {count} más
+quit.more.other	y {count} más
+quit.kept	Se conserva y vuelve en el próximo inicio.
+quit.not_kept	«Restaurar la sesión» está desactivado: no volverá.
+quit.compare	Los cambios de una comparación no se conservan.
+quit.busy	Todavía se está guardando, reemplazando o ejecutando una macro.
+quit.write_failed	No se pudo escribir el texto sin guardar ({reason}). Guárdalo antes de salir.
+quit.save_all	Guardar todo
+quit.keep	Salir y conservar para luego
+quit.discard	Salir sin guardar
+quit.anyway	Salir de todos modos
+quit.restart.discard	Reiniciar y perderlo
+update.restart_rolled_back	La versión nueva no arrancó; esta es la antigua, {version}.
+update.mode.off	Desactivadas
+update.mode.notify	Avisar cuando haya una
+update.mode.install	Descargar e instalar por sí mismas
+update.mode.title	Actualizaciones (al iniciar, luego una vez al día):
+update.mode.off.tip	Por defecto: ninguna petición a GitHub salvo que la pidas tú
+update.mode.notify.tip	Una petición al día a GitHub: un aviso cuando haya una nueva
+update.mode.install.tip	Se descarga, se comprueban firma y suma, se ejecuta una vez y se coloca; funciona desde el próximo inicio: nada se reinicia
+update.check	Buscar actualizaciones…
+update.title	Actualizaciones
+update.this_is	Esto es axross-notepad {version}.
+update.not_here	Aquí no se actualiza: {why}.
+update.releases	Las versiones en GitHub
+update.no_key	Esta versión aún no tiene clave de firma de lanzamientos: no puede buscar actualizaciones. Las nuevas versiones están en GitHub.
+update.latest	La última versión es la {version}: no hay nada que actualizar.
+update.failed	La actualización ha fallado: {reason}
+update.as_it_was	El programa sigue como estaba.
+update.check_now	Comprobar ahora
+update.asking	Preguntando a GitHub por la última versión…
+update.is_out	Ha salido axross-notepad {version}.
+update.explain	«Descargar e instalar» lo descarga, comprueba su firma y suma y lo coloca en lugar de este programa; surte efecto en el próximo inicio. El texto sin guardar se conserva: al reiniciar se cierra esta ventana y la versión nueva se abre con las mismas pestañas.
+update.download	Descargar e instalar
+update.release_page	La versión en GitHub
+update.downloading	Descargando axross-notepad {version}…
+update.progress	{done} de {total} MB
+update.cancel	Cancelar
+update.in_place	axross-notepad {version} está colocado; funciona desde el próximo inicio.
+update.old_kept	Si no arrancase, el programa antiguo se conserva como {previous} durante su primer minuto: devuélvelo al lugar de {path}.
+update.restart	Reiniciar ahora
+update.saved	axross-notepad {version} está comprobado, pero no se puede escribir en la carpeta de este programa. El nuevo programa es {path}: ponlo en lugar de este.
+update.not_rolled_back	{why}; no se pudo devolver el programa antiguo ({reason}): es {path}
+update.notice.refused	axross-notepad {version} ya no arrancó aquí: no se vuelve a colocar por sí mismo (Ayuda › Buscar actualizaciones…)
+update.notice.not_by_itself	Ha salido axross-notepad {version}; no se puede colocar por sí mismo: {why} (Ayuda › Buscar actualizaciones…)
+update.notice.out	Ha salido axross-notepad {version}: Ayuda › Buscar actualizaciones…
+update.notice.installed	axross-notepad {version} está instalado: funciona desde el próximo inicio (Ayuda › Buscar actualizaciones… lo reinicia ahora)
+update.notice.failed	La actualización no se instaló: {reason}
+update.notice.kept	axross-notepad {version} está comprobado y guardado como {path}: no se puede escribir en la carpeta de este programa; colócalo a mano
+update.notice.replaced	axross-notepad fue actualizado entretanto por otra copia: reinícialo para usar el nuevo
+update.quit.downloading	Se está descargando y colocando una actualización. Si sales ahora se detiene: el programa se queda como está y la actualización se puede descargar de nuevo.
+update.start_rolled_back	axross-notepad {version} no dibujó su ventana en el primer inicio: se devolvió el programa antiguo y se ejecuta en su lugar
+cli.update.this	axross-notepad {version}
+cli.update.not_here	Aquí no se actualiza: {why}.
+cli.update.no_key	Esta versión aún no tiene clave de firma de lanzamientos: no puede buscar actualizaciones. Las nuevas versiones: {url}
+cli.update.latest	La última versión es la {version}: no hay nada que actualizar.
+cli.update.is_out	Ha salido axross-notepad {version} (esto es {current}): {page}
+cli.update.failed	La actualización ha fallado: {reason}
+cli.update.as_it_was	El programa sigue como estaba.
+cli.update.downloading	Descargando axross-notepad {version}...
+cli.update.in_place	axross-notepad {version} está colocado; funciona desde el próximo inicio. El programa antiguo se conserva como {previous} hasta que la ventana nueva lleve un minuto en marcha. Una ventana abierta sigue con la versión antigua hasta que la cierres.
+cli.update.saved	axross-notepad {version} está comprobado, pero no se puede escribir en la carpeta de este programa. El nuevo programa es {path}: ponlo en lugar de este.
+cli.update.refused	{version} ya no arrancó aquí: este comando no la vuelve a colocar. Borra {path} para intentarlo de nuevo.

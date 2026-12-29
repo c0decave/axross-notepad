@@ -7,6 +7,8 @@
 //! axross-notepad --foreground     stay in the terminal (src/detach.rs)
 //! axross-notepad --debug          log to the terminal, stay in it
 //! axross-notepad --lang xx        the language of the texts: de, en, pl, es (also AXROSS_LANG)
+//! axross-notepad --check-update   ask GitHub whether a newer release is out
+//! axross-notepad --update         fetch, check and put the newer release in place
 //! ```
 // (a Windows build is a GUI program: no console window; a start with options from a terminal attaches to it)
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -45,11 +47,21 @@ mod gui_tests_safety;
 mod i18n_tests;
 mod minimap_view;
 mod picker;
+mod quit;
+mod restart;
 mod results;
 #[cfg(test)]
 mod shot;
+#[allow(unsafe_code)]
+mod macos_menu;
+#[allow(unsafe_code)]
+mod signals;
 mod tab;
 mod theme;
+mod update_cli;
+#[cfg(test)]
+mod update_tests;
+mod updater;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -80,13 +92,15 @@ pub static ENTRY: desktop_entry::Entry = desktop_entry::Entry {
 /// The `--help` text, in the language in use.
 fn help() -> String {
     // (the option column is the same in every language: only the descriptions are translated)
-    let rows: [(&str, String); 7] = [
+    let rows: [(&str, String); 9] = [
         (&t!("cli.help.file_arg"), t!("cli.help.files")),
         (&t!("cli.help.position_arg"), t!("cli.help.position")),
         ("--new-session", t!("cli.help.new_session")),
         ("-F, --foreground", t!("cli.help.foreground")),
         ("--debug", t!("cli.help.debug")),
         ("--lang de|en|pl|es", t!("cli.help.lang")),
+        ("--check-update", t!("cli.help.check_update")),
+        ("--update", t!("cli.help.update")),
         ("--install-desktop-entry / --remove-desktop-entry", t!("cli.help.desktop")),
     ];
     let mut out = format!("{}\n\n", t!("cli.help.usage"));
@@ -212,6 +226,11 @@ fn main() -> eframe::Result<()> {
     if std::env::args_os().skip(1).any(|a| a.to_string_lossy().starts_with('-')) {
         axross_notepad_core::attach_parent_console();
     }
+    // (what the updater runs on a new program before it replaces this one, and the release pipeline on
+    // every package: it starts here and its highlighting - this program as its own helper - works)
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--self-test")) {
+        std::process::exit(self_test());
+    }
     diag::early();
     let marker = detach::take_marker();
     // (a file name need not be UTF-8, and `args()` panics on one: options are matched on a lossy copy,
@@ -222,6 +241,9 @@ fn main() -> eframe::Result<()> {
     let mut files: Vec<PathBuf> = vec![];
     let mut restore = true;
     let mut debug = false;
+    let mut after_update = false;
+    let mut rolled_back = false;
+    let mut update_check = None;
     let mut only_files = false;
     let mut skip_value = false;
     // (the position waiting for its file, and those that have one: (index into `files`, line, column))
@@ -246,6 +268,10 @@ fn main() -> eframe::Result<()> {
             "--foreground" | "-F" => {}
             "--debug" => debug = true,
             "--new-session" => restore = false,
+            "--after-update" => after_update = true,
+            restart::ROLLED_BACK => rolled_back = true,
+            "--check-update" => update_check = Some(true),
+            "--update" => update_check = Some(false),
             "--version" => {
                 println!("axross-notepad {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
@@ -276,6 +302,9 @@ fn main() -> eframe::Result<()> {
     if let Some((arg, _)) = next {
         bad_position(arg);
     }
+    if let Some(check) = update_check {
+        std::process::exit(update_cli::run(check));
+    }
     if detach::decide(&args, &detach::facts(&marker)) {
         match detach::spawn(&given) {
             detach::Start::Exit(code) => std::process::exit(code),
@@ -290,6 +319,10 @@ fn main() -> eframe::Result<()> {
     // (a panic's text could carry text of the file being edited)
     cfg.panic_text = false;
     diag::init(cfg);
+    if after_update {
+        files.clear();
+        at.clear();
+    }
     let files: Vec<PathBuf> = files
         .into_iter()
         .map(|f| if f.is_absolute() { f } else { std::env::current_dir().map(|d| d.join(&f)).unwrap_or(f) })
@@ -298,6 +331,7 @@ fn main() -> eframe::Result<()> {
     let mut store = Store::user();
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     let mut instance = None;
+    let mut separate = false;
     match instance::acquire_at(&store.dir, runtime.as_deref(), &files, &at, instance::Transport::native()) {
         instance::Role::Primary(p) => instance = Some(p),
         instance::Role::Forwarded => {
@@ -311,7 +345,29 @@ fn main() -> eframe::Result<()> {
             log::warn!("another editor holds the session: this one runs with a session of its own");
             store = store.separate();
             restore = false;
+            separate = true;
         }
+    }
+    // (the first start of a program the updater put in place, watched - only by the window that holds
+    // the session: a start that hands its files over says nothing about the new one. Where the start
+    // before never drew its window, the old program is put back and runs instead)
+    if instance.is_some() {
+        use axross_notepad_update::{FirstStart, Install, Version, first_start};
+        let install = Install::current();
+        if install.can_update()
+            && let FirstStart::RolledBack(old) = first_start(&install.target, Version::current())
+        {
+            eprintln!("{}", t!("update.start_rolled_back", version = Version::current().to_string()));
+            drop(instance.take());
+            restart::run_previous_instead(&old, &given);
+        }
+    }
+    let restart_slot = quit::RestartSlot::default();
+    let slot = restart_slot.clone();
+    // (the options the program after a restart gets too)
+    let mut keep_options: Vec<std::ffi::OsString> = vec![];
+    if let Ok(Some(l)) = i18n::lang_from_args(&args) {
+        keep_options.push(format!("--lang={}", l.code()).into());
     }
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("axross-notepad")
@@ -321,17 +377,24 @@ fn main() -> eframe::Result<()> {
     if let Some(i) = window_icon() {
         viewport = viewport.with_icon(i);
     }
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native(
+    let options = macos_menu::window_options(viewport);
+    let result = eframe::run_native(
         "axross-notepad",
         options,
         Box::new(move |cc| {
             let ctx = cc.egui_ctx.clone();
             diag::set_waker(move || ctx.request_repaint());
+            signals::close_on_signals(&cc.egui_ctx);
             // (the window draws what the built-in font cannot with a font of the system; the screenshots and
             // tests that compare pictures do not, so that they are the same on every machine)
             fallback_fonts::install(&cc.egui_ctx);
             let mut a = app::App::new(&cc.egui_ctx, store, restore);
+            a.restart_slot = slot;
+            a.separate = separate;
+            if rolled_back {
+                let version = env!("CARGO_PKG_VERSION");
+                a.say(t!("update.restart_rolled_back", version = version));
+            }
             if let Some(p) = instance {
                 // (the editor of this user: offer what separate windows of earlier runs left)
                 a.recover_stranded();
@@ -348,7 +411,31 @@ fn main() -> eframe::Result<()> {
             detach::signal_ready(&marker);
             Ok(Box::new(Shell(a)))
         }),
-    )
+    );
+    // (the window is gone and the session written: now the new program may take over)
+    let pending = restart_slot.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(installed) = pending {
+        restart::after_close(&installed, &keep_options, restart::WATCH);
+    }
+    result
+}
+
+/// `--self-test`: the answer the updater and the release pipeline look for, only when highlighting -
+/// this program as its own helper - works.
+fn self_test() -> i32 {
+    let Ok(exe) = std::env::current_exe() else { return 1 };
+    axross_notepad_core::hlproc::configure_helper(exe, vec!["--highlight-helper".into()]);
+    match axross_notepad_core::highlight::self_check(std::time::Duration::from_secs(10)) {
+        Ok(()) => {
+            let version = axross_notepad_update::Version::current();
+            println!("{}", axross_notepad_update::self_test_answer(version));
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
 }
 
 struct Shell(app::App);
@@ -360,6 +447,8 @@ impl eframe::App for Shell {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         diag::gui_closed();
         self.0.persist_now();
+        // (the lock goes with it: a program started after this window can take over)
+        self.0.instance = None;
     }
 }
 

@@ -181,6 +181,7 @@ shortcuts.file.title	Datei und Tabs
 shortcuts.file.new_open	Neu, öffnen
 shortcuts.file.save	Speichern, speichern unter
 shortcuts.file.close	Tab schließen
+shortcuts.file.quit	Beenden
 shortcuts.file.switch	Nächster, voriger Tab
 shortcuts.file.goto	Gehe zu Zeile (Zeile oder Zeile:Spalte)
 shortcuts.edit.title	Bearbeiten
@@ -411,3 +412,74 @@ hl.cannot_read	der Syntax-Hervorheber kann diese Datei nicht lesen
 hl.unavailable	die Syntaxhervorhebung ist nicht verfügbar
 hl.stopped	der Hervorheber wurde beendet
 error.no_reader	die Datei konnte nicht geöffnet werden (kein Thread zum Lesen)
+# updates and quitting
+menu.help.updates	Nach Updates suchen…
+cli.help.check_update	GitHub fragen, ob eine neuere Version erschienen ist (nie von selbst)
+cli.help.update	eine neuere Version holen, ihre Signatur prüfen und einspielen (die alte bleibt als <name>.previous)
+quit.title	axross-notepad beenden?
+quit.restart.title	Mit der neuen Version neu starten?
+quit.unsaved.one	{count} Tab hat ungespeicherten Text:
+quit.unsaved.other	{count} Tabs haben ungespeicherten Text:
+quit.more.one	und {count} weiterer
+quit.more.other	und {count} weitere
+quit.kept	Er bleibt erhalten und ist beim nächsten Start wieder da.
+quit.not_kept	„Sitzung wiederherstellen“ ist aus: er kommt nicht wieder.
+quit.compare	Änderungen in einem Vergleich bleiben nicht erhalten.
+quit.busy	Ein Speichern, Ersetzen oder Makro läuft noch.
+quit.write_failed	Der ungespeicherte Text konnte nicht geschrieben werden ({reason}). Speichere ihn, bevor du beendest.
+quit.save_all	Alle speichern
+quit.keep	Beenden, für später behalten
+quit.discard	Ohne Speichern beenden
+quit.anyway	Trotzdem beenden
+quit.restart.discard	Neu starten und verwerfen
+update.restart_rolled_back	Die neue Version ist nicht gestartet; das hier ist die alte, {version}.
+update.mode.off	Aus
+update.mode.notify	Bescheid sagen, wenn eines erscheint
+update.mode.install	Von selbst herunterladen und einspielen
+update.mode.title	Updates (beim Start, danach einmal am Tag):
+update.mode.off.tip	Standard: keine Anfrage an GitHub, außer du fragst selbst
+update.mode.notify.tip	Eine Anfrage am Tag an GitHub: ein Hinweis, wenn eines erscheint
+update.mode.install.tip	Heruntergeladen, Signatur und Prüfsumme geprüft, einmal ausgeführt und eingespielt; es läuft ab dem nächsten Start - nichts wird neu gestartet
+update.check	Nach Updates suchen…
+update.title	Updates
+update.this_is	Das ist axross-notepad {version}.
+update.not_here	Hier wird nicht aktualisiert: {why}.
+update.releases	Die Releases auf GitHub
+update.no_key	Dieser Build hat noch keinen Signaturschlüssel für Releases: er kann nicht nach Updates suchen. Neue Releases gibt es auf GitHub.
+update.latest	Das neueste Release ist {version}: nichts zu aktualisieren.
+update.failed	Das Update ist fehlgeschlagen: {reason}
+update.as_it_was	Das Programm ist unverändert.
+update.check_now	Jetzt prüfen
+update.asking	Frage GitHub nach dem neuesten Release…
+update.is_out	axross-notepad {version} ist erschienen.
+update.explain	„Herunterladen und einspielen“ holt es, prüft Signatur und Prüfsumme und setzt es an die Stelle dieses Programms; es wirkt beim nächsten Start. Ungespeicherter Text bleibt: „Jetzt neu starten“ schließt dieses Fenster und startet die neue Version mit denselben Tabs.
+update.download	Herunterladen und einspielen
+update.release_page	Das Release auf GitHub
+update.downloading	Lade axross-notepad {version} herunter…
+update.progress	{done} von {total} MB
+update.cancel	Abbrechen
+update.in_place	axross-notepad {version} ist eingespielt; es läuft ab dem nächsten Start.
+update.old_kept	Falls es nicht startet, bleibt das alte Programm in der ersten Minute als {previous} erhalten: leg es an die Stelle von {path} zurück.
+update.restart	Jetzt neu starten
+update.saved	axross-notepad {version} ist geprüft, aber in den Ordner dieses Programms kann nicht geschrieben werden. Das neue Programm ist {path}: leg es an die Stelle dieses Programms.
+update.not_rolled_back	{why}; das alte Programm konnte nicht zurückgelegt werden ({reason}): es ist {path}
+update.notice.refused	axross-notepad {version} ist hier schon einmal nicht gestartet: es wird nicht noch einmal von selbst eingespielt (Hilfe › Nach Updates suchen…)
+update.notice.not_by_itself	axross-notepad {version} ist erschienen; es kann nicht von selbst eingespielt werden: {why} (Hilfe › Nach Updates suchen…)
+update.notice.out	axross-notepad {version} ist erschienen: Hilfe › Nach Updates suchen…
+update.notice.installed	axross-notepad {version} ist eingespielt: es läuft ab dem nächsten Start (Hilfe › Nach Updates suchen… startet es jetzt neu)
+update.notice.failed	Das Update wurde nicht eingespielt: {reason}
+update.notice.kept	axross-notepad {version} ist geprüft und liegt als {path}: in den Ordner dieses Programms kann nicht geschrieben werden - leg es von Hand an seine Stelle
+update.notice.replaced	axross-notepad wurde inzwischen von einer anderen Kopie aktualisiert: starte es neu, um das neue zu nutzen
+update.quit.downloading	Ein Update wird heruntergeladen und eingespielt. Beendest du jetzt, bricht es ab: das Programm bleibt, wie es ist, und das Update lässt sich erneut laden.
+update.start_rolled_back	axross-notepad {version} hat beim ersten Start sein Fenster nicht gezeichnet: das alte Programm wurde zurückgelegt und läuft stattdessen
+cli.update.this	axross-notepad {version}
+cli.update.not_here	Hier wird nicht aktualisiert: {why}.
+cli.update.no_key	Dieser Build hat noch keinen Signaturschlüssel für Releases: er kann nicht nach Updates suchen. Neue Releases gibt es unter {url}
+cli.update.latest	Das neueste Release ist {version}: nichts zu aktualisieren.
+cli.update.is_out	axross-notepad {version} ist erschienen (das ist {current}): {page}
+cli.update.failed	Das Update ist fehlgeschlagen: {reason}
+cli.update.as_it_was	Das Programm ist unverändert.
+cli.update.downloading	Lade axross-notepad {version} herunter...
+cli.update.in_place	axross-notepad {version} ist eingespielt; es läuft ab dem nächsten Start. Das alte Programm bleibt als {previous} erhalten, bis das neue Fenster eine Minute gelaufen ist. Ein offenes Fenster läuft mit der alten Version weiter, bis du es schließt.
+cli.update.saved	axross-notepad {version} ist geprüft, aber in den Ordner dieses Programms kann nicht geschrieben werden. Das neue Programm ist {path}: leg es an die Stelle dieses Programms.
+cli.update.refused	{version} ist hier schon einmal nicht gestartet: dieser Befehl spielt es nicht noch einmal ein. Lösche {path}, um es erneut zu versuchen.

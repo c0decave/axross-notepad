@@ -68,8 +68,8 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         app.close_tab(i, false);
                         ui.close();
                     }
-                    if ui.add(egui::Button::new(t!("menu.file.quit"))).clicked() {
-                        app.quit = true;
+                    if ui.add(item(t!("menu.file.quit"), "Ctrl+Q")).clicked() {
+                        app.request_quit();
                         ui.close();
                     }
                 });
@@ -415,6 +415,10 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                     ui.separator();
                     if ui.add(egui::Button::new(t!("menu.help.preferences"))).clicked() {
                         app.modal = Some(Modal::Prefs);
+                        ui.close();
+                    }
+                    if ui.add(egui::Button::new(t!("menu.help.updates"))).clicked() {
+                        app.updater.ask(ui.ctx());
                         ui.close();
                     }
                     if ui.add(egui::Button::new(t!("menu.help.about"))).clicked() {
@@ -1233,6 +1237,11 @@ pub fn modals(app: &mut App, ui: &mut Ui) {
                     ui.add_space(6.0);
                     ui.label(t!("dialog.about.blurb"));
                     ui.label(RichText::new("Apache-2.0").color(p.muted));
+                    ui.hyperlink_to("github.com/c0decave/axross-notepad", env!("CARGO_PKG_REPOSITORY"));
+                    ui.separator();
+                    if app.updater.settings_section(ui, &mut app.settings.update_mode) {
+                        let _ = app.store.save_settings(&app.settings);
+                    }
                 });
             if !open {
                 keep = None;
@@ -1303,6 +1312,7 @@ fn shortcuts_table(ui: &mut Ui, p: &theme::Palette) {
                     ("Ctrl+N / Ctrl+O".to_string(), t!("shortcuts.file.new_open")),
                     ("Ctrl+S / Ctrl+Shift+S".to_string(), t!("shortcuts.file.save")),
                     ("Ctrl+W".to_string(), t!("shortcuts.file.close")),
+                    ("Ctrl+Q".to_string(), t!("shortcuts.file.quit")),
                     ("Ctrl+Tab / Ctrl+Shift+Tab".to_string(), t!("shortcuts.file.switch")),
                     ("Ctrl+G".to_string(), t!("shortcuts.file.goto")),
                 ],

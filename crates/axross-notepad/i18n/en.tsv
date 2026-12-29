@@ -181,6 +181,7 @@ shortcuts.file.title	File and tabs
 shortcuts.file.new_open	New, open
 shortcuts.file.save	Save, save as
 shortcuts.file.close	Close tab
+shortcuts.file.quit	Quit
 shortcuts.file.switch	Next, previous tab
 shortcuts.file.goto	Go to line (line or line:column)
 shortcuts.edit.title	Editing
@@ -411,3 +412,74 @@ hl.cannot_read	the syntax highlighter cannot read this file
 hl.unavailable	syntax highlighting is not available
 hl.stopped	the highlighter stopped
 error.no_reader	the file could not be opened (no thread to read it)
+# updates and quitting
+menu.help.updates	Check for updates…
+cli.help.check_update	ask GitHub whether a newer release is out (never by itself)
+cli.help.update	fetch a newer release, check its signature and put it in place (the old one stays as <name>.previous)
+quit.title	Quit axross-notepad?
+quit.restart.title	Restart into the new version?
+quit.unsaved.one	{count} tab has unsaved text:
+quit.unsaved.other	{count} tabs have unsaved text:
+quit.more.one	and {count} more
+quit.more.other	and {count} more
+quit.kept	It is kept and comes back at the next start.
+quit.not_kept	"Restore the session" is off: it will not come back.
+quit.compare	Changes in a comparison are not kept.
+quit.busy	A save, a replace or a macro is still running.
+quit.write_failed	The unsaved text could not be written ({reason}). Save it before you quit.
+quit.save_all	Save all
+quit.keep	Quit, keep for next start
+quit.discard	Quit without saving
+quit.anyway	Quit anyway
+quit.restart.discard	Restart and lose it
+update.restart_rolled_back	The new version did not start; this is the old one, {version}.
+update.mode.off	Off
+update.mode.notify	Say when one is out
+update.mode.install	Download and install by themselves
+update.mode.title	Updates (at the start, then once a day):
+update.mode.off.tip	The default: no request to GitHub unless you ask
+update.mode.notify.tip	One request to GitHub a day: a word when one is out
+update.mode.install.tip	Fetched, its signature and checksum checked, run once and put in place; it runs from the next start - nothing is restarted
+update.check	Check for updates…
+update.title	Updates
+update.this_is	This is axross-notepad {version}.
+update.not_here	Not updated here: {why}.
+update.releases	The releases on GitHub
+update.no_key	This build has no release-signing key yet: it cannot check updates. Get new releases from GitHub.
+update.latest	The latest release is {version}: nothing to update.
+update.failed	The update failed: {reason}
+update.as_it_was	The program is as it was.
+update.check_now	Check now
+update.asking	Asking GitHub for the latest release…
+update.is_out	axross-notepad {version} is out.
+update.explain	Download and install fetches it, checks its signature and checksum and puts it in place of this program; it takes effect when the program starts again. Unsaved text stays: Restart now closes this window and starts the new version with the same tabs.
+update.download	Download and install
+update.release_page	The release on GitHub
+update.downloading	Downloading axross-notepad {version}…
+update.progress	{done} of {total} MB
+update.cancel	Cancel
+update.in_place	axross-notepad {version} is in place; it runs from the next start on.
+update.old_kept	Should it not start, the old program is kept as {previous} for its first minute: put it back in place of {path}.
+update.restart	Restart now
+update.saved	axross-notepad {version} is checked, but this program's folder cannot be written. The new program is {path}: put it in place of this one.
+update.not_rolled_back	{why}; the old program could not be put back ({reason}): it is {path}
+update.notice.refused	axross-notepad {version} did not start here before: it is not put in place by itself again (Help › Check for updates…)
+update.notice.not_by_itself	axross-notepad {version} is out; it cannot be put in place by itself: {why} (Help › Check for updates…)
+update.notice.out	axross-notepad {version} is out: Help › Check for updates…
+update.notice.installed	axross-notepad {version} is installed: it runs from the next start (Help › Check for updates… restarts it now)
+update.notice.failed	The update was not installed: {reason}
+update.notice.kept	axross-notepad {version} is checked and kept as {path}: this program's folder cannot be written - put it in place by hand
+update.notice.replaced	axross-notepad was updated by another copy meanwhile: restart it to use the new one
+update.quit.downloading	An update is being downloaded and put in place. Quitting now stops it: the program stays as it is, and the update can be downloaded again.
+update.start_rolled_back	axross-notepad {version} did not draw its window at its first start: the old program was put back and runs instead
+cli.update.this	axross-notepad {version}
+cli.update.not_here	Not updated here: {why}.
+cli.update.no_key	This build has no release-signing key yet: it cannot check updates. Get new releases from {url}
+cli.update.latest	The latest release is {version}: nothing to update.
+cli.update.is_out	axross-notepad {version} is out (this is {current}): {page}
+cli.update.failed	The update failed: {reason}
+cli.update.as_it_was	The program is as it was.
+cli.update.downloading	Downloading axross-notepad {version}...
+cli.update.in_place	axross-notepad {version} is in place; it runs from the next start on. The old program is kept as {previous} until the new window has run for a minute. An open window keeps running the old version until you close it.
+cli.update.saved	axross-notepad {version} is checked, but this program's folder cannot be written. The new program is {path}: put it in place of this one.
+cli.update.refused	{version} did not start here before: it is not put in place again by this command. Delete {path} to try it again.

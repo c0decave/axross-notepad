@@ -17,3 +17,5 @@ identical-key status.pos
 identical-key status.cursors.one
 identical-key status.macro.progress
 identical-key fif.status.found
+identical-key cli.update.this
+identical-key update.title
