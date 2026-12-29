@@ -10,6 +10,7 @@ use axross_notepad_update::Installed;
 use egui::{Key, RichText};
 
 use crate::app::App;
+use crate::bg::Bg;
 use crate::tab::Body;
 use crate::theme;
 
@@ -44,6 +45,8 @@ pub struct QuitState {
     pub restart: Option<Installed>,
     /// The session could not be written: said, and quitting then loses what was not written.
     pub write_error: Option<String>,
+    /// The session being written before the close (on a thread of its own).
+    writing: Option<Bg<std::io::Result<()>>>,
 }
 
 /// What a quit now would meet.
@@ -135,33 +138,40 @@ impl App {
         self.ctx.request_repaint();
     }
 
-    /// The close after a yes: the session is written and looked at first, so that "kept" is true.
-    /// A failure is said and the window stays (asked again, the user may still go).
+    /// The close after a yes: the session is written and looked at first (on a thread: a disk that
+    /// hangs does not freeze the window), so that "kept" is true. A failure is said and the window
+    /// stays (asked again, the user may still go).
     fn finish_quit(&mut self) {
-        let restart = self.quit.restart.clone();
-        let p = self.pending();
-        let keeps = !p.unsaved.is_empty() && (restart.is_some() || self.keeps_text());
-        if keeps && self.quit.write_error.is_none() {
-            let mut written = self.write_state();
-            if written.is_ok() && restart.is_some() {
-                written = self.store.mark_restore_once();
-            }
-            if let Err(e) = written {
+        let restart = self.quit.restart.is_some();
+        let keeps = restart || !self.pending().unsaved.is_empty() && self.keeps_text();
+        self.quit.asking = false;
+        if !keeps || self.quit.write_error.is_some() {
+            self.go();
+            return;
+        }
+        let write = self.session_job(vec![], restart);
+        self.quit.writing = Some(Bg::spawn(&self.ctx, "quit-write", move |_| write()));
+    }
+
+    /// The session is written: the window may go.
+    pub(crate) fn poll_quit(&mut self) {
+        let Some(job) = self.quit.writing.as_mut() else { return };
+        let Some(written) = job.poll_or(|| Err(std::io::Error::other(t!("error.no_reader")))) else { return };
+        self.quit.writing = None;
+        match written {
+            Ok(()) => self.go(),
+            Err(e) => {
                 log::error!("the session could not be written: {}", axross_notepad_core::esc(&e));
                 self.quit.asking = true;
                 self.quit.write_error = Some(e.to_string());
-                return;
             }
         }
-        if let Some(installed) = restart {
-            if p.unsaved.is_empty() {
-                // (nothing unsaved: the tabs come back all the same)
-                let _ = self.write_state();
-                let _ = self.store.mark_restore_once();
-            }
-            *self.restart_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(installed);
+    }
+
+    fn go(&mut self) {
+        if let Some(installed) = self.quit.restart.clone() {
+            *self.restart_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(installed); // gui-ok: main takes it only after the window is gone
         }
-        self.quit.asking = false;
         self.close_window();
     }
 
@@ -191,13 +201,13 @@ impl App {
         if ctx.options(|o| !o.quit_shortcuts.is_empty()) {
             ctx.options_mut(|o| o.quit_shortcuts.clear());
         }
-        if ctx.input_mut(take_quit) && !self.quit.asking {
+        if ctx.input_mut(take_quit) && !self.quit.asking && self.quit.writing.is_none() {
             self.request_quit();
         }
     }
 
     pub(crate) fn quit_dialog(&mut self, ctx: &egui::Context) {
-        if !self.quit.asking {
+        if !self.quit.asking || self.quit.writing.is_some() {
             return;
         }
         let restart = self.quit.restart.is_some();

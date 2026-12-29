@@ -132,7 +132,7 @@ fn update_restart_and_rollback(restore_session: bool) {
     h.state_mut().updater.want_restart(installed.clone());
     step(&mut h);
     assert!(!h.state().quit.asking, "nothing would be lost: no question");
-    assert!(closed(&h), "the window closes");
+    until(&mut h, "written and closing", 20, Duration::from_millis(500), |a| a.quit.allow);
     assert_eq!(slot.lock().unwrap().as_ref().unwrap().path, target);
     h.state_mut().persist_now();
     drop(h);
@@ -199,8 +199,7 @@ fn quitting_with_unsaved_text_asks_and_keeps_it() {
     h.state_mut().request_quit();
     h.run_steps(2);
     h.get_by_label("Quit, keep for next start").click();
-    step(&mut h);
-    assert!(h.state().quit.allow && closed(&h));
+    until(&mut h, "written and closing", 20, Duration::from_millis(500), |a| a.quit.allow);
     drop(h);
     let mut again = harness(&env, true);
     expect_both(&mut again, &file);
@@ -251,6 +250,7 @@ fn a_session_that_cannot_be_written_is_said_and_the_window_stays() {
     h.state_mut().request_quit();
     h.run_steps(2);
     h.get_by_label("Quit, keep for next start").click();
+    until(&mut h, "the failure", 20, Duration::from_millis(500), |a| a.quit.write_error.is_some());
     h.run_steps(2);
     assert!(h.state().quit.asking && !h.state().quit.allow, "not closed");
     assert!(h.state().quit.write_error.is_some());

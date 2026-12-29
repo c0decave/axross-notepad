@@ -879,17 +879,18 @@ impl App {
         }
     }
 
-    /// The session and every unsaved text on disk now, the window staying: before it closes and says
-    /// the text is kept.
-    pub fn write_state(&mut self) -> std::io::Result<()> {
-        self.write_session(vec![])
+    fn write_session(&mut self, late: Vec<PathBuf>) -> std::io::Result<()> {
+        self.session_job(late, false)()
     }
 
-    fn write_session(&mut self, late: Vec<PathBuf>) -> std::io::Result<()> {
-        // (a running write is waited for: two writers on one file, and a clean-up with an old list, lose text)
-        if let Some(mut p) = self.persist.take() {
-            let _ = p.wait(std::time::Duration::from_secs(10));
-        }
+    /// The session and the unsaved texts as they are now, to be written on any thread (with
+    /// *restore_once*: the note that the next window restores them, only when all of it is there).
+    pub fn session_job(
+        &mut self,
+        late: Vec<PathBuf>,
+        restore_once: bool,
+    ) -> impl FnOnce() -> std::io::Result<()> + Send + 'static + use<> {
+        let previous = self.persist.take();
         let mut snap = self.session_snapshot();
         for p in late {
             if snap.tabs.iter().any(|t| t.path.as_ref() == Some(&p)) {
@@ -915,23 +916,40 @@ impl App {
             });
             snap.next_id += 1;
         }
-        let mut failed = None;
-        for t in &self.tabs {
-            if let Body::Text(x) = &t.body
-                && (x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0)
-                && let Err(e) = self.store.write_backup(t.id, &x.doc.rope)
-            {
-                failed = Some(e);
+        let backups: Vec<(u64, Rope)> = self
+            .tabs
+            .iter()
+            .filter_map(|t| match &t.body {
+                Body::Text(x) if x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0 => {
+                    Some((t.id, x.doc.rope.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        let store = self.store.clone();
+        move || {
+            // (a running write is waited for: two writers on one file, and a clean-up with an old list, lose text)
+            if let Some(mut p) = previous {
+                let _ = p.wait(std::time::Duration::from_secs(10));
             }
+            let mut failed = None;
+            for (id, rope) in backups {
+                if let Err(e) = store.write_backup(id, &rope) {
+                    failed = Some(e);
+                }
+            }
+            let keep: Vec<u64> = snap.tabs.iter().map(|t| t.id).collect();
+            match store.save_session(&snap) {
+                // (nothing is cleaned up unless the new session is there)
+                Ok(()) if failed.is_none() => store.gc_backups(&keep),
+                Ok(()) => {}
+                Err(e) => failed = Some(e),
+            }
+            if let Some(e) = failed {
+                return Err(e);
+            }
+            if restore_once { store.mark_restore_once() } else { Ok(()) }
         }
-        let keep: Vec<u64> = snap.tabs.iter().map(|t| t.id).collect();
-        match self.store.save_session(&snap) {
-            // (nothing is cleaned up unless the new session is there)
-            Ok(()) if failed.is_none() => self.store.gc_backups(&keep),
-            Ok(()) => {}
-            Err(e) => failed = Some(e),
-        }
-        failed.map_or(Ok(()), Err)
     }
 
     // ------------------------------------------------------------------ per frame
@@ -1425,6 +1443,7 @@ impl App {
         let ctx = ui.ctx().clone();
         self.quit_keys(&ctx);
         self.hold_close(&ctx);
+        self.poll_quit();
         self.update_frame(&ctx);
         self.shortcuts(ui);
         crate::chrome::menu_bar(self, ui);
