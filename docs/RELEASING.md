@@ -6,12 +6,11 @@ A release is built by CI and signed by the maintainer: the signing key never goe
 package. The program's update takes no release without a valid signature of its `SHA256SUMS` by the key pinned in the
 program.
 
-## The key (to be made before the first release)
+## The key
 
-`UPDATE_PUBLIC_KEY` in `crates/axross-notepad-update/src/lib.rs` is **still the all-zero placeholder** and
-`release.toml` holds `REPLACE_WITH_THE_BASE64_PUBLIC_KEY`. Until both name the same real key, the program asks GitHub
-nothing and `release.yml` stops at its first job (`scripts/ci/check_release_key.py`); `scripts/sign_release.py`
-refuses as well.
+`UPDATE_PUBLIC_KEY` in `crates/axross-notepad-update/src/lib.rs` and `field_keys` in `release.toml` name the same real
+key, pinned for 0.1.0. Its private half is held offline by the maintainer. `scripts/ci/check_release_key.py`
+(release.yml's first job) and `scripts/sign_release.py` refuse a placeholder or two keys that differ. How a key is made:
 
 1. On the maintainer's machine (Python 3.11+ with `cryptography`), outside every checkout, in a folder of mode 0700:
 

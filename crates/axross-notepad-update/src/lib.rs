@@ -98,12 +98,14 @@ pub const NO_CHECK_ENV: &str = "AXROSS_NOTEPAD_NO_UPDATE_CHECK";
 const USER_AGENT: &str = concat!("axross-notepad/", env!("CARGO_PKG_VERSION"));
 
 /// The release-signing public key (Ed25519, raw 32 bytes); its base64 goes into `release.toml`
-/// (`field_keys`). **Still the all-zero placeholder**: the maintainer makes the key and pins it
-/// (docs/RELEASING.md, 'The key'). Until then nothing is asked of GitHub and `release.yml` stops at
-/// its first job. A weak key - all-zero, of small order or non-canonical ([`weak_key`]) - verifies
+/// (`field_keys`). The real key, pinned for 0.1.0; docs/RELEASING.md, 'The key', says how it is
+/// rotated. A weak key - all-zero, of small order or non-canonical ([`weak_key`]) - verifies
 /// nothing ([`verify_signature`] skips it). The private half is held offline by the maintainer: it is
 /// never in a repository, in CI or in a package.
-pub const UPDATE_PUBLIC_KEY: [u8; 32] = [0; 32];
+pub const UPDATE_PUBLIC_KEY: [u8; 32] = [
+    0x95, 0x7c, 0xe0, 0x93, 0x7d, 0xac, 0xe5, 0xbd, 0x04, 0xb4, 0x7a, 0x4c, 0x05, 0x39, 0x07, 0x9c, 0xbd, 0x6d, 0x6c,
+    0xeb, 0xf2, 0x62, 0x86, 0x67, 0x1c, 0x71, 0xf9, 0xb6, 0xa8, 0x57, 0xc0, 0xe0,
+];
 
 /// The public halves (raw 32 bytes) of the keys a `SHA256SUMS` may be
 /// signed with; one verifying is enough. More than one only while a key is
