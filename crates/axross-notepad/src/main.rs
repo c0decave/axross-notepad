@@ -313,6 +313,20 @@ fn main() -> eframe::Result<()> {
     }
     #[cfg(debug_assertions)]
     fake_window(&marker, &files);
+    // (macOS: the window's event loop looked at - no menu item takes Cmd+Q; tests/macos_menu.rs)
+    #[cfg(target_os = "macos")]
+    if std::env::var_os(macos_menu::CHECK_ENV).is_some() {
+        match macos_menu::items_with_cmd_q() {
+            Ok(n) => {
+                println!("menu items with cmd-Q: {n}");
+                std::process::exit(if n == 0 { 0 } else { 1 });
+            }
+            Err(e) => {
+                println!("the menu could not be looked at: {e}");
+                std::process::exit(2);
+            }
+        }
+    }
     let mut cfg = diag::Config::new("axross-notepad", env!("CARGO_PKG_VERSION"));
     cfg.debug = debug;
     cfg.targets = vec!["axross_notepad", "axross_notepad_core"];
