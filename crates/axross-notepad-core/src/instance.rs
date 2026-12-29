@@ -453,7 +453,7 @@ fn read_request(c: &mut std::os::unix::net::UnixStream) -> Option<Vec<u8>> {
     let mut chunk = [0u8; 16 * 1024];
     loop {
         let left = end.checked_duration_since(Instant::now()).filter(|d| !d.is_zero())?;
-        c.set_read_timeout(Some(left)).ok()?;
+        timeout_set(c.set_read_timeout(Some(left))).ok()?;
         let n = c.read(&mut chunk).ok()?;
         if n == 0 {
             return Some(buf);
@@ -465,6 +465,22 @@ fn read_request(c: &mut std::os::unix::net::UnixStream) -> Option<Vec<u8>> {
         if memchr_nl(&buf) {
             return Some(buf);
         }
+    }
+}
+
+/// Setting a socket timeout: macOS (and the other Apple systems) says EINVAL once the other end
+/// has closed the connection, although what it sent is still there to be read. The read or write
+/// that follows cannot block then (it returns the rest, the end, or the real error).
+#[cfg_attr(not(unix), allow(dead_code))]
+fn timeout_set(r: io::Result<()>) -> io::Result<()> {
+    timeout_set_on(cfg!(target_vendor = "apple"), r)
+}
+
+#[cfg_attr(not(unix), allow(dead_code))]
+fn timeout_set_on(apple: bool, r: io::Result<()>) -> io::Result<()> {
+    match r {
+        Err(e) if apple && e.kind() == io::ErrorKind::InvalidInput => Ok(()),
+        r => r,
     }
 }
 
@@ -609,8 +625,8 @@ fn send_once(state: &Path, runtime: Option<&Path>, transport: Transport, msg: &[
         Transport::Socket => {
             use std::io::BufRead;
             let mut c = std::os::unix::net::UnixStream::connect(socket_path(state, runtime)?)?;
-            c.set_read_timeout(Some(IO_TIMEOUT))?;
-            c.set_write_timeout(Some(IO_TIMEOUT))?;
+            timeout_set(c.set_read_timeout(Some(IO_TIMEOUT)))?;
+            timeout_set(c.set_write_timeout(Some(IO_TIMEOUT)))?;
             c.write_all(msg)?;
             let mut ans = String::new();
             io::BufReader::new(&c).read_line(&mut ans)?;
@@ -975,5 +991,14 @@ mod tests {
         assert_eq!((got.open, got.at), (vec![open[0].clone(), open[2].clone()], vec![(1, 7, 3)]));
         let plain = Request { open, at: vec![], skipped: 0 }.encode();
         assert!(!String::from_utf8(plain).unwrap().contains("\"at\""));
+    }
+
+    #[test]
+    fn only_apples_einval_from_setting_a_timeout_is_passed_over() {
+        let fail = |k: io::ErrorKind| Err::<(), _>(io::Error::from(k));
+        assert!(timeout_set_on(true, fail(io::ErrorKind::InvalidInput)).is_ok());
+        assert!(timeout_set_on(false, fail(io::ErrorKind::InvalidInput)).is_err());
+        assert!(timeout_set_on(true, fail(io::ErrorKind::BrokenPipe)).is_err());
+        assert!(timeout_set_on(false, Ok(())).is_ok());
     }
 }
