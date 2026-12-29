@@ -1128,6 +1128,10 @@ fn a_position_places_the_caret_in_a_new_and_in_an_open_file() {
     assert_eq!(caret_line_col(h.state_mut().text().unwrap()), (2, 6));
     // past the end: the last place there is
     h.state_mut().open_position(&p, Some((99, 99)));
+    // (a temporary folder with a second name, as on macOS and Windows: loaded first, then one tab again)
+    until(&mut h, "still one tab", 10, FRAME, |a| {
+        a.tabs.len() == 1 && a.tabs.iter().all(|t| matches!(t.body, Body::Text(_)))
+    });
     let t = h.state_mut().text().unwrap();
     assert_eq!(t.doc.sels[0].head, t.doc.len_chars());
     // the same file by another name: the tab there is takes the position
