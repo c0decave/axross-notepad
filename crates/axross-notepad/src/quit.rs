@@ -107,6 +107,10 @@ impl App {
 
     /// Quit (menu, Ctrl+Q / Cmd+Q).
     pub fn request_quit(&mut self) {
+        // (a quit or restart already under way goes on as it was)
+        if self.quit.writing.is_some() {
+            return;
+        }
         self.quit.restart = None;
         if self.quit.allow || !self.must_ask(false) {
             self.close_window();
@@ -117,6 +121,12 @@ impl App {
 
     /// *Restart now*: asked only when something would be lost.
     pub fn request_restart(&mut self, installed: Installed) {
+        // (a window beside another editor cannot hand its session to the next program: the new
+        // version runs from the next start)
+        if self.separate {
+            self.say(t!("update.in_place", version = installed.version.to_string()));
+            return;
+        }
         self.quit.restart = Some(installed);
         if self.must_ask(true) {
             self.ask_quit();
@@ -188,7 +198,9 @@ impl App {
             }
             return;
         }
-        if self.must_ask(false) {
+        if self.quit.writing.is_some() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        } else if self.must_ask(false) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.quit.restart = None;
             self.ask_quit();
@@ -261,10 +273,10 @@ impl App {
                 if pending.saveable > 0 && !pending.busy && ui.button(t!("quit.save_all")).clicked() {
                     answer = Some(Answer::SaveAll);
                 }
-                let go = if pending.busy || update.is_some() {
+                let go = if restart {
+                    if lost || pending.busy { t!("quit.restart.discard") } else { t!("update.restart") }
+                } else if pending.busy || update.is_some() {
                     t!("quit.anyway")
-                } else if restart {
-                    if lost { t!("quit.restart.discard") } else { t!("update.restart") }
                 } else if lost {
                     t!("quit.discard")
                 } else if pending.unsaved.is_empty() {
