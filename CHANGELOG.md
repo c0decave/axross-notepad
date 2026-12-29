@@ -2,6 +2,10 @@
 
 ## 0.1.0 - unreleased
 
+### Start here (a folder argument)
+- `axross-notepad FOLDER` opens (or raises) the window with a new empty tab whose Open and Save As dialogs begin in that folder; it works when handed to the running window and mixes with files. Nothing is created or written. A missing or unreadable folder is a message in a tab. A window of an earlier build shows the folder as "not a regular file".
+- Fixed with it: File > Open, File > Save As and the welcome button start in the current tab's folder, as Ctrl+O does.
+
 ### Languages
 - Languages: German, English, Polish, Spanish. The language is the system's if it is one of the four, else German; `--lang xx`, `AXROSS_LANG` and Preferences > Language (switches at once, no restart) override it. Everything is translated: menus, dialogs, banners, tooltips, the status bar, settings, the F1 list, error and notice texts, `--help` and the command line messages, the README (`README_de.md`, `README_pl.md`, `README_es.md`, and the long one in `docs/`), the `.desktop` entry and the AppStream metainfo. Log files stay English.
 - The texts come from `crates/axross-notepad/i18n/{de,en,pl,es}.tsv` through the shared i18n kit (`src/i18n.rs`, `scripts/kit/check_catalogs.py`; CI checks that all four are complete, with the same placeholders and every plural form, Polish with its four forms). Text that comes from a file or the system (file names, system error texts) is shown as it is.

@@ -34,6 +34,7 @@ Weitere Bilder (englische Oberfläche): [Vergleich](docs/screenshots/diff-dark.p
 ```sh
 cargo build --release                 # die Binärdatei: target/release/axross-notepad
 axross-notepad notes.txt src/main.rs  # Dateien öffnen (das Fenster geht in den Hintergrund)
+axross-notepad ~/projects             # hier starten: neuer leerer Tab, dessen Dialoge in diesem Ordner beginnen
 axross-notepad -F                     # im Terminal bleiben (--foreground); --debug protokolliert dort auch
 axross-notepad --new-session          # die letzte Sitzung nicht wiederherstellen
 axross-notepad --lang pl              # de, en, pl oder es (auch AXROSS_LANG=pl)

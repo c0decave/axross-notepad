@@ -70,6 +70,7 @@ The same list is in the app: **F1** or Help > Keyboard shortcuts. Notepad++'s ke
 - Files with several hard links are written in place (not atomic); a crash can leave a half-written file next to a `.bak` copy. Undo of such a file after a crash offers the restore again.
 - A crash during a save can leave a hidden `.name.axn-*.tmp` beside the file; the next open or save in that folder removes those that are older than 10 minutes, are yours and are not in use.
 - A second start does not honour `--debug` or `--new-session`; separate windows (when the first does not answer) keep their own session, and unsaved text of an ended one is offered as "recovered" tabs.
+- A folder as an argument (`axross-notepad DIR`) means "start here": a new empty tab whose Open and Save As dialogs begin there; the running window takes it over, nothing is created. A window of an earlier build shows the folder as "not a regular file".
 - Opening thousands of files at once queues them on 4 workers (more only when a share does not answer); a start forwards at most 10 000 files.
 - State of pre-release builds on macOS and Windows is copied once into the new folders at the first start (`.migrated-from-prerelease` marks it); the old folders stay.
 

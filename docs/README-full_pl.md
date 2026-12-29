@@ -69,6 +69,7 @@ Ta sama lista jest w aplikacji: **F1** lub Pomoc > Skróty klawiszowe. Używane 
 - Pliki z kilkoma twardymi dowiązaniami są zapisywane w miejscu (nie atomowo); awaria może zostawić pół zapisany plik obok kopii `.bak`. Cofnięcie takiego pliku po awarii ponownie proponuje przywrócenie.
 - Awaria podczas zapisu może zostawić ukryty `.nazwa.axn-*.tmp` obok pliku; następne otwarcie lub zapis w tym folderze usuwa te, które są starsze niż 10 minut, należą do Ciebie i nie są używane.
 - Drugie uruchomienie nie uwzględnia `--debug` ani `--new-session`; osobne okna (gdy pierwsze nie odpowiada) mają własną sesję, a niezapisany tekst zakończonego jest proponowany jako karty „odzyskane”.
+- Folder jako argument (`axross-notepad FOLDER`) oznacza „zacznij tutaj”: nowa pusta karta, której okna Otwórz i Zapisz jako zaczynają w tym folderze; przejmuje go działające okno i nic nie jest tworzone. Okno starszej kompilacji pokazuje folder jako „to nie jest zwykły plik”.
 - Otwarcie tysięcy plików naraz ustawia je w kolejce na 4 wątkach roboczych (więcej tylko wtedy, gdy udział sieciowy nie odpowiada); jedno uruchomienie przekazuje najwyżej 10 000 plików.
 - Stan wersji przedpremierowych w macOS i Windows jest raz kopiowany do nowych folderów przy pierwszym uruchomieniu (oznacza to `.migrated-from-prerelease`); stare foldery zostają.
 
