@@ -41,6 +41,9 @@ pub struct TabState {
     /// Folded lines (the line that stays visible).
     #[serde(default)]
     pub folded: Vec<usize>,
+    /// The folder an untitled buffer was started in (see the window's folder argument).
+    #[serde(default)]
+    pub start_dir: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Default)]
@@ -507,6 +510,7 @@ mod tests {
                 bookmarks: vec![2, 40],
                 marks: vec![(1, 4)],
                 folded: vec![0],
+                start_dir: None,
             }],
             active: 0,
             next_id: 8,

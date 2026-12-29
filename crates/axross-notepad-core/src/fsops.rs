@@ -15,6 +15,12 @@ pub trait FsOps: Send + Sync {
     fn ascii_compatible(&self, p: &Path) -> bool;
     fn load(&self, p: &Path, force: Option<Encoding>, progress: &Progress) -> io::Result<Loaded>;
     fn stamp(&self, p: &Path) -> io::Result<Stamp>;
+
+    /// `None`: not a folder. `Some`: a folder, and whether it can be listed (`Err`: why not).
+    /// Only reads.
+    fn folder(&self, p: &Path) -> Option<io::Result<()>> {
+        std::fs::metadata(p).is_ok_and(|m| m.is_dir()).then(|| std::fs::read_dir(p).map(drop))
+    }
 }
 
 pub struct RealFs;

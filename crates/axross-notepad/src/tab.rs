@@ -24,6 +24,8 @@ pub struct Tab {
     pub path: Option<PathBuf>,
     pub body: Body,
     pub pinned: bool,
+    /// An untitled tab started "here" (a folder argument): its dialogs begin in this folder.
+    pub start_dir: Option<PathBuf>,
     /// Where to put the caret once the file has loaded: (line, column, length in chars).
     pub jump: Option<(usize, usize, usize)>,
 }
@@ -445,6 +447,8 @@ pub struct Opened {
 pub enum OpenedKind {
     Text(Box<Loaded>),
     Large(Box<LargeTab>),
+    /// The path is a folder that can be listed: a new empty tab starts there.
+    Folder,
 }
 
 /// Start opening `path` on a thread: every file-system call (resolving the path, its size, the
@@ -462,6 +466,10 @@ pub fn start_load(
     let (p, pr, c2) = (path.to_path_buf(), progress.clone(), ctx.clone());
     let job = Bg::spawn_queued(ctx, move |_| {
         let canon = fs.canonicalize(&p).unwrap_or_else(|_| p.clone());
+        if let Some(listed) = fs.folder(&canon) {
+            listed?;
+            return Ok(Opened { path: canon, kind: OpenedKind::Folder });
+        }
         let size = fs.len(&canon).unwrap_or(0);
         if size > large_over && fs.ascii_compatible(&canon) {
             let l = LargeTab::open(&canon, &c2)

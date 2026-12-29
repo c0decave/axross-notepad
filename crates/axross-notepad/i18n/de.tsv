@@ -371,9 +371,9 @@ diff.copy_right	Diese Änderung nach rechts kopieren
 diff.copy_left	Diese Änderung nach links kopieren
 diff.copied_right	Änderung {n} nach rechts kopiert
 diff.copied_left	Änderung {n} nach links kopiert
-cli.help.usage	axross-notepad [OPTIONEN] [DATEI...]
-cli.help.file_arg	DATEI...
-cli.help.files	diese Dateien öffnen (die letzte Sitzung kommt auch zurück)
+cli.help.usage	axross-notepad [OPTIONEN] [DATEI|ORDNER...]
+cli.help.file_arg	DATEI|ORDNER...
+cli.help.files	diese Dateien öffnen; ein Ordner: neuer leerer Tab, der dort beginnt (die letzte Sitzung kommt auch zurück)
 cli.help.new_session	die letzte Sitzung nicht wiederherstellen
 cli.help.foreground	im Terminal bleiben (ein Start aus einem Terminal läuft sonst im Hintergrund)
 cli.help.debug	ins Terminal protokollieren und dort bleiben
@@ -381,7 +381,7 @@ cli.help.lang	Sprache der Texte: de, en, pl oder es (auch AXROSS_LANG; sonst die
 cli.help.desktop	den Eintrag im Anwendungsmenü anlegen oder entfernen
 cli.help.misc	--version, --help
 cli.help.detach	Aus einem Terminal gestartet, geht das Fenster in den Hintergrund und die Eingabeaufforderung kommt zurück\n(seine Ausgabe: detached.log im Zustandsordner: ~/.local/state/axross-notepad unter Linux,\n~/Library/Application Support/axross-notepad unter macOS).
-cli.help.single	Ein Fenster pro Benutzer: Ein zweiter Start übergibt seine Dateien an das laufende und endet; --new-session\nund --debug haben dann nichts zu tun (das laufende Fenster behält seine eigenen).
+cli.help.single	Ein Fenster pro Benutzer: Ein zweiter Start übergibt seine Dateien an das laufende und endet; --new-session\nund --debug haben dann nichts zu tun (das laufende Fenster behält seine eigenen).\nAuch ein Ordner wird übergeben (Öffnen und Speichern unter beginnen dort; nichts wird angelegt).
 cli.msg.unknown_option	axross-notepad: unbekannte Option {option}
 cli.msg.forwarded_ignored	axross-notepad: Das laufende Fenster hat deine Dateien; --debug und --new-session gelten für es nicht
 cli.msg.log_unwritable	axross-notepad: Das Protokoll {path} lässt sich nicht schreiben - im Vordergrund gestartet
@@ -398,6 +398,7 @@ cli.msg.desktop_removed.other	{count} Dateien entfernt.
 cli.msg.desktop_kept.one	{count} geänderte Datei behalten:
 cli.msg.desktop_kept.other	{count} geänderte Dateien behalten:
 error.not_regular	keine normale Datei (ein Ordner, ein Gerät oder eine Pipe)
+error.start_folder	in diesem Ordner kann nicht gestartet werden: {reason}
 error.too_big	die Datei ist zu groß zum Laden
 error.not_valid	kein gültiges {encoding}
 error.unencodable	das Zeichen „{ch}“ lässt sich nicht als {encoding} speichern

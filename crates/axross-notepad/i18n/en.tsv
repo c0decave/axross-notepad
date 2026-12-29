@@ -371,9 +371,9 @@ diff.copy_right	Copy this change to the right
 diff.copy_left	Copy this change to the left
 diff.copied_right	Copied change {n} to the right
 diff.copied_left	Copied change {n} to the left
-cli.help.usage	axross-notepad [OPTIONS] [FILE...]
-cli.help.file_arg	FILE...
-cli.help.files	open these files (the last session comes back too)
+cli.help.usage	axross-notepad [OPTIONS] [FILE|FOLDER...]
+cli.help.file_arg	FILE|FOLDER...
+cli.help.files	open these files; a folder: a new empty tab that starts there (the last session comes back too)
 cli.help.new_session	do not restore the last session
 cli.help.foreground	stay in the terminal (a start from a terminal goes to the background)
 cli.help.debug	log to the terminal and stay in it
@@ -381,7 +381,7 @@ cli.help.lang	language of the texts: de, en, pl or es (also AXROSS_LANG; else th
 cli.help.desktop	add or remove the application menu entry
 cli.help.misc	--version, --help
 cli.help.detach	Started from a terminal, the window goes to the background and the prompt comes back\n(its output: detached.log in the state folder: ~/.local/state/axross-notepad on Linux,\n~/Library/Application Support/axross-notepad on macOS).
-cli.help.single	One window per user: a second start hands its files to the running one and ends, and --new-session\nand --debug then have nothing to act on (the running window keeps its own).
+cli.help.single	One window per user: a second start hands its files to the running one and ends, and --new-session\nand --debug then have nothing to act on (the running window keeps its own).\nA folder is handed over too (Open and Save As begin there; nothing is created).
 cli.msg.unknown_option	axross-notepad: unknown option {option}
 cli.msg.forwarded_ignored	axross-notepad: the running window has your files; --debug and --new-session do not apply to it
 cli.msg.log_unwritable	axross-notepad: cannot write its log {path} - started in the foreground
@@ -398,6 +398,7 @@ cli.msg.desktop_removed.other	Removed {count} files.
 cli.msg.desktop_kept.one	Kept {count} changed file:
 cli.msg.desktop_kept.other	Kept {count} changed files:
 error.not_regular	not a regular file (a folder, device or pipe)
+error.start_folder	cannot start in this folder: {reason}
 error.too_big	the file is too big to load
 error.not_valid	not valid {encoding}
 error.unencodable	the character “{ch}” cannot be saved as {encoding}

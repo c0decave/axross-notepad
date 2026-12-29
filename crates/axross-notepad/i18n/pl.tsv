@@ -417,9 +417,9 @@ diff.copy_right	Kopiuj tę zmianę w prawo
 diff.copy_left	Kopiuj tę zmianę w lewo
 diff.copied_right	Skopiowano zmianę {n} w prawo
 diff.copied_left	Skopiowano zmianę {n} w lewo
-cli.help.usage	axross-notepad [OPCJE] [PLIK...]
-cli.help.file_arg	PLIK...
-cli.help.files	otwórz te pliki (ostatnia sesja też wraca)
+cli.help.usage	axross-notepad [OPCJE] [PLIK|FOLDER...]
+cli.help.file_arg	PLIK|FOLDER...
+cli.help.files	otwórz te pliki; folder: nowa pusta karta, która tam zaczyna (ostatnia sesja też wraca)
 cli.help.new_session	nie przywracaj ostatniej sesji
 cli.help.foreground	zostań w terminalu (uruchomienie z terminala domyślnie przechodzi w tło)
 cli.help.debug	loguj do terminala i zostań w nim
@@ -427,7 +427,7 @@ cli.help.lang	język tekstów: de, en, pl lub es (także AXROSS_LANG; w innym ra
 cli.help.desktop	dodaj lub usuń wpis w menu aplikacji
 cli.help.misc	--version, --help
 cli.help.detach	Uruchomione z terminala, okno przechodzi w tło, a znak zachęty wraca\n(jego wyjście: detached.log w folderze stanu: ~/.local/state/axross-notepad w Linuksie,\n~/Library/Application Support/axross-notepad w macOS).
-cli.help.single	Jedno okno na użytkownika: drugie uruchomienie przekazuje swoje pliki działającemu i kończy się, a --new-session\ni --debug nie mają wtedy na co działać (działające okno zachowuje własne).
+cli.help.single	Jedno okno na użytkownika: drugie uruchomienie przekazuje swoje pliki działającemu i kończy się, a --new-session\ni --debug nie mają wtedy na co działać (działające okno zachowuje własne).\nFolder też jest przekazywany (Otwórz i Zapisz jako zaczynają się w nim; nic nie jest tworzone).
 cli.msg.unknown_option	axross-notepad: nieznana opcja {option}
 cli.msg.forwarded_ignored	axross-notepad: działające okno ma już Twoje pliki; --debug i --new-session go nie dotyczą
 cli.msg.log_unwritable	axross-notepad: nie można zapisać dziennika {path} - uruchomiono na pierwszym planie
@@ -450,6 +450,7 @@ cli.msg.desktop_kept.few	Zachowano {count} zmienione pliki:
 cli.msg.desktop_kept.many	Zachowano {count} zmienionych plików:
 cli.msg.desktop_kept.other	Zachowano {count} zmienionego pliku:
 error.not_regular	to nie jest zwykły plik (folder, urządzenie lub potok)
+error.start_folder	nie można rozpocząć w tym folderze: {reason}
 error.too_big	plik jest zbyt duży, aby go wczytać
 error.not_valid	niepoprawne dane w kodowaniu {encoding}
 error.unencodable	znaku „{ch}” nie można zapisać jako {encoding}

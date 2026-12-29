@@ -287,9 +287,25 @@ impl App {
             path: None,
             body: Body::Text(Box::new(t)),
             pinned: false,
+            start_dir: None,
             jump: None,
         });
         self.active = self.tabs.len() - 1;
+        self.session_dirty = true;
+    }
+
+    /// The loading tab `i` turned out to be a folder: it becomes a new empty tab that starts there.
+    /// Nothing is created or written.
+    fn start_here(&mut self, i: usize, dir: PathBuf) {
+        let n = self.next_untitled;
+        self.next_untitled += 1;
+        let mut t = TextTab::new(Document::from_str(""), None, &self.ctx, &self.settings);
+        t.doc.mark_clean();
+        let tab = &mut self.tabs[i];
+        tab.title = untitled_name(n);
+        tab.path = None;
+        tab.start_dir = Some(dir);
+        tab.body = Body::Text(Box::new(t));
         self.session_dirty = true;
     }
 
@@ -317,7 +333,7 @@ impl App {
             restore,
             self.settings.large_file_bytes,
         ));
-        self.tabs.push(Tab { id, title, path: Some(path), body, pinned: false, jump: None });
+        self.tabs.push(Tab { id, title, path: Some(path), body, pinned: false, start_dir: None, jump: None });
         self.active = self.tabs.len() - 1;
         self.session_dirty = true;
     }
@@ -349,6 +365,7 @@ impl App {
                 bookmarks: x.doc.bookmark_lines(),
                 marks: x.doc.anchors.marks.iter().map(|r| (r.start, r.end)).collect(),
                 folded: crate::tab::folded_lines(&x.doc),
+                start_dir: t.start_dir.clone(),
             }),
             _ => None,
         };
@@ -358,6 +375,18 @@ impl App {
     fn finish_load(&mut self, i: usize, r: std::io::Result<crate::tab::Opened>, restore: Option<TabState>) {
         let mut path = self.tabs[i].path.clone();
         let mut r = r;
+        if let Ok(o) = &r
+            && matches!(o.kind, crate::tab::OpenedKind::Folder)
+        {
+            if restore.as_ref().is_some_and(|s| s.dirty || s.stamp.is_some()) {
+                // (a file of the session is a folder now: an error, and unsaved text is kept, see below)
+                r = Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, loader::UserError::NotRegular));
+            } else {
+                let dir = o.path.clone();
+                self.start_here(i, dir);
+                return;
+            }
+        }
         // the worker resolved the path: the tab goes under its real name, and a tab that already has it wins
         if let Ok(o) = &r {
             if path.as_deref() != Some(o.path.as_path()) {
@@ -383,6 +412,9 @@ impl App {
                     return;
                 }
                 crate::tab::OpenedKind::Text(l) => Ok(*l),
+                crate::tab::OpenedKind::Folder => {
+                    Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, loader::UserError::NotRegular))
+                }
             },
             Err(e) => Err(std::io::Error::new(e.kind(), e.to_string())),
         };
@@ -476,10 +508,17 @@ impl App {
                     t.view.reveal = false;
                     self.tabs[i].body = Body::Text(Box::new(t));
                 } else {
+                    // (a path written with a separator at its end was meant as a folder to start in)
+                    let folder = path.as_deref().is_some_and(|p| {
+                        p.as_os_str().as_encoded_bytes().last().is_some_and(|&b| std::path::is_separator(b.into()))
+                    });
+                    let mut reason = io_error_text(&e);
+                    if folder {
+                        reason = t!("error.start_folder", reason = reason);
+                    }
                     self.tabs[i].body = Body::Failed(format!(
-                        "{}: {}",
+                        "{}: {reason}",
                         path.map(|p| p.display().to_string()).unwrap_or_default(),
-                        io_error_text(&e)
                     ));
                 }
             }
@@ -533,10 +572,7 @@ impl App {
     }
 
     fn save_as_dialog(&mut self) {
-        let dir = self
-            .tab()
-            .and_then(|t| t.path.as_deref().and_then(|p| p.parent()).map(Path::to_path_buf))
-            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")));
+        let dir = self.current_folder();
         let name = self.tab().map(|t| t.title.clone()).unwrap_or_default();
         self.picker = Some(Picker::new(&self.ctx, Mode::SaveAs, dir, name));
     }
@@ -599,6 +635,7 @@ impl App {
                             path: None,
                             body: Body::Text(Box::new(t)),
                             pinned: ts.pinned,
+                            start_dir: ts.start_dir,
                             jump: None,
                         });
                     }
@@ -660,6 +697,7 @@ impl App {
                     path: None,
                     body: Body::Text(Box::new(t)),
                     pinned: false,
+                    start_dir: None,
                     jump: None,
                 });
             }
@@ -692,6 +730,7 @@ impl App {
                 path: None,
                 body: Body::Text(Box::new(t)),
                 pinned: false,
+                start_dir: None,
                 jump: None,
             });
         }
@@ -751,6 +790,7 @@ impl App {
                     bookmarks,
                     marks,
                     folded,
+                    start_dir: t.start_dir.clone(),
                 })
             })
             .collect();
@@ -824,6 +864,7 @@ impl App {
                 bookmarks: vec![],
                 marks: vec![],
                 folded: vec![],
+                start_dir: None,
             });
             snap.next_id += 1;
         }
@@ -863,6 +904,7 @@ impl App {
         if skipped > 0 {
             self.say(t!("toast.skipped_files", count = skipped));
         }
+        self.ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
         self.ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
 
@@ -1760,10 +1802,7 @@ impl App {
             self.new_tab();
         }
         if hit(cmd, Key::O) {
-            let dir = self
-                .tab()
-                .and_then(|t| t.path.as_deref().and_then(|p| p.parent()).map(Path::to_path_buf))
-                .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")));
+            let dir = self.current_folder();
             self.picker = Some(Picker::new(&self.ctx, Mode::Open, dir, String::new()));
         }
         if hit(cmd_shift, Key::S) {

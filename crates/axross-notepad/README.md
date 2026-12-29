@@ -4,7 +4,7 @@ A pretty, fast text editor in Rust: egui, an own rope core, tree-sitter highligh
 This crate is the application; the editor core is `axross-notepad-core`.
 
     cargo install axross-notepad
-    axross-notepad [FILE...]
+    axross-notepad [FILE|FOLDER...]
 
 Full documentation, screenshots and the design: https://github.com/c0decave/axross-notepad
 Licence: Apache-2.0.

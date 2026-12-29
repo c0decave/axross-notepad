@@ -371,9 +371,9 @@ diff.copy_right	Copiar este cambio a la derecha
 diff.copy_left	Copiar este cambio a la izquierda
 diff.copied_right	Cambio {n} copiado a la derecha
 diff.copied_left	Cambio {n} copiado a la izquierda
-cli.help.usage	axross-notepad [OPCIONES] [ARCHIVO...]
-cli.help.file_arg	ARCHIVO...
-cli.help.files	abrir estos archivos (la última sesión también vuelve)
+cli.help.usage	axross-notepad [OPCIONES] [ARCHIVO|CARPETA...]
+cli.help.file_arg	ARCHIVO|CARPETA...
+cli.help.files	abrir estos archivos; una carpeta: pestaña nueva vacía que empieza allí (la última sesión también vuelve)
 cli.help.new_session	no restaurar la última sesión
 cli.help.foreground	quedarse en el terminal (un inicio desde un terminal pasa a segundo plano)
 cli.help.debug	registrar en el terminal y quedarse en él
@@ -381,7 +381,7 @@ cli.help.lang	idioma de los textos: de, en, pl o es (también AXROSS_LANG; si no
 cli.help.desktop	añadir o quitar la entrada del menú de aplicaciones
 cli.help.misc	--version, --help
 cli.help.detach	Si se inicia desde un terminal, la ventana pasa a segundo plano y vuelve el indicador\n(su salida: detached.log en la carpeta de estado: ~/.local/state/axross-notepad en Linux,\n~/Library/Application Support/axross-notepad en macOS).
-cli.help.single	Una ventana por usuario: un segundo inicio pasa sus archivos a la que está en marcha y termina; --new-session\ny --debug entonces no tienen a qué aplicarse (la ventana en marcha conserva las suyas).
+cli.help.single	Una ventana por usuario: un segundo inicio pasa sus archivos a la que está en marcha y termina; --new-session\ny --debug entonces no tienen a qué aplicarse (la ventana en marcha conserva las suyas).\nTambién se pasa una carpeta (Abrir y Guardar como empiezan allí; no se crea nada).
 cli.msg.unknown_option	axross-notepad: opción desconocida {option}
 cli.msg.forwarded_ignored	axross-notepad: la ventana en marcha tiene tus archivos; --debug y --new-session no se aplican a ella
 cli.msg.log_unwritable	axross-notepad: no se puede escribir el registro {path} - iniciado en primer plano
@@ -398,6 +398,7 @@ cli.msg.desktop_removed.other	Se quitaron {count} archivos.
 cli.msg.desktop_kept.one	Se conservó {count} archivo modificado:
 cli.msg.desktop_kept.other	Se conservaron {count} archivos modificados:
 error.not_regular	no es un archivo normal (una carpeta, un dispositivo o una tubería)
+error.start_folder	no se puede empezar en esta carpeta: {reason}
 error.too_big	el archivo es demasiado grande para cargarlo
 error.not_valid	no es {encoding} válido
 error.unencodable	el carácter «{ch}» no se puede guardar como {encoding}

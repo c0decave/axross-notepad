@@ -105,7 +105,9 @@ impl App {
 
     pub fn current_folder(&self) -> PathBuf {
         self.tab()
-            .and_then(|t| t.path.as_deref().and_then(|p| p.parent()).map(Path::to_path_buf))
+            .and_then(|t| {
+                t.path.as_deref().and_then(|p| p.parent()).map(Path::to_path_buf).or_else(|| t.start_dir.clone())
+            })
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")))
     }
 
@@ -1052,6 +1054,7 @@ impl App {
             path: None,
             body: Body::Diff(Box::new(DiffTab::new(left, right))),
             pinned: false,
+            start_dir: None,
             jump: None,
         });
         self.active = self.tabs.len() - 1;

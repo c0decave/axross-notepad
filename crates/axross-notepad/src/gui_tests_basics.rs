@@ -2,13 +2,18 @@
 //! emits for Ctrl+C, Ctrl+X, Ctrl+V and the middle button, and the commands the window gets
 //! back), typing, caret movement, selection, deleting, indenting, zoom, drops and the title.
 
+use std::io;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use axross_notepad_core::doc::{Document, Sel};
+use axross_notepad_core::encoding::Encoding;
+use axross_notepad_core::fsops::{FsOps, RealFs};
+use axross_notepad_core::loader::{Loaded, Progress, Stamp};
 use egui::{Event, Key, Modifiers, OutputCommand, PointerButton, Pos2};
 
-use crate::gui_tests::{Env, H, harness};
-use crate::tab::TextTab;
+use crate::gui_tests::{Env, FRAME, H, harness, until};
+use crate::tab::{Body, TextTab};
 
 fn start<'a>(env: &Env, text: &str) -> H<'a> {
     let mut h = harness(env, false);
@@ -905,4 +910,132 @@ fn the_context_menu_has_cut_copy_paste_and_select_all() {
     h.get_by_label_contains("Select all").click();
     h.run_steps(3);
     assert_eq!(sels(&mut h), vec![(0, 9)]);
+}
+
+// ---------------------------------------------------------------------------- start here (a folder argument)
+
+/// Everything below `dir`, to see that nothing was created there.
+fn listing(dir: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn a_folder_gives_a_new_empty_tab_whose_dialogs_start_there_and_writes_nothing() {
+    let env = Env::new("here");
+    let work = env.dir.join("work é here");
+    std::fs::create_dir_all(&work).unwrap();
+    let file = env.file("a.txt", b"a\n");
+    let mut h = harness(&env, false);
+    h.state_mut().open_path(&work);
+    h.state_mut().open_path(&file);
+    until(&mut h, "start here", 10, FRAME, |a| {
+        a.tabs.len() == 2 && a.tabs.iter().all(|t| matches!(t.body, Body::Text(_)))
+    });
+    let dir = std::fs::canonicalize(&work).unwrap();
+    let i = h.state().tabs.iter().position(|t| t.path.is_none()).expect("an untitled tab");
+    assert_eq!(h.state().tabs[i].start_dir.as_ref(), Some(&dir));
+    h.state_mut().active = i;
+    assert_eq!(h.state().current_folder(), dir);
+    for key in [Key::O, Key::S] {
+        let m = if key == Key::S { Modifiers::COMMAND | Modifiers::SHIFT } else { Modifiers::COMMAND };
+        h.key_press_modifiers(m, key);
+        h.run_steps(3);
+        assert_eq!(h.state().picker.as_ref().expect("a dialog").dir, dir);
+        h.state_mut().picker = None;
+    }
+    assert!(listing(&work).is_empty(), "nothing is created in the folder");
+    // the folder survives a restart once there is text to keep
+    h.state_mut().text().unwrap().doc.insert_text("kept");
+    assert_eq!(h.state().session_snapshot().tabs.iter().find(|t| t.path.is_none()).unwrap().start_dir, Some(dir));
+    assert!(listing(&work).is_empty());
+}
+
+#[test]
+fn a_missing_start_folder_says_so_and_nothing_is_created() {
+    let env = Env::new("here-missing");
+    let mut gone = env.dir.join("gone").into_os_string();
+    gone.push(std::path::MAIN_SEPARATOR_STR);
+    let mut h = harness(&env, false);
+    h.state_mut().open_path(Path::new(&gone));
+    until(&mut h, "start here", 10, FRAME, |a| a.tabs.iter().all(|t| !matches!(t.body, Body::Loading(_))));
+    let Body::Failed(msg) = &h.state().tabs.last().unwrap().body else { panic!("a message") };
+    assert!(msg.contains("cannot start in this folder"), "{msg}");
+    assert!(!env.dir.join("gone").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unreadable_start_folder_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let env = Env::new("here-locked");
+    let locked = env.dir.join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // (root reads any folder: nothing to see then)
+    let readable = std::fs::read_dir(&locked).is_ok();
+    let mut h = harness(&env, false);
+    h.state_mut().open_path(&locked);
+    until(&mut h, "start here", 10, FRAME, |a| a.tabs.iter().all(|t| !matches!(t.body, Body::Loading(_))));
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(matches!(h.state().tabs.last().unwrap().body, Body::Failed(_)), !readable);
+}
+
+struct Unlistable;
+
+impl FsOps for Unlistable {
+    fn canonicalize(&self, p: &Path) -> io::Result<PathBuf> {
+        Ok(p.to_path_buf())
+    }
+    fn len(&self, _: &Path) -> io::Result<u64> {
+        Ok(0)
+    }
+    fn ascii_compatible(&self, _: &Path) -> bool {
+        true
+    }
+    fn load(&self, _: &Path, _: Option<Encoding>, _: &Progress) -> io::Result<Loaded> {
+        unreachable!("a folder is never read as a file")
+    }
+    fn stamp(&self, p: &Path) -> io::Result<Stamp> {
+        RealFs.stamp(p)
+    }
+    fn folder(&self, _: &Path) -> Option<io::Result<()>> {
+        Some(Err(io::ErrorKind::PermissionDenied.into()))
+    }
+}
+
+#[test]
+fn a_start_folder_that_cannot_be_listed_is_a_message_not_a_tab_there() {
+    let env = Env::new("here-denied");
+    let mut h = harness(&env, false);
+    h.state_mut().fs = std::sync::Arc::new(Unlistable);
+    h.state_mut().open_path(&env.dir);
+    until(&mut h, "start here", 10, FRAME, |a| a.tabs.iter().all(|t| !matches!(t.body, Body::Loading(_))));
+    let t = h.state().tabs.last().unwrap();
+    assert!(matches!(t.body, Body::Failed(_)) && t.start_dir.is_none());
+}
+
+#[test]
+fn a_folder_handed_to_the_running_window_starts_there_beside_files() {
+    use axross_notepad_core::instance::{Role, Transport, acquire};
+    let env = Env::new("here-handover");
+    let work = env.dir.join("-dash dir");
+    std::fs::create_dir_all(&work).unwrap();
+    let file = env.file("b.txt", b"b\n");
+    let mut h = harness(&env, false);
+    let state = env.dir.join("inst");
+    let Role::Primary(p) = acquire(&state, None, &[], Transport::native()) else { panic!("the editor") };
+    h.state_mut().instance = Some(p);
+    let sent = [work.clone(), file.clone(), env.dir.join("nowhere.txt")];
+    assert!(matches!(acquire(&state, None, &sent, Transport::native()), Role::Forwarded));
+    until(&mut h, "the hand-over", 10, FRAME, |a| {
+        a.tabs.len() == 3 && a.tabs.iter().all(|t| !matches!(t.body, Body::Loading(_)))
+    });
+    let tabs = &h.state().tabs;
+    let dir = std::fs::canonicalize(&work).unwrap();
+    assert!(tabs.iter().any(|t| t.path.is_none() && t.start_dir.as_ref() == Some(&dir)));
+    assert!(tabs.iter().any(|t| t.path.is_some() && matches!(t.body, Body::Text(_))));
+    assert!(tabs.iter().any(|t| matches!(t.body, Body::Failed(_))));
+    assert!(listing(&work).is_empty());
 }

@@ -35,7 +35,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         ui.close();
                     }
                     if ui.add(item(t!("menu.file.open"), "Ctrl+O")).clicked() {
-                        let dir = std::env::current_dir().unwrap_or_else(|_| "/".into());
+                        let dir = app.current_folder();
                         app.picker = Some(Picker::new(&app.ctx, Mode::Open, dir, String::new()));
                         ui.close();
                     }
@@ -46,10 +46,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         ui.close();
                     }
                     if ui.add(item(t!("menu.file.save_as"), "Ctrl+Shift+S")).clicked() {
-                        let dir = app
-                            .tab()
-                            .and_then(|t| t.path.as_deref().and_then(|p| p.parent()).map(|p| p.to_path_buf()))
-                            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+                        let dir = app.current_folder();
                         let name = app.tab().map(|t| t.title.clone()).unwrap_or_default();
                         app.picker = Some(Picker::new(&app.ctx, Mode::SaveAs, dir, name));
                         ui.close();
@@ -937,7 +934,7 @@ pub fn welcome(app: &mut App, ui: &mut Ui) {
         }
         ui.add_space(8.0);
         if ui.add(egui::Button::new(t!("welcome.open_file")).min_size(vec2(140.0, 36.0))).clicked() {
-            let dir = std::env::current_dir().unwrap_or_else(|_| "/".into());
+            let dir = app.current_folder();
             app.picker = Some(Picker::new(&app.ctx, Mode::Open, dir, String::new()));
         }
         ui.add_space(18.0);
