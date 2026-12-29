@@ -23,13 +23,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: The shared kit copies are the shared ones, the actions are pinned, no telemetry crate
+        run: |
+          python3 -I scripts/kit/kit_sync.py check
+          python3 -I scripts/kit/check_pins.py
+          python3 -I scripts/kit/check_gate_pin.py
+          python3 -I scripts/kit/no_telemetry.py Cargo.lock security/telemetry-denylist.txt
+          python3 -I scripts/ci/check_release_key.py --self-test
+      - name: The update, quit and signal code never blocks the window
+        run: |
+          python3 -I scripts/kit/check_gui_thread.py --self-test
+          d=$(mktemp -d); mkdir "$d/src"
+          cp crates/axross-notepad/src/updater.rs crates/axross-notepad/src/quit.rs crates/axross-notepad/src/signals.rs "$d/src/"
+          python3 -I scripts/kit/check_gui_thread.py --root "$d" --src src
       - name: axross's gate, its scanners' lock and their reviewed baseline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: c0decave/axross
-          # (pinned by commit: the gate as axross 0.15.180 has it, the same
-          # pin as axross-amp)
-          ref: cd0cac8032f6d612af390c344f8b998df086efb9
+          # (the one gate commit of every axross project: scripts/kit/gate-pin.txt)
+          ref: 2337e0bd775a8aced9ebbfd2f459db47add4a4ee
           path: .axross
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -99,9 +111,6 @@ jobs:
       - name: The annotation helper's own tests
         if: runner.os == 'Linux'
         run: python -I scripts/ci/test_annotate.py
-      - name: Copies of axross-shared files are as recorded (kit.lock)
-        if: runner.os == 'Linux'
-        run: python3 -I scripts/kit/kit_sync.py check
       # (de, en, pl and es: every key in all four, the same placeholders, every plural form, no key unused in the
       # source, no key used that no catalog has; the Rust side of it - glyphs, a scan for texts written in the
       # code, the window at its default size in every language - runs with the tests below)
@@ -142,8 +151,18 @@ jobs:
       - name: The no-freeze test on a generated 1 GB file
         if: runner.os == 'Linux'
         run: python -I scripts/ci/run.py test -- cargo test --locked -p axross-notepad large_file -- --ignored --nocapture
+      # (a distribution's build: no update check at all, the system's certificate store)
+      - name: A distribution's build (no updater, system certificates) builds and its tests pass
+        if: runner.os == 'Linux'
+        run: |
+          python -I scripts/ci/run.py build -- cargo build --locked -p axross-notepad --no-default-features --features system-certs
+          python -I scripts/ci/run.py test -- cargo test --locked -p axross-notepad-update --no-default-features --features system-certs
       - name: release build
         run: python -I scripts/ci/run.py build -- cargo build --workspace --release --locked
+      - name: The release build says it runs, highlighting included
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          python -I scripts/ci/self_test.py "target/release/axross-notepad${{ matrix.exe }}" "$version"
       - name: The crates package and the packages build (what crates.io would get)
         if: runner.os == 'Linux'
         run: |
@@ -152,6 +171,4 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: axross-notepad-${{ matrix.name }}
-          path: |
-            target/release/axross-notepad${{ matrix.exe }}
-            target/release/axn-highlight-helper${{ matrix.exe }}
+          path: target/release/axross-notepad${{ matrix.exe }}
