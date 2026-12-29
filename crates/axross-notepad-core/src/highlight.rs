@@ -457,6 +457,29 @@ impl Highlighter {
     }
 }
 
+/// Highlight a few lines through the helper process and look at the result: what `--self-test` runs, so
+/// that a package or an update whose highlighting does not work fails it.
+pub fn self_check(timeout: Duration) -> Result<(), String> {
+    let text = Rope::from_str("fn main() { let x = 1; }\n");
+    let mut h = Highlighter::new(|| {});
+    h.set_lang(Some(Lang::Rust));
+    h.sync(&text);
+    let start = std::time::Instant::now();
+    loop {
+        h.poll();
+        if let Some(why) = h.failed() {
+            return Err(format!("highlighting does not work: {why}"));
+        }
+        if h.has_tree() && h.spans(&text, 0..2).iter().any(|s| s.class == Class::Keyword) {
+            return Ok(());
+        }
+        if start.elapsed() > timeout {
+            return Err("highlighting does not work: no answer from the helper".into());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {
     pub start: usize,

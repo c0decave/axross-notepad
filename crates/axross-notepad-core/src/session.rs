@@ -85,6 +85,9 @@ pub struct Settings {
     pub caret_blink: bool,
     /// The language of the texts: `de`, `en`, `pl`, `es`, or `auto` (the system's, else German).
     pub language: String,
+    /// How updates are looked for: `off` (the default: nothing is asked of GitHub), `notify` or
+    /// `install`; anything else counts as `off`.
+    pub update_mode: String,
 }
 
 impl Default for Settings {
@@ -104,6 +107,7 @@ impl Default for Settings {
             wm_safe_keys: false,
             caret_blink: true,
             language: "auto".into(),
+            update_mode: "off".into(),
         }
     }
 }
@@ -218,6 +222,8 @@ fn copy_tree(from: &Path, to: &Path, depth: u32) -> io::Result<()> {
     }
     Ok(())
 }
+
+const RESTORE_ONCE: &str = "restore-once";
 
 static TMP_N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -406,6 +412,21 @@ impl Store {
             .collect();
         v.sort_unstable();
         v
+    }
+
+    /// The next window restores the session whatever the setting and the command line say: written
+    /// before the program closes to start an updated one, removed once that window is drawn. So
+    /// unsaved text comes back also with "restore the session" off, and after a rollback.
+    pub fn mark_restore_once(&self) -> io::Result<()> {
+        Self::write_atomic(&self.dir.join(RESTORE_ONCE), |w| w.write_all(b"1\n"))
+    }
+
+    pub fn restore_once(&self) -> bool {
+        fs::symlink_metadata(self.dir.join(RESTORE_ONCE)).is_ok()
+    }
+
+    pub fn clear_restore_once(&self) {
+        let _ = fs::remove_file(self.dir.join(RESTORE_ONCE));
     }
 
     pub fn save_settings(&self, s: &Settings) -> io::Result<()> {

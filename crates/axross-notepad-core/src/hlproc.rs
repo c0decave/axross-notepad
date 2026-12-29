@@ -311,9 +311,10 @@ fn helper_command() -> Option<(PathBuf, Vec<String>)> {
         return Some(c);
     }
     let name = if cfg!(windows) { "axn-highlight-helper.exe" } else { "axn-highlight-helper" };
-    // next to the executable, or (a test binary in target/debug/deps) one folder up
-    // (a development build: a test binary lives a few folders below target/<profile>/)
-    let depth = if cfg!(debug_assertions) { 6 } else { 1 };
+    // (development builds only: a test binary lives a few folders below target/<profile>/ and cannot be
+    // its own helper. A release is its own helper: a separate program lying beside it - left by a
+    // package or an earlier version - would be another build and be refused, without highlighting)
+    let depth = if cfg!(debug_assertions) { 6 } else { 0 };
     for dir in exe.ancestors().skip(1).take(depth) {
         let c = dir.join(name);
         if c.is_file() {
