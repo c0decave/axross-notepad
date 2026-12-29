@@ -7,7 +7,7 @@
 # Entries for crates and versions the other axross projects reviewed are
 # copied from their baselines (the same .crate, the same SHA-256).
 lock = "../Cargo.lock"
-own = ["axross-notepad-core", "axross-notepad"]
+own = ["axross-notepad-core", "axross-notepad-update", "axross-notepad"]
 baseline_dir = "cargo_baseline"
 cache_dir = "../target/supply-chain-cache"
 min_age_days = 14

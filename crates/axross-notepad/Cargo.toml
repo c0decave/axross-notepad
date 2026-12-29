@@ -8,7 +8,7 @@ rust-version.workspace = true
 repository.workspace = true
 authors.workspace = true
 readme = "README.md"
-include = ["src/**", "i18n/**", "packaging/**", "samples/**", "LICENSE", "README.md"]
+include = ["build.rs", "src/**", "i18n/**", "packaging/**", "samples/**", "LICENSE", "README.md"]
 keywords = ["editor", "text-editor", "egui", "tree-sitter"]
 categories = ["text-editors", "gui"]
 
@@ -23,11 +23,31 @@ egui = "0.37.0"
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-libc.workspace = true
 png = "0.18.1"
+axross-notepad-update.workspace = true
+
+[features]
+# Our releases build the defaults. A distribution builds with
+# --no-default-features --features system-certs: no update check at all and the
+# system's certificate store.
+default = ["updater", "webpki-roots"]
+updater = ["axross-notepad-update/updater"]
+webpki-roots = ["axross-notepad-update/webpki-roots"]
+system-certs = ["axross-notepad-update/system-certs"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# (both already in the lock through eframe: the window's event loop without winit's default app menu,
+# whose Quit took Cmd+Q past the quit question, and the check that no menu item has it - src/macos_menu.rs)
+winit = { version = "0.30.13", default-features = false }
+objc2 = "0.5.3"
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 egui_kittest = "0.37.0"
+# (a fake GitHub for the updater's tests)
+axross-notepad-update = { workspace = true, features = ["testing"] }
 # (the end-to-end clipboard check reads and writes the real clipboard: examples/clipboard_probe.rs)
 arboard = { version = "3.7.0", default-features = false }
 
