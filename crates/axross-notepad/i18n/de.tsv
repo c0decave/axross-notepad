@@ -374,6 +374,8 @@ diff.copied_left	Änderung {n} nach links kopiert
 cli.help.usage	axross-notepad [OPTIONEN] [DATEI|ORDNER...]
 cli.help.file_arg	DATEI|ORDNER...
 cli.help.files	diese Dateien öffnen; ein Ordner: neuer leerer Tab, der dort beginnt (die letzte Sitzung kommt auch zurück)
+cli.help.position_arg	+ZEILE[:SPALTE]
+cli.help.position	öffnet die folgende Datei mit dem Cursor dort (Zeilen und Spalten ab 1)
 cli.help.new_session	die letzte Sitzung nicht wiederherstellen
 cli.help.foreground	im Terminal bleiben (ein Start aus einem Terminal läuft sonst im Hintergrund)
 cli.help.debug	ins Terminal protokollieren und dort bleiben
@@ -389,6 +391,7 @@ cli.msg.detach_failed	axross-notepad: Start im Hintergrund nicht möglich ({deta
 cli.msg.start_failed	axross-notepad konnte nicht starten:
 cli.msg.start_failed_log	(sein Protokoll: {path}; --foreground startet es in diesem Terminal)
 cli.msg.starting	axross-notepad startet im Hintergrund (sein Protokoll: {path})
+cli.msg.bad_position	axross-notepad: {arg} ist keine brauchbare Position (+ZEILE oder +ZEILE:SPALTE, ab 1, vor einer Datei)
 cli.msg.lang_invalid	axross-notepad: unbekannte Sprache „{value}“ (nutze de, en, pl oder es)
 cli.msg.desktop_note	Hinweis: {note}
 cli.msg.desktop_wrote.one	{count} Datei geschrieben.

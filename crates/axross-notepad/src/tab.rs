@@ -44,6 +44,9 @@ pub struct Loading {
     pub progress: Arc<Progress>,
     pub job: Bg<io::Result<Opened>>,
     pub restore: Option<TabState>,
+    /// A fresh open: a folder starts a new tab there. False for a reload or a file of the
+    /// session, where a folder in the file's place is an error.
+    pub start_here: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -479,7 +482,7 @@ pub fn start_load(
         let l = fs.load(&canon, force, &pr)?;
         Ok(Opened { path: canon, kind: OpenedKind::Text(Box::new(l)) })
     });
-    Loading { progress, job, restore }
+    Loading { progress, job, restore, start_here: false }
 }
 
 impl Drop for Loading {

@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! axross-notepad [FILE...]        open the files (and the last session)
+//! axross-notepad +LINE[:COL] FILE open FILE with the caret there (from 1)
 //! axross-notepad --new-session    do not restore the last session
 //! axross-notepad --foreground     stay in the terminal (src/detach.rs)
 //! axross-notepad --debug          log to the terminal, stay in it
@@ -79,8 +80,9 @@ pub static ENTRY: desktop_entry::Entry = desktop_entry::Entry {
 /// The `--help` text, in the language in use.
 fn help() -> String {
     // (the option column is the same in every language: only the descriptions are translated)
-    let rows: [(&str, String); 6] = [
+    let rows: [(&str, String); 7] = [
         (&t!("cli.help.file_arg"), t!("cli.help.files")),
+        (&t!("cli.help.position_arg"), t!("cli.help.position")),
         ("--new-session", t!("cli.help.new_session")),
         ("-F, --foreground", t!("cli.help.foreground")),
         ("--debug", t!("cli.help.debug")),
@@ -174,6 +176,24 @@ fn desktop_entry_cli(flag: &str) -> i32 {
     }
 }
 
+/// `+LINE` or `+LINE:COLUMN` (from 1), as editors take it. `None`: not one, but a file name;
+/// `Some(None)`: meant as one and not usable.
+fn position(arg: &str) -> Option<Option<(usize, usize)>> {
+    let rest = arg.strip_prefix('+')?;
+    if !rest.starts_with(|c: char| c.is_ascii_digit()) || !rest.bytes().all(|b| b.is_ascii_digit() || b == b':') {
+        return None;
+    }
+    let (line, col) = rest.split_once(':').unwrap_or((rest, "1"));
+    let number = |s: &str| s.parse::<usize>().ok().filter(|&n| n > 0);
+    Some(number(line).zip(number(col)))
+}
+
+/// The end for a position that cannot be used.
+fn bad_position(arg: &str) -> ! {
+    eprintln!("{}\n\n{}", t!("cli.msg.bad_position", arg = arg), help());
+    std::process::exit(2);
+}
+
 fn window_icon() -> Option<Arc<egui::IconData>> {
     let mut r = png::Decoder::new(std::io::Cursor::new(ENTRY.window_icon_png())).read_info().ok()?;
     let mut buf = vec![0; r.output_buffer_size()?];
@@ -201,8 +221,14 @@ fn main() -> eframe::Result<()> {
     let mut debug = false;
     let mut only_files = false;
     let mut skip_value = false;
+    // (the position waiting for its file, and those that have one: (index into `files`, line, column))
+    let mut next: Option<(&String, (usize, usize))> = None;
+    let mut at: Vec<(usize, usize, usize)> = vec![];
     for a in &args {
         if only_files {
+            if let Some((_, (line, col))) = next.take() {
+                at.push((files.len(), line, col));
+            }
             files.push(a.into());
             continue;
         }
@@ -232,8 +258,20 @@ fn main() -> eframe::Result<()> {
                 eprintln!("{}\n\n{}", t!("cli.msg.unknown_option", option = o), help());
                 std::process::exit(2);
             }
-            f => files.push(f.into()),
+            f => match position(f) {
+                Some(Some(p)) => next = Some((a, p)),
+                Some(None) => bad_position(a),
+                None => {
+                    if let Some((_, (line, col))) = next.take() {
+                        at.push((files.len(), line, col));
+                    }
+                    files.push(f.into());
+                }
+            },
         }
+    }
+    if let Some((arg, _)) = next {
+        bad_position(arg);
     }
     if detach::decide(&args, &detach::facts(&marker)) {
         let passed: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -258,7 +296,7 @@ fn main() -> eframe::Result<()> {
     let mut store = Store::user();
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     let mut instance = None;
-    match instance::acquire(&store.dir, runtime.as_deref(), &files, instance::Transport::native()) {
+    match instance::acquire_at(&store.dir, runtime.as_deref(), &files, &at, instance::Transport::native()) {
         instance::Role::Primary(p) => instance = Some(p),
         instance::Role::Forwarded => {
             if debug || !restore {
@@ -299,8 +337,8 @@ fn main() -> eframe::Result<()> {
                 p.set_waker(move || ctx.request_repaint());
                 a.instance = Some(p);
             }
-            for f in &files {
-                a.open_path(f);
+            for (i, f) in files.iter().enumerate() {
+                a.open_position(f, at.iter().find(|p| p.0 == i).map(|p| (p.1, p.2)));
             }
             if a.tabs.is_empty() {
                 a.new_tab();
@@ -336,4 +374,21 @@ fn fake_window(marker: &detach::Marker) {
     detach::signal_ready(marker);
     std::thread::sleep(std::time::Duration::from_secs(secs));
     std::process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::position;
+
+    #[test]
+    fn a_position_is_a_plus_and_numbers_from_one_and_anything_else_is_a_file() {
+        assert_eq!(position("+12"), Some(Some((12, 1))));
+        assert_eq!(position("+12:7"), Some(Some((12, 7))));
+        for bad in ["+0", "+3:0", "+3:", "+3:4:5", "+99999999999999999999999"] {
+            assert_eq!(position(bad), Some(None), "{bad}");
+        }
+        for name in ["+", "+:3", "+a", "+12.txt", "+-3", "12", "a+1", "/tmp/+3"] {
+            assert_eq!(position(name), None, "{name}");
+        }
+    }
 }

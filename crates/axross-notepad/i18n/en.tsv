@@ -374,6 +374,8 @@ diff.copied_left	Copied change {n} to the left
 cli.help.usage	axross-notepad [OPTIONS] [FILE|FOLDER...]
 cli.help.file_arg	FILE|FOLDER...
 cli.help.files	open these files; a folder: a new empty tab that starts there (the last session comes back too)
+cli.help.position_arg	+LINE[:COL]
+cli.help.position	open the next file with the caret there (lines and columns from 1)
 cli.help.new_session	do not restore the last session
 cli.help.foreground	stay in the terminal (a start from a terminal goes to the background)
 cli.help.debug	log to the terminal and stay in it
@@ -389,6 +391,7 @@ cli.msg.detach_failed	axross-notepad: could not start in the background ({detail
 cli.msg.start_failed	axross-notepad could not start:
 cli.msg.start_failed_log	(its log: {path}; --foreground runs it in this terminal)
 cli.msg.starting	axross-notepad is starting in the background (its log: {path})
+cli.msg.bad_position	axross-notepad: {arg} is not a usable position (+LINE or +LINE:COL, from 1, before a file)
 cli.msg.lang_invalid	axross-notepad: unknown language “{value}” (use de, en, pl or es)
 cli.msg.desktop_note	note: {note}
 cli.msg.desktop_wrote.one	Wrote {count} file.

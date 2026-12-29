@@ -420,6 +420,8 @@ diff.copied_left	Skopiowano zmianę {n} w lewo
 cli.help.usage	axross-notepad [OPCJE] [PLIK|FOLDER...]
 cli.help.file_arg	PLIK|FOLDER...
 cli.help.files	otwórz te pliki; folder: nowa pusta karta, która tam zaczyna (ostatnia sesja też wraca)
+cli.help.position_arg	+WIERSZ[:KOL]
+cli.help.position	otwiera następny plik z kursorem w tym miejscu (wiersze i kolumny od 1)
 cli.help.new_session	nie przywracaj ostatniej sesji
 cli.help.foreground	zostań w terminalu (uruchomienie z terminala domyślnie przechodzi w tło)
 cli.help.debug	loguj do terminala i zostań w nim
@@ -435,6 +437,7 @@ cli.msg.detach_failed	axross-notepad: nie udało się uruchomić w tle ({detail}
 cli.msg.start_failed	axross-notepad nie mógł się uruchomić:
 cli.msg.start_failed_log	(jego dziennik: {path}; --foreground uruchamia je w tym terminalu)
 cli.msg.starting	axross-notepad uruchamia się w tle (jego dziennik: {path})
+cli.msg.bad_position	axross-notepad: {arg} to nieprawidłowa pozycja (+WIERSZ albo +WIERSZ:KOL, od 1, przed plikiem)
 cli.msg.lang_invalid	axross-notepad: nieznany język „{value}” (użyj de, en, pl lub es)
 cli.msg.desktop_note	uwaga: {note}
 cli.msg.desktop_wrote.one	Zapisano {count} plik.

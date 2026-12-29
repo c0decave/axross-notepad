@@ -1039,3 +1039,124 @@ fn a_folder_handed_to_the_running_window_starts_there_beside_files() {
     assert!(tabs.iter().any(|t| matches!(t.body, Body::Failed(_))));
     assert!(listing(&work).is_empty());
 }
+
+#[test]
+fn a_file_of_the_session_that_is_a_folder_now_keeps_its_unsaved_text() {
+    let env = Env::new("here-dirty");
+    let dirty = env.file("dirty.txt", b"old\n");
+    let clean = env.file("clean.txt", b"c\n");
+    let id = {
+        let mut h = harness(&env, false);
+        h.state_mut().open_path(&clean);
+        h.state_mut().open_path(&dirty);
+        until(&mut h, "both", 10, FRAME, |a| a.tabs.iter().all(|t| matches!(t.body, Body::Text(_))));
+        h.state_mut().active = 1;
+        h.state_mut().text().unwrap().doc.insert_text("unsaved ");
+        h.state_mut().persist_now();
+        h.state().tabs[1].id
+    };
+    for p in [&dirty, &clean] {
+        std::fs::remove_file(p).unwrap();
+        std::fs::create_dir(p).unwrap();
+    }
+    let mut h = harness(&env, true);
+    until(&mut h, "restore", 10, FRAME, |a| a.tabs.iter().all(|t| !matches!(t.body, Body::Loading(_))));
+    let tabs = &h.state().tabs;
+    assert_eq!(tabs.len(), 2);
+    assert!(tabs.iter().all(|t| t.start_dir.is_none() && t.path.is_some()), "no tab became a start-here tab");
+    assert!(matches!(tabs[0].body, Body::Failed(_)), "the clean one says so");
+    let Body::Text(t) = &tabs[1].body else { panic!("the unsaved text is shown") };
+    assert!(t.doc.is_dirty() && t.doc.text() == "unsaved old\n", "{}", t.doc.text());
+    h.state_mut().persist_now();
+    assert_eq!(h.state().store.read_backup(id).map(|r| r.to_string()).as_deref(), Some("unsaved old\n"));
+}
+
+#[test]
+fn a_reload_of_a_file_that_became_a_folder_says_so() {
+    let env = Env::new("here-reload");
+    let p = env.file("a.txt", b"a\n");
+    let mut h = harness(&env, false);
+    h.state_mut().open_path(&p);
+    until(&mut h, "open", 10, FRAME, |a| a.tabs.iter().all(|t| matches!(t.body, Body::Text(_))));
+    std::fs::remove_file(&p).unwrap();
+    std::fs::create_dir(&p).unwrap();
+    let i = h.state().active;
+    for large in [false, true] {
+        if large {
+            h.state_mut().load_large_for_editing(i);
+        } else {
+            h.state_mut().reload(i, None);
+        }
+        until(&mut h, "reload", 10, FRAME, |a| a.tabs.iter().all(|t| !matches!(t.body, Body::Loading(_))));
+        let t = &h.state().tabs[i];
+        assert!(matches!(&t.body, Body::Failed(m) if m.contains("a.txt")), "large: {large}");
+        assert!(t.start_dir.is_none());
+    }
+}
+
+#[test]
+fn the_start_folder_of_a_tab_with_text_survives_a_restart() {
+    let env = Env::new("here-restart");
+    let work = env.dir.join("w");
+    std::fs::create_dir_all(&work).unwrap();
+    {
+        let mut h = harness(&env, false);
+        h.state_mut().open_path(&work);
+        until(&mut h, "start here", 10, FRAME, |a| a.tabs.iter().all(|t| matches!(t.body, Body::Text(_))));
+        h.state_mut().text().unwrap().doc.insert_text("kept");
+        h.state_mut().persist_now();
+    }
+    let h = harness(&env, true);
+    let t = h.state().tabs.iter().find(|t| t.path.is_none()).expect("the tab");
+    assert_eq!(t.start_dir, Some(std::fs::canonicalize(&work).unwrap()));
+}
+
+fn caret_line_col(t: &TextTab) -> (usize, usize) {
+    let at = t.doc.sels[0].head;
+    let line = t.doc.rope.char_to_line(at);
+    (line + 1, at - t.doc.rope.line_to_char(line) + 1)
+}
+
+#[test]
+fn a_position_places_the_caret_in_a_new_and_in_an_open_file() {
+    let env = Env::new("position");
+    let p = env.file("a.txt", "one\ntwo ü three\nx\n".as_bytes());
+    let mut h = harness(&env, false);
+    h.state_mut().open_position(&p, Some((2, 6)));
+    until(&mut h, "open", 10, FRAME, |a| a.tabs.iter().all(|t| matches!(t.body, Body::Text(_))));
+    h.run_steps(3);
+    assert_eq!(caret_line_col(h.state_mut().text().unwrap()), (2, 6));
+    // past the end: the last place there is
+    h.state_mut().open_position(&p, Some((99, 99)));
+    let t = h.state_mut().text().unwrap();
+    assert_eq!(t.doc.sels[0].head, t.doc.len_chars());
+    // the same file by another name: the tab there is takes the position
+    #[cfg(unix)]
+    {
+        let link = env.dir.join("link.txt");
+        std::os::unix::fs::symlink(&p, &link).unwrap();
+        h.state_mut().open_position(&link, Some((2, 3)));
+        until(&mut h, "one tab", 10, FRAME, |a| a.tabs.len() == 1);
+        assert_eq!(caret_line_col(h.state_mut().text().unwrap()), (2, 3));
+    }
+}
+
+#[test]
+fn a_position_is_handed_to_the_running_window() {
+    use axross_notepad_core::instance::{Role, Transport, acquire, acquire_at};
+    let env = Env::new("position-handover");
+    let a = env.file("a.txt", b"a\n");
+    let b = env.file("b.txt", b"1\n2\n3456\n");
+    let mut h = harness(&env, false);
+    let state = env.dir.join("inst");
+    let Role::Primary(p) = acquire(&state, None, &[], Transport::native()) else { panic!("the editor") };
+    h.state_mut().instance = Some(p);
+    let sent = [a, b.clone()];
+    assert!(matches!(acquire_at(&state, None, &sent, &[(1, 3, 2)], Transport::native()), Role::Forwarded));
+    until(&mut h, "the hand-over", 10, FRAME, |a| {
+        a.tabs.len() == 2 && a.tabs.iter().all(|t| matches!(t.body, Body::Text(_)))
+    });
+    let i = h.state().tabs.iter().position(|t| t.title == "b.txt").unwrap();
+    h.state_mut().active = i;
+    assert_eq!(caret_line_col(h.state_mut().text().unwrap()), (3, 2));
+}

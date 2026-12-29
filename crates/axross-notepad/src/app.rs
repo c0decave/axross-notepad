@@ -325,14 +325,10 @@ impl App {
             &path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string()),
         );
         let id = restore.as_ref().map(|r| r.id).unwrap_or_else(|| self.alloc_id());
-        let body = Body::Loading(start_load(
-            &self.ctx,
-            self.fs.clone(),
-            &path,
-            force,
-            restore,
-            self.settings.large_file_bytes,
-        ));
+        let start_here = restore.is_none();
+        let mut load = start_load(&self.ctx, self.fs.clone(), &path, force, restore, self.settings.large_file_bytes);
+        load.start_here = start_here;
+        let body = Body::Loading(load);
         self.tabs.push(Tab { id, title, path: Some(path), body, pinned: false, start_dir: None, jump: None });
         self.active = self.tabs.len() - 1;
         self.session_dirty = true;
@@ -372,29 +368,39 @@ impl App {
         t.body = Body::Loading(start_load(&self.ctx, self.fs.clone(), &p, force, restore, u64::MAX));
     }
 
-    fn finish_load(&mut self, i: usize, r: std::io::Result<crate::tab::Opened>, restore: Option<TabState>) {
+    fn finish_load(
+        &mut self,
+        i: usize,
+        r: std::io::Result<crate::tab::Opened>,
+        restore: Option<TabState>,
+        start_here: bool,
+    ) {
         let mut path = self.tabs[i].path.clone();
         let mut r = r;
         if let Ok(o) = &r
             && matches!(o.kind, crate::tab::OpenedKind::Folder)
         {
-            if restore.as_ref().is_some_and(|s| s.dirty || s.stamp.is_some()) {
-                // (a file of the session is a folder now: an error, and unsaved text is kept, see below)
-                r = Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, loader::UserError::NotRegular));
-            } else {
+            if start_here {
                 let dir = o.path.clone();
                 self.start_here(i, dir);
                 return;
             }
+            // (a file that is a folder now: an error, and unsaved text is kept, see below)
+            r = Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, loader::UserError::NotRegular));
         }
         // the worker resolved the path: the tab goes under its real name, and a tab that already has it wins
         if let Ok(o) = &r {
             if path.as_deref() != Some(o.path.as_path()) {
                 if let Some(j) = self.tabs.iter().position(|t| t.path.as_deref() == Some(o.path.as_path())) {
                     if j != i {
+                        let jump = self.tabs[i].jump.take();
                         self.tabs.remove(i);
                         self.active = if j > i { j - 1 } else { j };
                         self.session_dirty = true;
+                        if jump.is_some() {
+                            self.tabs[self.active].jump = jump;
+                            self.apply_pending_jump(self.active);
+                        }
                         return;
                     }
                 }
@@ -897,8 +903,8 @@ impl App {
         let mut skipped = 0;
         for r in reqs {
             skipped += r.skipped;
-            for f in &r.open {
-                self.open_path(f);
+            for (i, f) in r.open.iter().enumerate() {
+                self.open_position(f, r.at.iter().find(|a| a.0 == i).map(|a| (a.1, a.2)));
             }
         }
         if skipped > 0 {
@@ -915,12 +921,12 @@ impl App {
         for (i, t) in self.tabs.iter_mut().enumerate() {
             if let Body::Loading(l) = &mut t.body {
                 if let Some(r) = l.job.poll_or(|| Err(std::io::Error::other(loader::UserError::NoReader))) {
-                    finished.push((i, r, l.restore.take()));
+                    finished.push((i, r, l.restore.take(), l.start_here));
                 }
             }
         }
-        for (i, r, restore) in finished.into_iter().rev() {
-            self.finish_load(i, r, restore);
+        for (i, r, restore, start_here) in finished.into_iter().rev() {
+            self.finish_load(i, r, restore, start_here);
             self.apply_pending_jump(i);
         }
         // saves

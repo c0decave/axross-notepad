@@ -41,10 +41,33 @@ impl App {
     // ------------------------------------------------------------------ places
 
     pub(super) fn apply_pending_jump(&mut self, i: usize) {
-        if let Some(Tab { jump, body: Body::Text(t), .. }) = self.tabs.get_mut(i) {
-            if let Some((l, c, n)) = jump.take() {
-                jump_in(t, l, c, n);
+        let Some(Tab { jump, body, .. }) = self.tabs.get_mut(i) else { return };
+        match body {
+            Body::Text(t) => {
+                if let Some((l, c, n)) = jump.take() {
+                    jump_in(t, l, c, n);
+                    // (a place to type at, not a found match: the keys go to the text)
+                    t.view.want_focus |= n == 0;
+                }
             }
+            Body::Large(t) => {
+                if let Some((l, _, _)) = jump.take() {
+                    t.top = (l as u64).min(t.file.line_count().saturating_sub(1)) as f64;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Open a file with the caret at (line, column), both from 1, as the command line says it.
+    /// A file still being read gets it when it is there.
+    pub fn open_position(&mut self, path: &Path, at: Option<(usize, usize)>) {
+        self.open_path(path);
+        let Some((line, col)) = at else { return };
+        let i = self.active;
+        if let Some(tab) = self.tabs.get_mut(i) {
+            tab.jump = Some((line.saturating_sub(1), col.saturating_sub(1), 0));
+            self.apply_pending_jump(i);
         }
     }
 

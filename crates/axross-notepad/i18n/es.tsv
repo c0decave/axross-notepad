@@ -374,6 +374,8 @@ diff.copied_left	Cambio {n} copiado a la izquierda
 cli.help.usage	axross-notepad [OPCIONES] [ARCHIVO|CARPETA...]
 cli.help.file_arg	ARCHIVO|CARPETA...
 cli.help.files	abrir estos archivos; una carpeta: pestaña nueva vacía que empieza allí (la última sesión también vuelve)
+cli.help.position_arg	+LÍNEA[:COL]
+cli.help.position	abre el siguiente archivo con el cursor ahí (líneas y columnas desde 1)
 cli.help.new_session	no restaurar la última sesión
 cli.help.foreground	quedarse en el terminal (un inicio desde un terminal pasa a segundo plano)
 cli.help.debug	registrar en el terminal y quedarse en él
@@ -389,6 +391,7 @@ cli.msg.detach_failed	axross-notepad: no se pudo iniciar en segundo plano ({deta
 cli.msg.start_failed	axross-notepad no pudo iniciarse:
 cli.msg.start_failed_log	(su registro: {path}; --foreground lo ejecuta en este terminal)
 cli.msg.starting	axross-notepad se está iniciando en segundo plano (su registro: {path})
+cli.msg.bad_position	axross-notepad: {arg} no es una posición válida (+LÍNEA o +LÍNEA:COL, desde 1, antes de un archivo)
 cli.msg.lang_invalid	axross-notepad: idioma desconocido «{value}» (usa de, en, pl o es)
 cli.msg.desktop_note	nota: {note}
 cli.msg.desktop_wrote.one	Se escribió {count} archivo.
