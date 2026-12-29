@@ -57,6 +57,8 @@ const INBOX: &str = "inbox";
 #[derive(Debug, PartialEq, Eq, Default, Clone)]
 pub struct Request {
     pub open: Vec<PathBuf>,
+    /// Where the caret goes: (index into `open`, line, column), line and column from 1.
+    pub at: Vec<(usize, usize, usize)>,
     /// Paths that were left out (too many, or too long).
     pub skipped: usize,
 }
@@ -75,6 +77,9 @@ struct Wire {
     open: Vec<WirePath>,
     #[serde(default)]
     skipped: usize,
+    /// Left out when empty. An editor of an earlier build ignores it and still opens the files.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    at: Vec<(usize, usize, usize)>,
 }
 
 impl WirePath {
@@ -133,7 +138,8 @@ impl Request {
     fn encode(&self) -> Vec<u8> {
         let open: Vec<WirePath> = self.open.iter().take(MAX_PATHS).map(|p| WirePath::of(p)).collect();
         let skipped = self.skipped + self.open.len().saturating_sub(MAX_PATHS);
-        let mut v = serde_json::to_vec(&Wire { open, skipped }).unwrap_or_default();
+        let at = self.at.iter().copied().filter(|a| a.0 < open.len()).collect();
+        let mut v = serde_json::to_vec(&Wire { open, skipped, at }).unwrap_or_default();
         v.push(b'\n');
         v
     }
@@ -142,8 +148,10 @@ impl Request {
 /// The request in `bytes`; `None` for anything that is not one (or has a relative path).
 fn parse(bytes: &[u8]) -> Option<Request> {
     let w: Wire = serde_json::from_slice(bytes).ok()?;
-    let mut r = Request { open: vec![], skipped: w.skipped };
-    for p in w.open {
+    let mut r = Request { open: vec![], at: vec![], skipped: w.skipped };
+    let at: std::collections::HashMap<usize, (usize, usize)> =
+        w.at.into_iter().filter(|a| a.1 > 0 && a.2 > 0).map(|a| (a.0, (a.1, a.2))).collect();
+    for (sent, p) in w.open.into_iter().enumerate() {
         let path = p.to_path()?;
         // (only absolute paths: a relative one would mean the folder of the editor, not of the sender)
         if !path.is_absolute() {
@@ -152,6 +160,9 @@ fn parse(bytes: &[u8]) -> Option<Request> {
         if r.open.len() >= MAX_PATHS || path.as_os_str().len() > MAX_PATH_LEN {
             r.skipped += 1;
         } else {
+            if let Some(&(line, col)) = at.get(&sent) {
+                r.at.push((r.open.len(), line, col));
+            }
             r.open.push(path);
         }
     }
@@ -291,6 +302,17 @@ fn private_dir(d: &Path) -> io::Result<()> {
 /// Try to become the editor of `state`; otherwise hand `files` to the one that is.
 /// `runtime` is where the socket lives (`$XDG_RUNTIME_DIR`), if there is one.
 pub fn acquire(state: &Path, runtime: Option<&Path>, files: &[PathBuf], transport: Transport) -> Role {
+    acquire_at(state, runtime, files, &[], transport)
+}
+
+/// [`acquire`] with caret positions for some of the files (see [`Request::at`]).
+pub fn acquire_at(
+    state: &Path,
+    runtime: Option<&Path>,
+    files: &[PathBuf],
+    at: &[(usize, usize, usize)],
+    transport: Transport,
+) -> Role {
     if private_dir(state).is_err() {
         return Role::Separate;
     }
@@ -298,7 +320,7 @@ pub fn acquire(state: &Path, runtime: Option<&Path>, files: &[PathBuf], transpor
         Ok(l) => l,
         Err(_) => return Role::Separate,
     };
-    let msg = Request { open: files.to_vec(), skipped: 0 }.encode();
+    let msg = Request { open: files.to_vec(), at: at.to_vec(), skipped: 0 }.encode();
     let start = Instant::now();
     let mut deadline = start + WAIT_NO_ANSWER;
     let mut last = io::Error::other("no answer");
@@ -746,7 +768,7 @@ mod tests {
         let a = std::env::temp_dir().join("abs");
         assert!(parse(br#"{"open":["rel/x"]}"#).is_none());
         assert!(parse(b"nonsense").is_none());
-        let r = Request { open: vec![a.clone()], skipped: 0 };
+        let r = Request { open: vec![a.clone()], skipped: 0, ..Default::default() };
         assert_eq!(parse(&r.encode()).unwrap().open, vec![a]);
     }
 
@@ -755,7 +777,7 @@ mod tests {
         let base = std::env::temp_dir();
         let mut open: Vec<PathBuf> = (0..MAX_PATHS + 50).map(|i| base.join(format!("f{i}"))).collect();
         open.push(base.join("x".repeat(MAX_PATH_LEN + 1)));
-        let got = parse(&Request { open, skipped: 0 }.encode()).unwrap();
+        let got = parse(&Request { open, skipped: 0, ..Default::default() }.encode()).unwrap();
         assert_eq!(got.open.len(), MAX_PATHS);
         assert_eq!(got.skipped, 51);
     }
@@ -805,7 +827,7 @@ mod tests {
         let t = Transport::native();
         let Role::Primary(p) = acquire(&root, None, &[], t) else { panic!() };
         p.close();
-        let msg = Request { open: vec![abs(&root, "late")], skipped: 0 }.encode();
+        let msg = Request { open: vec![abs(&root, "late")], skipped: 0, ..Default::default() }.encode();
         // (answered "closing" and not queued)
         assert_eq!(send_once(&root, None, t, &msg).unwrap(), Answer::Closing);
         assert!(p.drain().is_empty());
@@ -918,7 +940,8 @@ mod tests {
         let dir = root.join("inbox");
         fs::create_dir_all(&dir).unwrap();
         let f = abs(&root, "early");
-        fs::write(dir.join("9-9-9.req"), Request { open: vec![f.clone()], skipped: 0 }.encode()).unwrap();
+        fs::write(dir.join("9-9-9.req"), Request { open: vec![f.clone()], skipped: 0, ..Default::default() }.encode())
+            .unwrap();
         let Role::Primary(p) = acquire(&root, None, &[], Transport::Inbox) else { panic!() };
         assert_eq!(p.requests.recv_timeout(Duration::from_secs(3)).unwrap().open, vec![f]);
         let _ = fs::remove_dir_all(&root);
@@ -933,5 +956,24 @@ mod tests {
             stop: AtomicBool::new(false),
             conns: AtomicUsize::new(0),
         }
+    }
+
+    #[test]
+    fn positions_travel_with_their_files_and_an_earlier_build_reads_past_them() {
+        // (the shape an earlier build reads)
+        #[derive(Deserialize)]
+        struct Earlier {
+            open: Vec<WirePath>,
+        }
+        let root = std::env::temp_dir();
+        let open = vec![root.join("a"), root.join("x".repeat(MAX_PATH_LEN + 1)), root.join("b")];
+        let r = Request { open: open.clone(), at: vec![(2, 7, 3), (9, 1, 1), (0, 0, 1)], skipped: 0 };
+        let bytes = r.encode();
+        assert_eq!(serde_json::from_slice::<Earlier>(&bytes).unwrap().open.len(), 3);
+        let got = parse(&bytes).unwrap();
+        // (the long path is left out: the position follows its file; unusable ones are dropped)
+        assert_eq!((got.open, got.at), (vec![open[0].clone(), open[2].clone()], vec![(1, 7, 3)]));
+        let plain = Request { open, at: vec![], skipped: 0 }.encode();
+        assert!(!String::from_utf8(plain).unwrap().contains("\"at\""));
     }
 }
