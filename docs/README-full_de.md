@@ -56,10 +56,22 @@ Dieselbe Liste gibt es in der App: **F1** oder Hilfe > Tastatur-Shortcuts. Die T
 | Ctrl+Shift+R, Ctrl+Shift+P | Makro aufzeichnen, abspielen (Esc stoppt einen Lauf) |
 | Alt+Runter / Alt+Hoch | nächste / vorige Änderung in einem Vergleich |
 | Ctrl+Mausrad, Ctrl +/-/0 | Schriftgröße |
+| Ctrl+Q | beenden (fragt nach, solange etwas ungespeichert ist) |
 | F1 | die Liste der Tastenkürzel |
+
+## Updates, Beenden und Release-Dateien
+
+- Updates sind eine Einstellung (Hilfe › Nach Updates suchen…, auch in Info): aus (Vorgabe: keine Anfrage an GitHub), Bescheid sagen, oder von selbst laden und einspielen. Sie wirken ab dem nächsten Start; nichts startet von allein neu.
+- Ein Release wird nur genommen, wenn `SHA256SUMS` eine gültige Signatur des im Programm eingebauten Schlüssels trägt, die Datei zu ihrer Summe passt, die Version neuer ist und das neue Programm `--self-test` besteht (dabei hebt es mit sich selbst eine Zeile Code hervor).
+- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` stoppt die Prüfungen im Hintergrund. Builds aus `cargo install`, aus dem Quellbaum und Distributionspakete werden nie ersetzt.
+- Bei einem Fenster pro Benutzer lässt ein Update das laufende Fenster in Ruhe: es behält die alte Version, bis du es schließt. „Jetzt neu starten“ speichert zuerst die Sitzung, auch wenn „Sitzung wiederherstellen“ aus ist, und das neue Fenster stellt sie wieder her. Scheitert das neue Programm beim Start, wird das alte zurückgelegt und stellt dieselbe Sitzung her.
+- Beenden fragt nach, solange es ungespeicherten Text, eine Änderung in einem Vergleich oder ein laufendes Speichern, Ersetzen oder Herunterladen gibt. Ungespeicherter Text bleibt für den nächsten Start erhalten, außer „Sitzung wiederherstellen“ ist aus. SIGTERM, SIGINT, „Beenden“ im macOS-Dock und eine Abmeldung fragen nicht; der ungespeicherte Text liegt in den Sicherungen (etwa zweimal pro Sekunde geschrieben).
 
 ## Bekannte Grenzen
 
+- Die macOS-Programme sind nicht signiert oder notarisiert: macOS verlangt beim ersten Start deine Erlaubnis. Dateien lassen sich noch nicht aus dem Finder öffnen („Öffnen mit“): öffne sie im Fenster oder im Terminal.
+- Das AppImage braucht FUSE; ohne FUSE starte es mit `--appimage-extract-and-run`.
+- Update und Release-Pakete wurden nur durch automatische Tests geprüft: es gibt noch kein veröffentlichtes Release.
 - Zwischenablage: nur Text (keine Bilder oder formatierter Text). Kopieren ohne Auswahl kopiert die ganze Zeile, und eine solche Zeile wird über der Zeile des Cursors eingefügt (nur innerhalb dieses Editors: ein anderes Programm bekommt nur den Text). Einfügen verwirft Steuerzeichen (NUL, Escape, Klingel ...) und wandelt jedes Zeilenende in das des Dokuments um. Ein Einfügen über 1 MiB geschieht in Scheiben von wenigen Millisekunden (Tippen wartet, Escape gibt es auf, ein Rückgängig nimmt es zurück). Die Ansicht für riesige Dateien (schreibgeschützt) hat keine Auswahl und kann daher nicht kopieren.
 - PRIMARY-Auswahl (X11 und Wayland): Eine mit der Maus gemachte Auswahl (Ziehen, Doppel- oder Dreifachklick, bis zu 1 M Zeichen) wird anderen Programmen für das Einfügen mit Mittelklick angeboten; ein Mittel*klick* hier fügt sie an der Klickstelle ein (ein Mittel*ziehen* ist weiterhin die Spaltenauswahl). Eine Auswahl per Tastatur wird nicht angeboten, und Shift+Einfg fügt die Zwischenablage ein, nicht PRIMARY. Unter Wayland braucht es einen Compositor, der einem Client ohne Fokus erlaubt, die Auswahl über die üblichen Protokolle zu lesen (smithay-clipboard); hier nicht von Hand ausprobiert.
 - Text, den die eingebaute Schrift nicht zeichnen kann (CJK, Arabisch, Hebräisch, indische Schriften, Emoji), wird mit einer Schriftdatei des Systems gezeichnet, falls es eine gibt (DejaVu, Noto, System-Schriften von Windows und macOS, aus einer festen Liste von Pfaden); sonst erscheint ein Kästchen. Farbige Emoji werden nicht gezeichnet. Der Text einer Eingabemethode erscheint in einem Kasten unter dem Cursor, nicht in der Zeile.

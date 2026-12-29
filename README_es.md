@@ -5,7 +5,7 @@
 Un editor de texto bonito y rápido en Rust: pestañas, resaltado de sintaxis, archivos enormes, oscuro por defecto.
 Núcleo de edición propio (búfer rope, tree-sitter), egui para la ventana.
 
-> Estado: versión preliminar (la edición básica, la búsqueda y la edición avanzada están construidas y probadas). Aún no publicada.
+> Estado: 0.1.0, aún no publicada. Las pruebas automáticas se ejecutan en CI en Linux, Windows y macOS; a mano solo se ha ejecutado en Linux (en una pantalla virtual). Todavía no se ha publicado, descargado ni actualizado de verdad ninguna versión.
 
 ![axross-notepad, oscuro, en español](docs/screenshots/dark-es.png)
 
@@ -40,7 +40,19 @@ axross-notepad -F                     # quedarse en el terminal (--foreground); 
 axross-notepad --new-session          # no restaurar la última sesión
 axross-notepad --lang pl              # de, en, pl o es (también AXROSS_LANG=pl)
 axross-notepad --install-desktop-entry   # añadir la entrada del menú de aplicaciones y el icono (opcional)
+axross-notepad --check-update          # ¿hay una versión más nueva? (pregunta a GitHub solo ahora)
+axross-notepad --update                # descargarla, comprobarla e instalarla
 ```
+
+## Versiones y actualizaciones
+
+- **Descargas** (cuando se publique): Linux x86-64 (AppImage, tar.gz, el programa solo; glibc 2.34 o posterior), macOS universal (DMG, tar.gz), Windows x64 (zip, exe). Un solo programa: es su propio ayudante de resaltado.
+- **Firmadas**: las sumas SHA-256 de una versión llevan una firma Ed25519; la versión de macOS no está firmada por Apple ni notarizada.
+- **Las actualizaciones están desactivadas** hasta que elijas otra cosa: Ayuda › Buscar actualizaciones…, o `--check-update` / `--update`. Nunca una versión anterior; el programa antiguo se conserva como `.previous` y vuelve si el nuevo no arranca.
+- **El texto sin guardar** sobrevive a una actualización: al reiniciar se escribe la sesión, se cierra la ventana y se abre la versión nueva con las mismas pestañas.
+- **Salir** (menú, Ctrl+Q) pregunta mientras haya texto sin guardar.
+
+Compilarlo tú mismo o empaquetarlo para una distribución: [PACKAGING.md](PACKAGING.md) (en inglés). Informar de un problema de seguridad: [SECURITY.md](SECURITY.md) (en inglés).
 
 Más: [docs/README-full_es.md](docs/README-full_es.md) (funciones, atajos, archivos, pruebas) y
 [docs/DESIGN.md](docs/DESIGN.md) (arquitectura, dependencias, riesgos; en inglés).

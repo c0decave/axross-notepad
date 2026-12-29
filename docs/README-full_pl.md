@@ -56,10 +56,22 @@ Ta sama lista jest w aplikacji: **F1** lub Pomoc > Skróty klawiszowe. Używane 
 | Ctrl+Shift+R, Ctrl+Shift+P | nagraj makro, odtwórz je (Esc zatrzymuje uruchomienie) |
 | Alt+Down / Alt+Up | następna / poprzednia zmiana w porównaniu |
 | Ctrl+kółko myszy, Ctrl +/-/0 | rozmiar tekstu |
+| Ctrl+Q | zakończ (pyta, dopóki coś jest niezapisane) |
 | F1 | lista skrótów |
+
+## Aktualizacje, kończenie i pliki wydania
+
+- Aktualizacje to ustawienie (Pomoc › Sprawdź aktualizacje…, także w Informacjach): wyłączone (domyślnie: żadnego zapytania do GitHuba), powiadom o nowej, albo pobieraj i wgrywaj samodzielnie. Działają od następnego uruchomienia; nic nie uruchamia się ponownie samo.
+- Wydanie jest przyjmowane tylko, gdy `SHA256SUMS` ma ważny podpis klucza wbudowanego w program, plik zgadza się z sumą, wersja jest nowsza, a nowy program przechodzi `--self-test` (przy tym sam koloruje wiersz kodu).
+- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` wyłącza sprawdzanie w tle. Programy z `cargo install`, zbudowane ze źródeł i pakiety dystrybucji nigdy nie są zastępowane.
+- Przy jednym oknie na użytkownika aktualizacja nie rusza działającego okna: ma ono starą wersję, dopóki go nie zamkniesz. Ponowne uruchomienie najpierw zapisuje sesję, także przy wyłączonym przywracaniu sesji, a nowe okno ją przywraca. Jeśli nowy program zawiedzie przy starcie, stary wraca na miejsce i przywraca tę samą sesję.
+- Zakończenie pyta, dopóki jest niezapisany tekst, zmiana w porównaniu albo trwający zapis, zamiana lub pobieranie. Niezapisany tekst zostaje na następne uruchomienie, chyba że przywracanie sesji jest wyłączone. SIGTERM, SIGINT, „Zakończ” z Docka macOS i wylogowanie nie pytają; niezapisany tekst leży w kopiach zapasowych (zapisywanych około dwa razy na sekundę).
 
 ## Znane ograniczenia
 
+- Programy na macOS nie są podpisane ani notaryzowane: macOS przy pierwszym uruchomieniu prosi o zgodę. Plików nie da się jeszcze otwierać z Findera („Otwórz za pomocą”): otwieraj je z okna lub terminala.
+- AppImage wymaga FUSE; bez niego uruchom go z `--appimage-extract-and-run`.
+- Aktualizacja i pakiety wydania były sprawdzane tylko testami automatycznymi: nie ma jeszcze opublikowanego wydania.
 - Schowek: tylko tekst (bez obrazów i tekstu sformatowanego). Kopiowanie bez zaznaczenia kopiuje cały wiersz, a taki wiersz wkleja się nad wierszem kursora (tylko w tym edytorze: inny program dostaje sam tekst). Wklejanie odrzuca znaki sterujące (NUL, escape, dzwonek ...) i zamienia każde zakończenie wiersza na zakończenie dokumentu. Wklejenie powyżej 1 MiB odbywa się porcjami po kilka milisekund (pisanie czeka, Escape rezygnuje, jedno Cofnij je cofa). Widok ogromnych plików (tylko do odczytu) nie ma zaznaczenia, więc nie można w nim kopiować.
 - Zaznaczenie PRIMARY (X11 i Wayland): zaznaczenie zrobione myszą (przeciąganie, podwójne lub potrójne kliknięcie, do 1 M znaków) jest oferowane innym programom do wklejenia środkowym przyciskiem; środkowe *kliknięcie* tutaj wkleja je w miejscu kliknięcia (środkowe *przeciągnięcie* to nadal zaznaczanie kolumnowe). Zaznaczenie zrobione klawiaturą nie jest oferowane, a Shift+Insert wkleja ze schowka, nie z PRIMARY. W Waylandzie potrzebny jest kompozytor, który pozwala klientowi bez fokusu odczytać zaznaczenie zwykłymi protokołami (smithay-clipboard); nie sprawdzone ręcznie.
 - Tekst, którego wbudowana czcionka nie potrafi narysować (CJK, arabski, hebrajski, pisma indyjskie, emoji), jest rysowany czcionką z systemu, jeśli ją ma (DejaVu, Noto, czcionki systemowe Windows i macOS, ze stałej listy ścieżek); w przeciwnym razie widać prostokąt. Kolorowe emoji nie są rysowane. Tekst metody wprowadzania jest pokazany w ramce pod kursorem, a nie w wierszu.

@@ -192,8 +192,8 @@ or take the previous version.
 
 ### 7a. The highlight helper process (fix round 1)
 
-No grammar runs in the editor process. `hlproc.rs` starts the helper (the same executable with `--highlight-helper`, or the
-`axn-highlight-helper` binary next to it; no helper means plain text) and talks to it over pipes: a job is the text of one document, its
+No grammar runs in the editor process. `hlproc.rs` starts the helper (the same executable with `--highlight-helper`; development
+builds also take an `axn-highlight-helper` binary next to it, which the tests use; no helper means plain text) and talks to it over pipes: a job is the text of one document, its
 edits and the byte ranges the window shows; the answer is spans for those ranges and the fold ranges. One request is in flight at a
 time, so a watchdog (parse deadline 4 s inside the helper, kill after 12 s more) knows what the helper is busy with; a newer text of the
 same document cancels the running parse. A crash (SIGSEGV in a C scanner), a timeout or an out-of-memory only turns that one document

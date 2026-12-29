@@ -56,10 +56,22 @@ La misma lista está en la aplicación: **F1** o Ayuda > Atajos de teclado. Se u
 | Ctrl+Shift+R, Ctrl+Shift+P | grabar una macro, reproducirla (Esc detiene una ejecución) |
 | Alt+Down / Alt+Up | siguiente / anterior cambio en una comparación |
 | Ctrl+rueda, Ctrl +/-/0 | tamaño del texto |
+| Ctrl+Q | salir (pregunta mientras haya algo sin guardar) |
 | F1 | la lista de atajos |
+
+## Actualizaciones, salida y archivos de una versión
+
+- Las actualizaciones son un ajuste (Ayuda › Buscar actualizaciones…, también en Acerca de): desactivadas (por defecto: ninguna petición a GitHub), avisar cuando salga una, o descargar e instalar solas. Tienen efecto en el siguiente inicio; nada se reinicia por sí solo.
+- Una versión solo se acepta si `SHA256SUMS` lleva una firma válida de la clave incluida en el programa, el archivo coincide con su suma, la versión es más nueva y el programa nuevo supera `--self-test` (en él resalta una línea de código por sí mismo).
+- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` detiene las comprobaciones en segundo plano. Las instalaciones de `cargo install`, las compilaciones desde el código y los paquetes de distribución nunca se sustituyen.
+- Con una ventana por usuario, una actualización no toca la ventana abierta: sigue con la versión antigua hasta que la cierres. Al reiniciar se guarda antes la sesión, también con «Restaurar la sesión» desactivado, y la ventana nueva la restaura. Si el programa nuevo falla al arrancar, se devuelve el antiguo, que restaura la misma sesión.
+- Salir pregunta mientras haya texto sin guardar, un cambio en una comparación o un guardado, reemplazo o descarga en marcha. El texto sin guardar se conserva para el próximo inicio salvo que «Restaurar la sesión» esté desactivado. SIGTERM, SIGINT, «Salir» del Dock de macOS y el cierre de sesión no preguntan; el texto sin guardar está en las copias de seguridad (escritas unas dos veces por segundo).
 
 ## Límites conocidos
 
+- Los programas de macOS no están firmados ni notarizados: macOS pide tu permiso en el primer inicio. Todavía no se pueden abrir archivos desde el Finder («Abrir con»): ábrelos desde la ventana o el terminal.
+- El AppImage necesita FUSE; sin él, ejecútalo con `--appimage-extract-and-run`.
+- La actualización y los paquetes solo se han probado con pruebas automáticas: aún no hay ninguna versión publicada.
 - Portapapeles: solo texto (sin imágenes ni texto con formato). Copiar sin selección copia la línea entera, y esa línea se pega encima de la línea del cursor (solo dentro de este editor: otro programa recibe solo el texto). Pegar descarta los caracteres de control (NUL, escape, campana ...) y convierte cada final de línea al del documento. Un pegado de más de 1 MiB se hace en porciones de unos milisegundos (escribir espera, Escape lo abandona, un Deshacer lo revierte). La vista de archivos enormes (solo lectura) no tiene selección, así que no puede copiar.
 - Selección PRIMARY (X11 y Wayland): una selección hecha con el ratón (arrastre, doble o triple clic, hasta 1 M de caracteres) se ofrece a otros programas para pegar con el botón central; un *clic* central aquí la pega donde se hace clic (un *arrastre* central sigue siendo la selección en columna). Una selección hecha con el teclado no se ofrece, y Shift+Insert pega el portapapeles, no PRIMARY. En Wayland hace falta un compositor que deje a un cliente sin foco leer la selección con los protocolos habituales (smithay-clipboard); no probado a mano aquí.
 - El texto que la fuente incorporada no sabe dibujar (CJK, árabe, hebreo, escrituras índicas, emoji) se dibuja con un archivo de fuente del sistema si lo hay (DejaVu, Noto, fuentes del sistema de Windows y macOS, de una lista fija de rutas); si no, aparece un recuadro. Los emoji en color no se dibujan. El texto de un método de entrada se muestra en un recuadro bajo el cursor, no dentro de la línea.

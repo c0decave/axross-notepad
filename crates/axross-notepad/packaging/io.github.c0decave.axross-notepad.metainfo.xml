@@ -83,6 +83,17 @@
     <keyword xml:lang="pl">edytor</keyword>
     <keyword xml:lang="es">editor de texto</keyword>
   </keywords>
+  <releases>
+    <!-- (the date is set when the release is made: docs/RELEASING.md) -->
+    <release version="0.1.0" date="2026-12-29">
+      <description>
+        <p>First release: tabs, syntax highlighting, huge files, find in files, updates you choose.</p>
+        <p xml:lang="de">Erste Version: Tabs, Syntaxhervorhebung, riesige Dateien, Suchen in Dateien, Updates nach deiner Wahl.</p>
+        <p xml:lang="pl">Pierwsze wydanie: karty, kolorowanie składni, ogromne pliki, szukanie w plikach, aktualizacje według twojego wyboru.</p>
+        <p xml:lang="es">Primera versión: pestañas, resaltado de sintaxis, archivos enormes, búsqueda en archivos, actualizaciones a tu elección.</p>
+      </description>
+    </release>
+  </releases>
   <content_rating type="oars-1.1"/>
   <supports>
     <control>pointing</control>

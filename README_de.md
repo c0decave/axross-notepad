@@ -5,7 +5,7 @@
 Ein schöner, schneller Texteditor in Rust: Tabs, Syntaxhervorhebung, riesige Dateien, standardmäßig dunkel.
 Eigener Editorkern (Rope-Puffer, tree-sitter), egui für das Fenster.
 
-> Status: Vorschau (Kernbearbeitung, Suchfunktionen und Profi-Bearbeitung sind gebaut und getestet). Noch nicht veröffentlicht.
+> Status: 0.1.0, noch nicht veröffentlicht. Automatische Tests laufen in der CI unter Linux, Windows und macOS; von Hand ausgeführt wurde nur Linux (auf einem virtuellen Bildschirm). Es wurde noch kein Release wirklich veröffentlicht, heruntergeladen oder aktualisiert.
 
 ![axross-notepad, dunkel, auf Deutsch](docs/screenshots/dark-de.png)
 
@@ -40,7 +40,19 @@ axross-notepad -F                     # im Terminal bleiben (--foreground); --de
 axross-notepad --new-session          # die letzte Sitzung nicht wiederherstellen
 axross-notepad --lang pl              # de, en, pl oder es (auch AXROSS_LANG=pl)
 axross-notepad --install-desktop-entry   # Eintrag im Anwendungsmenü und Symbol anlegen (optional)
+axross-notepad --check-update          # ist eine neuere Version da? (fragt GitHub nur jetzt)
+axross-notepad --update                # holen, prüfen und einspielen
 ```
+
+## Releases und Updates
+
+- **Downloads** (sobald veröffentlicht): Linux x86-64 (AppImage, tar.gz, das Programm allein; glibc 2.34 oder neuer), macOS universal (DMG, tar.gz), Windows x64 (zip, exe). Ein Programm: es ist sein eigener Hervorhebungs-Helfer.
+- **Signiert**: die SHA-256-Summen eines Releases tragen eine Ed25519-Signatur; der macOS-Build ist nicht von Apple signiert oder notarisiert.
+- **Updates sind aus**, bis du es anders wählst: Hilfe › Nach Updates suchen…, oder `--check-update` / `--update`. Nie ein Downgrade; das alte Programm bleibt als `.previous` und kommt zurück, wenn das neue nicht startet.
+- **Ungespeicherter Text** übersteht ein Update: „Jetzt neu starten“ schreibt die Sitzung, schließt und startet dann die neue Version mit denselben Tabs.
+- **Beenden** (Menü, Ctrl+Q) fragt nach, solange es ungespeicherten Text gibt.
+
+Selbst bauen oder für eine Distribution paketieren: [PACKAGING.md](PACKAGING.md) (englisch). Ein Sicherheitsproblem melden: [SECURITY.md](SECURITY.md) (englisch).
 
 Mehr: [docs/README-full_de.md](docs/README-full_de.md) (Funktionen, Tastenkürzel, Dateien, Tests) und
 [docs/DESIGN.md](docs/DESIGN.md) (Architektur, Abhängigkeiten, Risiken; englisch).

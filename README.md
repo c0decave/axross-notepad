@@ -5,7 +5,7 @@
 A pretty, fast text editor in Rust: tabs, syntax highlighting, huge files, dark by default.
 Own editor core (rope buffer, tree-sitter), egui for the window.
 
-> Status: preview (core editing, search power and pro editing are built and tested). Not released yet.
+> Status: 0.1.0, not released yet. Automated tests run on Linux, Windows and macOS in CI; only Linux has been run by hand (on a virtual display). No release has been published, downloaded or updated for real.
 
 ![axross-notepad, dark](docs/screenshots/dark.png)
 
@@ -49,7 +49,19 @@ axross-notepad -F                     # stay in the terminal (--foreground); --d
 axross-notepad --new-session          # do not restore the last session
 axross-notepad --lang pl              # de, en, pl or es (also AXROSS_LANG=pl)
 axross-notepad --install-desktop-entry   # add the application menu entry and icon (opt-in)
+axross-notepad --check-update          # is a newer release out? (asks GitHub only now)
+axross-notepad --update                # fetch, check and install it
 ```
+
+## Releases and updates
+
+- **Downloads** (once released): Linux x86-64 (AppImage, tar.gz, the bare program; glibc 2.34 or later), macOS universal (DMG, tar.gz), Windows x64 (zip, exe). One program: it is its own highlighting helper.
+- **Signed**: the SHA-256 sums of a release carry an Ed25519 signature; the macOS build is not signed by Apple or notarised.
+- **Updates are off** until you choose otherwise: Help › Check for updates…, or `--check-update` / `--update`. Never a downgrade; the old program stays as `.previous`, and it comes back if the new one does not start.
+- **Unsaved text** survives an update: Restart now writes the session, closes, then starts the new version with the same tabs.
+- **Quit** (menu, Ctrl+Q) asks while there is unsaved text.
+
+Building it yourself or packaging it for a distribution: [PACKAGING.md](PACKAGING.md). Reporting a security problem: [SECURITY.md](SECURITY.md).
 
 More: [docs/README-full.md](docs/README-full.md) ([de](docs/README-full_de.md), [pl](docs/README-full_pl.md), [es](docs/README-full_es.md)) (features, shortcuts, files, tests) and
 [docs/DESIGN.md](docs/DESIGN.md) (architecture, dependencies, risks).

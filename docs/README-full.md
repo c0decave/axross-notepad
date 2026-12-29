@@ -57,10 +57,22 @@ The same list is in the app: **F1** or Help > Keyboard shortcuts. Notepad++'s ke
 | Ctrl+Shift+R, Ctrl+Shift+P | record a macro, play it back (Esc stops a run) |
 | Alt+Down / Alt+Up | next / previous change in a comparison |
 | Ctrl+wheel, Ctrl +/-/0 | text size |
+| Ctrl+Q | quit (asks while something is unsaved) |
 | F1 | the shortcut list |
+
+## Updates, quitting and release files
+
+- Updates are a setting (Help › Check for updates…, also in About): off (the default: no request to GitHub), say when one is out, or download and install by themselves. They take effect at the next start; nothing restarts on its own.
+- A release is taken only if `SHA256SUMS` carries a valid signature of the key built into the program, the file matches its sum, the version is newer, and the new program passes `--self-test` (which highlights a line of code with itself).
+- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` stops the background checks. `cargo install` builds, builds from a source tree and distribution packages are never replaced.
+- With one window per user, an update leaves the running window alone: it keeps the old version until closed. Restart now saves the session first, also with "Restore the session" off, and the new window restores it. If the new program fails at its start, the old one is put back and restores the same session.
+- Quitting asks while there is unsaved text, a change in a comparison, a running save, replace or download. Unsaved text is kept for the next start unless "Restore the session" is off. SIGTERM, SIGINT, the macOS Dock's Quit and a logout do not ask; the unsaved text is in the backups (written about twice a second).
 
 ## Known limits
 
+- The macOS programs are not signed or notarised: macOS asks you to allow them on first start. Files cannot yet be opened from Finder ("Open with"): open them from the window or the terminal.
+- The AppImage needs FUSE; without it run it with `--appimage-extract-and-run`.
+- The update and the release packages have only been tested by automated tests: there is no published release yet.
 - Clipboard: text only (no images or rich text). Copy without a selection copies the whole line, and such a line pastes above the caret's line (inside this editor only: another program just gets the text). Paste drops control characters (NUL, escape, bell...) and turns every line ending into the document's. A paste above 1 MiB goes in slices of a few milliseconds (typing waits, Escape gives it up, one Undo takes it back). The huge-file viewer (read-only) has no selection, so it cannot copy.
 - PRIMARY selection (X11 and Wayland): a selection made with the mouse (drag, double or triple click, up to 1 M characters) is offered for middle-click paste in other programs; a middle *click* here pastes it at the click (a middle *drag* is still the column selection). A selection made with the keyboard is not offered, and Shift+Insert pastes the clipboard, not PRIMARY. On Wayland it needs a compositor that lets a client without focus read the selection through the usual protocols (smithay-clipboard); not run by hand here.
 - Text that the built-in font cannot draw (CJK, Arabic, Hebrew, Indic scripts, emoji) is drawn with a font file of the system if one has it (DejaVu, Noto, Windows and macOS system fonts, from a fixed list of paths); otherwise it shows as a box. Colour emoji are not drawn. The text of an input method is shown in a box under the caret, not inside the line.

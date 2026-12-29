@@ -5,7 +5,7 @@
 Piękny, szybki edytor tekstu w Rust: karty, kolorowanie składni, ogromne pliki, domyślnie ciemny.
 Własny rdzeń edytora (bufor typu rope, tree-sitter), egui do okna.
 
-> Stan: wersja podglądowa (podstawowa edycja, wyszukiwanie i zaawansowana edycja są zbudowane i przetestowane). Jeszcze nie wydana.
+> Stan: 0.1.0, jeszcze nie wydana. Testy automatyczne działają w CI na Linuksie, Windows i macOS; ręcznie uruchamiany był tylko Linux (na wirtualnym ekranie). Żadne wydanie nie zostało jeszcze naprawdę opublikowane, pobrane ani zaktualizowane.
 
 ![axross-notepad, ciemny, po polsku](docs/screenshots/dark-pl.png)
 
@@ -40,7 +40,19 @@ axross-notepad -F                     # zostań w terminalu (--foreground); --de
 axross-notepad --new-session          # nie przywracaj ostatniej sesji
 axross-notepad --lang pl              # de, en, pl lub es (także AXROSS_LANG=pl)
 axross-notepad --install-desktop-entry   # dodaj wpis w menu aplikacji i ikonę (opcjonalnie)
+axross-notepad --check-update          # czy jest nowsza wersja? (pyta GitHub tylko teraz)
+axross-notepad --update                # pobierz, sprawdź i wgraj
 ```
+
+## Wydania i aktualizacje
+
+- **Pliki do pobrania** (po wydaniu): Linux x86-64 (AppImage, tar.gz, sam program; glibc 2.34 lub nowsze), macOS universal (DMG, tar.gz), Windows x64 (zip, exe). Jeden program: sam jest swoim pomocnikiem kolorowania.
+- **Podpisane**: sumy SHA-256 wydania mają podpis Ed25519; wersja na macOS nie jest podpisana przez Apple ani notaryzowana.
+- **Aktualizacje są wyłączone**, dopóki nie zdecydujesz inaczej: Pomoc › Sprawdź aktualizacje…, albo `--check-update` / `--update`. Nigdy wersja starsza; stary program zostaje jako `.previous` i wraca, jeśli nowy nie wystartuje.
+- **Niezapisany tekst** przetrwa aktualizację: ponowne uruchomienie zapisuje sesję, zamyka okno i otwiera nową wersję z tymi samymi kartami.
+- **Zakończ** (menu, Ctrl+Q) pyta, dopóki jest niezapisany tekst.
+
+Samodzielne budowanie lub pakowanie dla dystrybucji: [PACKAGING.md](PACKAGING.md) (po angielsku). Zgłaszanie problemów z bezpieczeństwem: [SECURITY.md](SECURITY.md) (po angielsku).
 
 Więcej: [docs/README-full_pl.md](docs/README-full_pl.md) (funkcje, skróty, pliki, testy) i
 [docs/DESIGN.md](docs/DESIGN.md) (architektura, zależności, ryzyka; po angielsku).
