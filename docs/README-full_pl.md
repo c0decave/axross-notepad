@@ -65,7 +65,7 @@ Ta sama lista jest w aplikacji: **F1** lub Pomoc > Skróty klawiszowe. Używane 
 - Wydanie jest przyjmowane tylko, gdy `SHA256SUMS` ma ważny podpis klucza wbudowanego w program, plik zgadza się z sumą, wersja jest nowsza, a nowy program przechodzi `--self-test` (przy tym sam koloruje wiersz kodu).
 - `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` wyłącza sprawdzanie w tle. Programy z `cargo install`, zbudowane ze źródeł i pakiety dystrybucji nigdy nie są zastępowane.
 - Przy jednym oknie na użytkownika aktualizacja nie rusza działającego okna: ma ono starą wersję, dopóki go nie zamkniesz. Ponowne uruchomienie najpierw zapisuje sesję, także przy wyłączonym przywracaniu sesji, a nowe okno ją przywraca. Jeśli nowy program zawiedzie przy starcie, stary wraca na miejsce i przywraca tę samą sesję.
-- Zakończenie pyta, dopóki jest niezapisany tekst, zmiana w porównaniu albo trwający zapis, zamiana lub pobieranie. Niezapisany tekst zostaje na następne uruchomienie, chyba że przywracanie sesji jest wyłączone. SIGTERM, SIGINT, „Zakończ” z Docka macOS i wylogowanie nie pytają; niezapisany tekst leży w kopiach zapasowych (zapisywanych około dwa razy na sekundę).
+- Zakończenie pyta, dopóki jest niezapisany tekst, zmiana w porównaniu albo trwający zapis, zamiana lub pobieranie. Niezapisany tekst zostaje na następne uruchomienie, chyba że przywracanie sesji jest wyłączone. SIGTERM, SIGINT, „Zakończ” z Docka macOS i wylogowanie nie pytają; niezapisany tekst leży w kopiach zapasowych (zapisywanych około dwa razy na sekundę). Gdy jest wyłączona, niezapisany tekst pozostawiony bez tego pytania (sygnał, wylogowanie, awaria) jest proponowany przy następnym uruchomieniu; „Zakończ bez zapisywania” go odrzuca.
 
 ## Znane ograniczenia
 

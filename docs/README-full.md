@@ -66,7 +66,7 @@ The same list is in the app: **F1** or Help > Keyboard shortcuts. Notepad++'s ke
 - A release is taken only if `SHA256SUMS` carries a valid signature of the key built into the program, the file matches its sum, the version is newer, and the new program passes `--self-test` (which highlights a line of code with itself).
 - `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` stops the background checks. `cargo install` builds, builds from a source tree and distribution packages are never replaced.
 - With one window per user, an update leaves the running window alone: it keeps the old version until closed. Restart now saves the session first, also with "Restore the session" off, and the new window restores it. If the new program fails at its start, the old one is put back and restores the same session.
-- Quitting asks while there is unsaved text, a change in a comparison, a running save, replace or download. Unsaved text is kept for the next start unless "Restore the session" is off. SIGTERM, SIGINT, the macOS Dock's Quit and a logout do not ask; the unsaved text is in the backups (written about twice a second).
+- Quitting asks while there is unsaved text, a change in a comparison, a running save, replace or download. Unsaved text is kept for the next start unless "Restore the session" is off. SIGTERM, SIGINT, the macOS Dock's Quit and a logout do not ask; the unsaved text is in the backups (written about twice a second). With it off, unsaved text left behind without that question (a signal, a logout, a crash) is offered at the next start; "Quit without saving" discards it.
 
 ## Known limits
 

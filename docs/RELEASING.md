@@ -19,8 +19,8 @@ key, pinned for 0.1.0. Its private half is held offline by the maintainer. `scri
    python3 -I scripts/sign_release.py pubkey --key PATH/axross-notepad-signing.pem
    ```
 
-2. Put the printed Rust bytes into `UPDATE_PUBLIC_KEY`, the base64 into `release.toml` (`[keys] field_keys`); correct
-   the two doc comments that say "placeholder" and this section. Back the private key up offline.
+2. Put the printed Rust bytes into `UPDATE_PUBLIC_KEY`, the base64 into `release.toml` (`[keys] field_keys`). Back the
+   private key up offline.
 3. Rotating: pin the new key beside the old one in `TRUSTED_KEYS` and `field_keys`, release still signed with the old
    one, sign with the new one from the release after. A leaked key: say so in the notes and tell users to update by
    hand.
