@@ -307,12 +307,10 @@ fn unsaved_changes_to_a_large_file_come_back() {
 #[cfg(unix)]
 #[test]
 fn a_new_version_that_fails_at_its_start_is_replaced_by_the_old_one() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("app-restart-fails");
     let script = |name: &str, body: &str| {
         let p = dir.join(name);
-        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        axross_notepad_update::testing::write_script(&p, body);
         p
     };
     let said = dir.join("said");
@@ -409,12 +407,10 @@ fn the_sweep_leaves_the_program_an_update_just_replaced() {
 #[cfg(unix)]
 #[test]
 fn restart_now_after_another_update_starts_that_one() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("app-restart-changed");
     let script = |name: &str, body: &str| {
         let p = dir.join(name);
-        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        axross_notepad_update::testing::write_script(&p, body);
         p
     };
     let said = dir.join("said");

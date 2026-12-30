@@ -380,8 +380,7 @@ fn the_self_test_runs_the_new_program() {
     let dir = Scratch::new("update-selftest-run");
     let script = |name: &str, body: &str| {
         let path = dir.join(name);
-        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&path, body);
         path
     };
     let v = Version(99, 0, 0);
@@ -403,11 +402,9 @@ fn the_self_test_runs_the_new_program() {
 #[cfg(unix)]
 #[test]
 fn a_new_program_that_ends_at_its_start_is_rolled_back() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("update-rollback");
     let target = dir.join("axross-notepad");
-    fs::write(&target, "#!/bin/sh\nexit 3\n").unwrap();
-    fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+    write_script(&target, "exit 3");
     let previous = previous_of(&target);
     fs::write(&previous, b"the old axross-notepad").unwrap();
     let installed = Installed {
@@ -424,8 +421,7 @@ fn a_new_program_that_ends_at_its_start_is_rolled_back() {
     assert!(!previous.exists());
     // one that still runs after the wait has started
     let slow = dir.join("slow");
-    fs::write(&slow, "#!/bin/sh\nsleep 3\n").unwrap();
-    fs::set_permissions(&slow, fs::Permissions::from_mode(0o755)).unwrap();
+    write_script(&slow, "sleep 3");
     let short = std::time::Duration::from_millis(500);
     assert_eq!(restart(&slow, &sha256_of(&slow).unwrap(), short, &[]), Ok(()));
 }
@@ -786,8 +782,7 @@ fn a_new_program_that_hands_over_is_not_rolled_back() {
     use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("update-hand-over");
     let program = dir.join("axross-notepad");
-    fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    write_script(&program, "exit 0");
     let sha = sha256_of(&program).unwrap();
     assert_eq!(restart(&program, &sha, Duration::from_secs(5), &[]), Ok(()));
 }
@@ -862,13 +857,11 @@ fn the_distribution_marker_is_the_documented_one() {
 #[cfg(unix)]
 #[test]
 fn the_self_test_wants_a_good_exit_and_a_clean_environment() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("update-selftest-exit");
     let v = Version(99, 0, 0);
     let script = |name: &str, body: String| {
         let path = dir.join(name);
-        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        write_script(&path, &body);
         path
     };
     let answer = self_test_answer(v);
