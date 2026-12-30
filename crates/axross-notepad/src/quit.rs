@@ -9,6 +9,8 @@ use std::sync::{Arc, Mutex};
 use axross_notepad_update::Installed;
 use egui::{Key, RichText};
 
+use axross_notepad_core::session::Release;
+
 use crate::app::App;
 use crate::bg::Bg;
 use crate::tab::Body;
@@ -39,6 +41,8 @@ pub type RestartSlot = Arc<Mutex<Option<Installed>>>;
 pub struct QuitState {
     /// The question is shown.
     pub asking: bool,
+    /// "Save all" was answered: the quit goes on once everything is saved.
+    then_go: bool,
     /// The answer was given: the next close goes through.
     pub allow: bool,
     /// The question is about *Restart now*: the program to start afterwards.
@@ -72,23 +76,15 @@ impl App {
     pub fn pending(&self) -> Pending {
         let mut p = Pending::default();
         for t in &self.tabs {
+            // (also a tab still loading: a reload, or the stored text of the run before)
+            if t.unsaved() {
+                p.unsaved.push(t.title.clone());
+                p.saveable += usize::from(t.path.is_some() && matches!(t.body, Body::Text(_)));
+            }
             match &t.body {
-                Body::Text(x) => {
-                    let unsaved = x.doc.is_dirty() || t.path.is_none() && x.doc.len_chars() > 0;
-                    if unsaved {
-                        p.unsaved.push(t.title.clone());
-                        p.saveable += usize::from(t.path.is_some());
-                    }
-                    p.busy |= x.save.is_some() || x.queued_save.is_some() || x.doc.slicing();
-                }
-                // (still loading a restored tab: its unsaved text is in the backups)
-                Body::Loading(l) => {
-                    if l.restore.as_ref().is_some_and(|r| r.dirty) {
-                        p.unsaved.push(t.title.clone());
-                    }
-                }
+                Body::Text(x) => p.busy |= x.save.is_some() || x.queued_save.is_some() || x.doc.slicing(),
                 Body::Diff(d) => p.compare |= d.left.doc.is_dirty() || d.right.doc.is_dirty(),
-                Body::Large(_) | Body::Failed(_) => {}
+                Body::Loading(_) | Body::Large(_) | Body::Failed(_) => {}
             }
         }
         p.busy |= !self.edit_jobs.is_empty()
@@ -151,8 +147,17 @@ impl App {
     /// The close after a yes: the session is written and looked at first (on a thread: a disk that
     /// hangs does not freeze the window), so that "kept" is true. A failure is said and the window
     /// stays (asked again, the user may still go).
-    fn finish_quit(&mut self) {
+    pub(crate) fn finish_quit(&mut self) {
         let restart = self.quit.restart.is_some();
+        // (the user was told the text is not kept and went on: it is discarded, so the next start
+        // does not offer it)
+        if self.quit.asking && !restart && !self.keeps_text() {
+            for t in &self.tabs {
+                if t.unsaved() {
+                    self.store.release_backup(t.id, Release::Discarded);
+                }
+            }
+        }
         let keeps = restart || !self.pending().unsaved.is_empty() && self.keeps_text();
         self.quit.asking = false;
         if !keeps || self.quit.write_error.is_some() {
@@ -223,8 +228,9 @@ impl App {
             return;
         }
         let restart = self.quit.restart.is_some();
-        // (nothing is at stake any more - saved, the replace over - while the question stood)
-        if !self.must_ask(restart) && self.quit.write_error.is_none() {
+        // (everything is saved after "Save all": the quit asked for goes on. A question whose reason
+        // ended by itself waits for its answer)
+        if self.quit.then_go && !self.must_ask(restart) && self.quit.write_error.is_none() {
             self.finish_quit();
             return;
         }
@@ -295,6 +301,7 @@ impl App {
         match answer {
             Some(Answer::Go) => self.finish_quit(),
             Some(Answer::SaveAll) => {
+                self.quit.then_go = true;
                 let dirty: Vec<usize> = (0..self.tabs.len())
                     .filter(|&i| {
                         self.tabs[i].path.is_some() && matches!(&self.tabs[i].body, Body::Text(x) if x.doc.is_dirty())

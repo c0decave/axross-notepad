@@ -30,6 +30,27 @@ pub struct Tab {
     pub jump: Option<(usize, usize, usize)>,
 }
 
+impl Tab {
+    /// The text this tab holds in memory: also while it is read again (a reload).
+    pub fn held_text(&self) -> Option<&TextTab> {
+        match &self.body {
+            Body::Text(x) => Some(x),
+            Body::Loading(l) => l.previous.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Whether the tab has text that is in no file (changed, or never saved) - also a tab that is
+    /// still loading the stored text of the run before.
+    pub fn unsaved(&self) -> bool {
+        match (self.held_text(), &self.body) {
+            (Some(x), _) => x.unsaved(self.path.as_deref()),
+            (None, Body::Loading(l)) => l.restore.as_ref().is_some_and(|r| r.dirty),
+            _ => false,
+        }
+    }
+}
+
 #[allow(clippy::large_enum_variant)] // (one per tab; a box would only add a hop)
 pub enum Body {
     Loading(Loading),
@@ -47,6 +68,9 @@ pub struct Loading {
     /// A fresh open: a folder starts a new tab there. False for a reload or a file of the
     /// session, where a folder in the file's place is an error.
     pub start_here: bool,
+    /// A reload: the text shown until now. It stays the tab's text until the new one is there, and
+    /// comes back when the read fails or is cancelled.
+    pub previous: Option<Box<TextTab>>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -234,6 +258,11 @@ impl TextTab {
 
     pub fn lang(&self) -> Option<Lang> {
         self.hl.lang()
+    }
+
+    /// Whether this text is in no file: changed, or typed into a tab that was never saved.
+    pub fn unsaved(&self, path: Option<&Path>) -> bool {
+        self.doc.is_dirty() || path.is_none() && self.doc.len_chars() > 0
     }
 
     /// Keep the fold ranges current: a worker computes them from the tree (or by indentation)
@@ -482,7 +511,7 @@ pub fn start_load(
         let l = fs.load(&canon, force, &pr)?;
         Ok(Opened { path: canon, kind: OpenedKind::Text(Box::new(l)) })
     });
-    Loading { progress, job, restore, start_here: false }
+    Loading { progress, job, restore, start_here: false, previous: None }
 }
 
 impl Drop for Loading {

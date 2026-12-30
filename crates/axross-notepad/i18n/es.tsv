@@ -152,6 +152,8 @@ dialog.unsaved.title	Cambios sin guardar
 dialog.unsaved.body	¿Guardar los cambios de «{title}»?
 button.save	Guardar
 button.dont_save	No guardar
+dialog.reload.body	¿Recargar «{title}» y perder tus cambios sin guardar?
+dialog.reload.discard	Recargar y descartar
 dialog.shortcuts.title	Atajos de teclado
 dialog.macro_run.title	Ejecutar la macro
 dialog.macro_run.times	Número de repeticiones
@@ -232,6 +234,7 @@ notice.save_changed	No se guardó: el archivo cambió en el disco desde que lo a
 notice.save_read_only	No se guardó: el archivo es de solo lectura.
 notice.save_failed	No se guardó: {detail}
 notice.restore_failed	No se pudo leer el archivo ({detail}). Este es tu texto sin guardar; al guardar se escribe sobre el archivo.
+toast.backup_failed	No se pudo guardar una copia de tu texto sin guardar ({reason}). Lo intento de nuevo - guarda tus archivos por si acaso.
 loading.opening	Abriendo {title}
 error.open_title	No se pudo abrir este archivo
 banner.large	Archivo grande, vista de solo lectura - {size}
@@ -412,6 +415,7 @@ hl.cannot_read	el resaltador de sintaxis no puede leer este archivo
 hl.unavailable	el resaltado de sintaxis no está disponible
 hl.stopped	el resaltador se detuvo
 error.no_reader	no se pudo abrir el archivo (no hay un hilo para leerlo)
+error.read_back	lo escrito no se lee como se escribió
 # updates and quitting
 menu.help.updates	Buscar actualizaciones…
 cli.help.check_update	preguntar a GitHub si hay una versión más nueva (nunca por sí solo)

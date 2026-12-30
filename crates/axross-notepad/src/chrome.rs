@@ -59,7 +59,7 @@ pub fn menu_bar(app: &mut App, ui: &mut Ui) {
                         .clicked()
                     {
                         let i = app.active;
-                        app.reload(i, None);
+                        app.request_reload(i, None);
                         ui.close();
                     }
                     ui.separator();
@@ -464,7 +464,7 @@ pub fn tab_strip(app: &mut App, ui: &mut Ui) {
                         ui.spacing_mut().item_spacing.x = 2.0;
                         for (i, t) in app.tabs.iter().enumerate() {
                             let dirty = match &t.body {
-                                Body::Text(x) => x.doc.is_dirty(),
+                                Body::Text(_) | Body::Loading(_) => t.unsaved(),
                                 Body::Diff(d) => d.left.doc.is_dirty() || d.right.doc.is_dirty(),
                                 _ => false,
                             };
@@ -751,7 +751,7 @@ pub fn status_bar(app: &mut App, ui: &mut Ui) {
     }
     if let Some(e) = reopen {
         let i = app.active;
-        app.reload(i, Some(e));
+        app.request_reload(i, Some(e));
     }
 }
 
@@ -1009,6 +1009,42 @@ pub fn modals(app: &mut App, ui: &mut Ui) {
                         }
                     });
                 });
+        }
+        Modal::ConfirmReload(id, force) => {
+            let (id, force) = (*id, *force);
+            let title = app.tabs.iter().find(|t| t.id == id).map(|t| t.title.clone()).unwrap_or_default();
+            let mut act = None;
+            egui::Window::new(t!("dialog.unsaved.title"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(&ctx, |ui| {
+                    ui.label(t!("dialog.reload.body", title = title.as_str()));
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(t!("dialog.reload.discard")).color(p.accent_ink))
+                                    .fill(p.bad)
+                                    .min_size(vec2(130.0, 30.0)),
+                            )
+                            .clicked()
+                        {
+                            act = Some(true);
+                        }
+                        if ui.add(egui::Button::new(t!("button.cancel")).min_size(vec2(90.0, 30.0))).clicked()
+                            || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        {
+                            act = Some(false);
+                        }
+                    });
+                });
+            if let Some(discard) = act {
+                keep = None;
+                if discard && let Some(i) = app.tabs.iter().position(|t| t.id == id) {
+                    app.reload(i, force);
+                }
+            }
         }
         Modal::Shortcuts => {
             let mut open = true;

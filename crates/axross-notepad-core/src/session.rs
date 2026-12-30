@@ -31,6 +31,10 @@ pub struct TabState {
     /// The text differs from the file (or the buffer was never saved): `backup` holds it.
     pub dirty: bool,
     pub stamp: Option<Stamp>,
+    /// Hash of the bytes the file had when the text was made from it (with `stamp`: a save knows
+    /// whether the file is still that one).
+    #[serde(default)]
+    pub hash: u64,
     pub pinned: bool,
     /// Bookmarked lines (0-based).
     #[serde(default)]
@@ -122,12 +126,24 @@ pub fn saved_language() -> Option<String> {
     Some(s.language).filter(|l| l != "auto" && !l.is_empty())
 }
 
+/// Why a stored unsaved text may go - **the rule for all of them**: stored unsaved text (`backups/`)
+/// is deleted only after the user chose to discard it, or after it was written to the file and read
+/// back. Nothing else deletes it: not a tab that is closed while it still loads, not a load that
+/// failed or was cancelled, not a session that no longer names it (the next start offers it again),
+/// not a clean-up. [`Store::release_backup`] is the only way a backup goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Release {
+    /// The user chose to discard the text (it is not written again either).
+    Discarded,
+    /// The text is in the file (read from it, or written and read back).
+    InFile,
+}
+
 pub struct Store {
     pub dir: PathBuf,
     pub config: PathBuf,
-    /// Ids of the backups this process wrote or read back: the only ones its cleanup may delete
-    /// (a backup of another process, or one nobody offered yet, is never touched).
-    owned: std::sync::Mutex<std::collections::HashSet<u64>>,
+    /// Ids whose text the user discarded: a write still under way does not bring it back.
+    discarded: std::sync::Mutex<std::collections::HashSet<u64>>,
     /// Held while this is a separate session's folder: tells the others it is alive.
     _alive: Option<fs::File>,
 }
@@ -249,7 +265,7 @@ impl Store {
     }
 
     pub fn with_dirs(dir: PathBuf, config: PathBuf) -> Store {
-        Store { dir, config, owned: Default::default(), _alive: None }
+        Store { dir, config, discarded: Default::default(), _alive: None }
     }
 
     /// The store of a process that runs beside another editor (see `instance`): its own folder for the
@@ -323,18 +339,10 @@ impl Store {
         v
     }
 
-    /// Remove this (separate session's) folder with everything in it.
+    /// Remove this (separate session's) folder with everything in it: only once every text in it has
+    /// been written to the backups of the session that took them over.
     pub fn discard(self) {
         let _ = fs::remove_dir_all(&self.dir);
-    }
-
-    /// These backups belong to this process now (a restored session's tabs).
-    pub fn adopt(&self, ids: &[u64]) {
-        self.owned.lock().unwrap_or_else(|e| e.into_inner()).extend(ids.iter().copied());
-    }
-
-    fn own(&self, id: u64) {
-        self.owned.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
     }
 
     fn backups(&self) -> PathBuf {
@@ -451,49 +459,63 @@ impl Store {
         Self::write_atomic(&self.config.join("macros.json"), |w| w.write_all(&json))
     }
 
+    fn backup(&self, id: u64) -> PathBuf {
+        self.backups().join(format!("{id}.txt"))
+    }
+
+    fn is_discarded(&self, id: u64) -> bool {
+        self.discarded.lock().unwrap_or_else(|e| e.into_inner()).contains(&id)
+    }
+
     pub fn write_backup(&self, id: u64, rope: &Rope) -> io::Result<()> {
-        self.own(id);
-        Self::write_atomic(&self.backups().join(format!("{id}.txt")), |w| {
+        if self.is_discarded(id) {
+            return Ok(());
+        }
+        Self::write_atomic(&self.backup(id), |w| {
             for c in rope.chunks() {
                 w.write_all(c.as_bytes())?;
             }
             Ok(())
-        })
+        })?;
+        // (discarded while it was written)
+        if self.is_discarded(id) {
+            let _ = fs::remove_file(self.backup(id));
+        }
+        Ok(())
     }
 
     pub fn read_backup(&self, id: u64) -> Option<Rope> {
-        let f = fs::File::open(self.backups().join(format!("{id}.txt"))).ok()?;
-        self.own(id);
+        let f = fs::File::open(self.backup(id)).ok()?;
         Rope::from_reader(io::BufReader::new(f)).ok()
     }
 
-    pub fn remove_backup(&self, id: u64) {
-        let _ = fs::remove_file(self.backups().join(format!("{id}.txt")));
+    /// Whether there is a stored text for `id` (readable or not).
+    pub fn has_backup(&self, id: u64) -> bool {
+        fs::symlink_metadata(self.backup(id)).is_ok()
     }
 
-    /// Delete the backups of tabs that no longer exist: only ones this process wrote or read
-    /// back, and temporary files left by a crash once they are a day old.
-    pub fn gc_backups(&self, keep: &[u64]) {
+    /// The only deletion of a stored unsaved text: see [`Release`] for the rule.
+    pub fn release_backup(&self, id: u64, why: Release) {
+        if why == Release::Discarded {
+            self.discarded.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
+        }
+        let _ = fs::remove_file(self.backup(id));
+    }
+
+    /// Temporary files left by a crash, once they are a day old (never a stored text).
+    pub fn sweep_temporaries(&self) {
         let Ok(rd) = fs::read_dir(self.backups()) else { return };
-        let owned = self.owned.lock().unwrap_or_else(|e| e.into_inner()).clone();
         for e in rd.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if name.contains(".tmp") {
-                let old = e
-                    .metadata()
-                    .and_then(|m| m.modified())
-                    .ok()
-                    .and_then(|t| t.elapsed().ok())
-                    .is_some_and(|age| age > Duration::from_secs(24 * 3600));
-                if old {
-                    let _ = fs::remove_file(e.path());
-                }
+            if !e.file_name().to_string_lossy().contains(".tmp") {
                 continue;
             }
-            if let Some(i) = name.strip_suffix(".txt").and_then(|n| n.parse::<u64>().ok())
-                && owned.contains(&i)
-                && !keep.contains(&i)
-            {
+            let old = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age > Duration::from_secs(24 * 3600));
+            if old {
                 let _ = fs::remove_file(e.path());
             }
         }
@@ -527,6 +549,7 @@ mod tests {
                 eol: Some(LineEnding::CrLf),
                 dirty: true,
                 stamp: Some(Stamp { mtime_ns: 5, len: 9 }),
+                hash: 3,
                 pinned: false,
                 bookmarks: vec![2, 40],
                 marks: vec![(1, 4)],
@@ -550,8 +573,8 @@ mod tests {
         st.save_macros(std::slice::from_ref(&m)).unwrap();
         assert_eq!(st.load_macros(), vec![m]);
         st.write_backup(9, &Rope::from_str("old")).unwrap();
-        st.gc_backups(&[7]);
-        assert!(st.read_backup(9).is_none() && st.read_backup(7).is_some());
+        st.release_backup(9, Release::InFile);
+        assert!(!st.has_backup(9) && st.read_backup(7).is_some());
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -581,28 +604,27 @@ mod tests {
     }
 
     #[test]
-    fn two_stores_on_one_dir_never_delete_each_others_backups() {
-        // review N2: closing a tab in B used to take A's only copy
-        let a = store("two");
-        let b = Store::with_dirs(a.dir.clone(), a.config.clone());
-        a.write_backup(1, &Rope::from_str("A's text")).unwrap();
-        b.write_backup(2, &Rope::from_str("B's text")).unwrap();
-        b.gc_backups(&[]);
-        assert!(a.read_backup(1).is_some(), "B's cleanup left A's backup");
-        assert!(b.read_backup(2).is_none());
-        // a leftover of an older run is offered, not deleted
-        a.gc_backups(&[]);
-        assert!(a.read_backup(1).is_none());
-        let c = Store::with_dirs(a.dir.clone(), a.config.clone());
-        a.write_backup(5, &Rope::from_str("x")).unwrap();
-        c.gc_backups(&[]);
-        assert_eq!(c.orphan_backups(&[]), vec![5]);
+    fn a_stored_text_goes_only_by_release_and_a_discarded_one_is_not_written_again() {
+        let a = store("release");
+        a.write_backup(1, &Rope::from_str("one")).unwrap();
+        a.write_backup(2, &Rope::from_str("two")).unwrap();
+        a.sweep_temporaries();
+        assert!(a.has_backup(1) && a.has_backup(2));
+        // in the file: it goes, and a later edit is stored again
+        a.release_backup(1, Release::InFile);
+        assert!(!a.has_backup(1));
+        a.write_backup(1, &Rope::from_str("edited")).unwrap();
+        assert_eq!(a.read_backup(1).unwrap().to_string(), "edited");
+        // discarded: a write that was still under way does not bring it back
+        a.release_backup(2, Release::Discarded);
+        a.write_backup(2, &Rope::from_str("two")).unwrap();
+        assert!(!a.has_backup(2));
         // the separate store has a folder of its own
         let s = a.separate();
         assert_ne!(s.dir, a.dir);
-        s.write_backup(5, &Rope::from_str("y")).unwrap();
-        s.gc_backups(&[]);
-        assert_eq!(a.read_backup(5).unwrap().to_string(), "x");
+        s.write_backup(1, &Rope::from_str("y")).unwrap();
+        s.release_backup(1, Release::InFile);
+        assert_eq!(a.read_backup(1).unwrap().to_string(), "edited");
         let _ = fs::remove_dir_all(a.dir.parent().unwrap());
     }
 

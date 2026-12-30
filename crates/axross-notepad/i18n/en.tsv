@@ -152,6 +152,8 @@ dialog.unsaved.title	Unsaved changes
 dialog.unsaved.body	Save the changes to “{title}”?
 button.save	Save
 button.dont_save	Don't save
+dialog.reload.body	Reload “{title}” and lose your unsaved changes?
+dialog.reload.discard	Reload and discard
 dialog.shortcuts.title	Keyboard shortcuts
 dialog.macro_run.title	Run the macro
 dialog.macro_run.times	Number of runs
@@ -232,6 +234,7 @@ notice.save_changed	Not saved: the file changed on disk since you opened it (ano
 notice.save_read_only	Not saved: the file is read-only.
 notice.save_failed	Not saved: {detail}
 notice.restore_failed	The file could not be read ({detail}). This is your unsaved text; saving writes it over the file.
+toast.backup_failed	Your unsaved text could not be backed up ({reason}). Trying again - save your files to be safe.
 loading.opening	Opening {title}
 error.open_title	This file could not be opened
 banner.large	Large file, read-only view - {size}
@@ -412,6 +415,7 @@ hl.cannot_read	the syntax highlighter cannot read this file
 hl.unavailable	syntax highlighting is not available
 hl.stopped	the highlighter stopped
 error.no_reader	the file could not be opened (no thread to read it)
+error.read_back	what was written does not read back as it was written
 # updates and quitting
 menu.help.updates	Check for updates…
 cli.help.check_update	ask GitHub whether a newer release is out (never by itself)

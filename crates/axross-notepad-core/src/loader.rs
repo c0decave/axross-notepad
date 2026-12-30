@@ -303,6 +303,8 @@ pub enum UserError {
     Unencodable(char, &'static str),
     /// No thread could be started to read the file.
     NoReader,
+    /// What was written does not read back as it was written.
+    ReadBack,
 }
 impl std::fmt::Display for UserError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -312,6 +314,7 @@ impl std::fmt::Display for UserError {
             UserError::NotValid(e) => write!(f, "not valid {e}"),
             UserError::Unencodable(c, e) => write!(f, "the character {c:?} cannot be saved as {e}"),
             UserError::NoReader => f.write_str("the file could not be opened (no thread to read it)"),
+            UserError::ReadBack => f.write_str("the file does not read back as written"),
         }
     }
 }
@@ -430,6 +433,7 @@ type TestHook = Box<dyn Fn(&Path)>;
 #[cfg(test)]
 thread_local! {
     static TEST_BEFORE_REPLACE: std::cell::RefCell<Option<TestHook>> = const { std::cell::RefCell::new(None) };
+    static TEST_BEFORE_READ_BACK: std::cell::RefCell<Option<TestHook>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Create the temporary file: new (never follows a planted link), with the mode of the file it
@@ -570,7 +574,20 @@ pub fn save_checked(
     progress: &Progress,
     opts: SaveOpts,
 ) -> io::Result<Saved> {
-    let r = save_checked_inner(rope, path, enc, eol, progress, opts);
+    let r = save_checked_inner(rope, path, enc, eol, progress, opts).and_then(|saved| {
+        // (only what reads back counts as saved: the stored copy of unsaved text goes after it)
+        let target = resolve_target(path);
+        #[cfg(test)]
+        TEST_BEFORE_READ_BACK.with(|h| {
+            if let Some(f) = h.borrow().as_ref() {
+                f(&target);
+            }
+        });
+        if hash_file(&target) != Some(saved.hash) {
+            return Err(io::Error::other(UserError::ReadBack));
+        }
+        Ok(saved)
+    });
     if r.is_ok() {
         sweep_orphans(resolve_target(path).parent());
     }
@@ -775,6 +792,26 @@ fn make_backup(target: &Path) -> io::Result<Option<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_save_that_does_not_read_back_is_no_save() {
+        let d = std::env::temp_dir().join(format!("axn-readback-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let p = d.join("a.txt");
+        TEST_BEFORE_READ_BACK.with(|h| *h.borrow_mut() = Some(Box::new(|t| fs::write(t, b"something else").unwrap())));
+        let r = save_checked(
+            &Rope::from_str("text"),
+            &p,
+            Encoding::UTF8,
+            LineEnding::Lf,
+            &Progress::default(),
+            SaveOpts::default(),
+        );
+        TEST_BEFORE_READ_BACK.with(|h| *h.borrow_mut() = None);
+        assert_eq!(r.err().as_ref().and_then(user_error), Some(&UserError::ReadBack));
+        let _ = fs::remove_dir_all(&d);
+    }
 
     fn tmpdir(n: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("axn-test-{n}-{}", std::process::id()));

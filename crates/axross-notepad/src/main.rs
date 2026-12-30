@@ -40,6 +40,8 @@ mod gui_tests;
 #[cfg(test)]
 mod gui_tests_basics;
 #[cfg(test)]
+mod gui_tests_keep;
+#[cfg(test)]
 mod gui_tests_pro;
 #[cfg(test)]
 mod gui_tests_safety;
@@ -333,10 +335,7 @@ fn main() -> eframe::Result<()> {
     // (a panic's text could carry text of the file being edited)
     cfg.panic_text = false;
     diag::init(cfg);
-    if after_update {
-        files.clear();
-        at.clear();
-    }
+    drop_after_update(after_update, &mut files, &mut at);
     let files: Vec<PathBuf> = files
         .into_iter()
         .map(|f| if f.is_absolute() { f } else { std::env::current_dir().map(|d| d.join(&f)).unwrap_or(f) })
@@ -365,7 +364,7 @@ fn main() -> eframe::Result<()> {
     // (the first start of a program the updater put in place, watched - only by the window that holds
     // the session: a start that hands its files over says nothing about the new one. Where the start
     // before never drew its window, the old program is put back and runs instead)
-    if instance.is_some() {
+    if watches_first_start(instance.is_some(), &|k| std::env::var_os(k)) {
         use axross_notepad_update::{FirstStart, Install, Version, first_start};
         let install = Install::current();
         if install.can_update()
@@ -373,6 +372,9 @@ fn main() -> eframe::Result<()> {
         {
             eprintln!("{}", t!("update.start_rolled_back", version = Version::current().to_string()));
             drop(instance.take());
+            // (the terminal that started this is told the start went well: the old program
+            // replaces this process and cannot say it)
+            detach::signal_ready(&marker);
             restart::run_previous_instead(&old, &given);
         }
     }
@@ -434,6 +436,28 @@ fn main() -> eframe::Result<()> {
     result
 }
 
+/// After *Restart now* the session holds what was open: the files of this run's command line are
+/// not opened again.
+fn drop_after_update<F, P>(after_update: bool, files: &mut Vec<F>, at: &mut Vec<P>) {
+    if after_update {
+        files.clear();
+        at.clear();
+    }
+}
+
+/// The first start of an updated program is watched only by the window that holds the session
+/// (`primary`), where a window can be shown.
+fn watches_first_start(primary: bool, env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    primary && can_show_window(env)
+}
+
+/// Whether a window can be shown at all here. Without a display (a start over ssh) the watched
+/// first start says nothing about the new program: it stays to be watched.
+fn can_show_window(env: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> bool {
+    cfg!(any(windows, target_os = "macos"))
+        || ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"].iter().any(|k| env(k).is_some_and(|v| !v.is_empty()))
+}
+
 /// `--self-test`: the answer the updater and the release pipeline look for, only when highlighting -
 /// this program as its own helper - works.
 fn self_test() -> i32 {
@@ -492,7 +516,29 @@ fn fake_window(marker: &detach::Marker, files: &[PathBuf]) {
 
 #[cfg(test)]
 mod tests {
-    use super::position;
+    use super::{can_show_window, drop_after_update, position, watches_first_start};
+
+    #[test]
+    fn the_first_start_is_only_watched_where_a_window_can_be_shown() {
+        let none = |_: &str| None;
+        assert_eq!(can_show_window(&none), cfg!(any(windows, target_os = "macos")));
+        for name in ["DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET"] {
+            assert!(can_show_window(&|k| (k == name).then(|| "1".into())), "{name}");
+        }
+        let display = |k: &str| (k == "DISPLAY").then(|| ":0".into());
+        assert!(watches_first_start(true, &display));
+        // (a separate window, or a start that handed over, says nothing about the new program)
+        assert!(!watches_first_start(false, &display));
+    }
+
+    #[test]
+    fn after_an_update_the_command_lines_files_are_not_opened_again() {
+        let (mut files, mut at) = (vec!["a"], vec![1]);
+        drop_after_update(false, &mut files, &mut at);
+        assert_eq!((files.len(), at.len()), (1, 1));
+        drop_after_update(true, &mut files, &mut at);
+        assert!(files.is_empty() && at.is_empty());
+    }
 
     #[test]
     fn a_position_is_a_plus_and_numbers_from_one_and_anything_else_is_a_file() {

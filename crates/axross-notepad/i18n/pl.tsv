@@ -168,6 +168,8 @@ dialog.unsaved.title	Niezapisane zmiany
 dialog.unsaved.body	Zapisać zmiany w „{title}”?
 button.save	Zapisz
 button.dont_save	Nie zapisuj
+dialog.reload.body	Wczytać „{title}” ponownie i stracić niezapisane zmiany?
+dialog.reload.discard	Wczytaj i odrzuć zmiany
 dialog.shortcuts.title	Skróty klawiszowe
 dialog.macro_run.title	Uruchom makro
 dialog.macro_run.times	Liczba powtórzeń
@@ -248,6 +250,7 @@ notice.save_changed	Nie zapisano: plik zmienił się na dysku od otwarcia (zapis
 notice.save_read_only	Nie zapisano: plik jest tylko do odczytu.
 notice.save_failed	Nie zapisano: {detail}
 notice.restore_failed	Nie można odczytać pliku ({detail}). To jest Twój niezapisany tekst; zapis nadpisze nim plik.
+toast.backup_failed	Nie udało się zabezpieczyć Twojego niezapisanego tekstu ({reason}). Próbuję ponownie - dla pewności zapisz pliki.
 loading.opening	Otwieranie: {title}
 error.open_title	Nie można otworzyć tego pliku
 banner.large	Duży plik, widok tylko do odczytu - {size}
@@ -464,6 +467,7 @@ hl.cannot_read	koloryzator składni nie może odczytać tego pliku
 hl.unavailable	kolorowanie składni jest niedostępne
 hl.stopped	koloryzator został zatrzymany
 error.no_reader	nie można otworzyć pliku (brak wątku do odczytu)
+error.read_back	zapisane dane odczytują się inaczej, niż zostały zapisane
 # updates and quitting
 menu.help.updates	Sprawdź aktualizacje…
 cli.help.check_update	zapytaj GitHub, czy ukazała się nowsza wersja (nigdy samo z siebie)

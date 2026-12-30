@@ -152,6 +152,8 @@ dialog.unsaved.title	Ungespeicherte Änderungen
 dialog.unsaved.body	Änderungen an „{title}“ speichern?
 button.save	Speichern
 button.dont_save	Nicht speichern
+dialog.reload.body	„{title}“ neu laden und deine ungespeicherten Änderungen verlieren?
+dialog.reload.discard	Neu laden und verwerfen
 dialog.shortcuts.title	Tastatur-Shortcuts
 dialog.macro_run.title	Makro ausführen
 dialog.macro_run.times	Anzahl der Durchläufe
@@ -232,6 +234,7 @@ notice.save_changed	Nicht gespeichert: Die Datei hat sich seit dem Öffnen auf d
 notice.save_read_only	Nicht gespeichert: Die Datei ist schreibgeschützt.
 notice.save_failed	Nicht gespeichert: {detail}
 notice.restore_failed	Die Datei konnte nicht gelesen werden ({detail}). Das ist dein ungespeicherter Text; Speichern schreibt ihn über die Datei.
+toast.backup_failed	Dein ungespeicherter Text konnte nicht gesichert werden ({reason}). Ich versuche es erneut - speichere zur Sicherheit deine Dateien.
 loading.opening	{title} wird geöffnet
 error.open_title	Diese Datei konnte nicht geöffnet werden
 banner.large	Große Datei, schreibgeschützte Ansicht - {size}
@@ -412,6 +415,7 @@ hl.cannot_read	der Syntax-Hervorheber kann diese Datei nicht lesen
 hl.unavailable	die Syntaxhervorhebung ist nicht verfügbar
 hl.stopped	der Hervorheber wurde beendet
 error.no_reader	die Datei konnte nicht geöffnet werden (kein Thread zum Lesen)
+error.read_back	das Geschriebene liest sich nicht so zurück, wie es geschrieben wurde
 # updates and quitting
 menu.help.updates	Nach Updates suchen…
 cli.help.check_update	GitHub fragen, ob eine neuere Version erschienen ist (nie von selbst)
