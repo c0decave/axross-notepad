@@ -9,13 +9,13 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use axross_notepad_core::doc::Kind;
-use egui_kittest::kittest::Queryable;
 use axross_notepad_core::encoding::Encoding;
 use axross_notepad_core::fsops::{FsOps, RealFs};
 use axross_notepad_core::loader::{Loaded, Progress, Stamp};
+use egui_kittest::kittest::Queryable;
 
-use crate::gui_tests::{Env, FRAME, H, harness, step, text, until};
 use crate::app::App;
+use crate::gui_tests::{Env, FRAME, H, harness, step, text, until};
 use crate::tab::{Body, Notice};
 
 fn tt<'a>(h: &'a mut H<'_>) -> &'a mut crate::tab::TextTab {

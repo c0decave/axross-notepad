@@ -779,7 +779,6 @@ fn an_appdir_that_is_no_runtime_folder_is_no_appimage() {
 #[cfg(unix)]
 #[test]
 fn a_new_program_that_hands_over_is_not_rolled_back() {
-    use std::os::unix::fs::PermissionsExt;
     let dir = Scratch::new("update-hand-over");
     let program = dir.join("axross-notepad");
     write_script(&program, "exit 0");
