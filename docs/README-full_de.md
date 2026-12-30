@@ -26,7 +26,7 @@ Kurzfassung: [../README_de.md](../README_de.md). Entwurf: [DESIGN.md](DESIGN.md)
 | Riesige Dateien | schreibgeschützte Ansicht ab 128 MB (Einstellung) mit Zeilenindex, Suchen, Gehe zu Zeile; „Bearbeiten“ lädt im Hintergrund |
 | Sitzung | Tabs, Cursor, Scrollposition, Bookmarks, Markierungen, Faltungen, ungespeicherter Text werden wiederhergestellt; atomare Schreibvorgänge; externe Änderungen werden bemerkt |
 | Aussehen | dunkel (Standard) und hell, Syntaxfarben nach WCAG-AA, flache Statusleiste, Fenstersymbol, App-ID; F1 zeigt die Liste der Tastenkürzel |
-| Sprachen | Deutsch, Englisch, Polnisch, Spanisch: die Systemsprache (sonst Deutsch), `--lang xx`, `AXROSS_LANG` oder Einstellungen > Sprache (schaltet sofort um); Menüs, Dialoge, Hinweise, Statusleiste, `--help`, die READMEs und die Store-Texte sind übersetzt, Logdateien bleiben englisch |
+| Sprachen | Deutsch, Englisch, Polnisch, Spanisch: in dieser Reihenfolge `--lang xx`, `AXROSS_LANG`, Einstellungen > Sprache (schaltet sofort um), die Systemsprache, sonst Deutsch; Menüs, Dialoge, Hinweise, Statusleiste, `--help`, die READMEs und die Store-Texte sind übersetzt, Logdateien bleiben englisch |
 
 ## Noch nicht gebaut
 
@@ -63,7 +63,7 @@ Dieselbe Liste gibt es in der App: **F1** oder Hilfe > Tastatur-Shortcuts. Die T
 
 - Updates sind eine Einstellung (Hilfe › Nach Updates suchen…, auch in Info): aus (Vorgabe: keine Anfrage an GitHub), Bescheid sagen, oder von selbst laden und einspielen. Sie wirken ab dem nächsten Start; nichts startet von allein neu.
 - Ein Release wird nur genommen, wenn `SHA256SUMS` eine gültige Signatur des im Programm eingebauten Schlüssels trägt, die Datei zu ihrer Summe passt, die Version neuer ist und das neue Programm `--self-test` besteht (dabei hebt es mit sich selbst eine Zeile Code hervor).
-- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` stoppt die Prüfungen im Hintergrund. Builds aus `cargo install`, aus dem Quellbaum und Distributionspakete werden nie ersetzt.
+- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` stoppt die Prüfungen im Hintergrund. Builds aus `cargo install`, aus dem Quellbaum und Distributionspakete werden nie ersetzt. Ebenso das Flatpak und eine Installation mit Scoop: das Programm sagt dir, wie du dort aktualisierst.
 - Bei einem Fenster pro Benutzer lässt ein Update das laufende Fenster in Ruhe: es behält die alte Version, bis du es schließt. „Jetzt neu starten“ speichert zuerst die Sitzung, auch wenn „Sitzung wiederherstellen“ aus ist, und das neue Fenster stellt sie wieder her. Scheitert das neue Programm beim Start, wird das alte zurückgelegt und stellt dieselbe Sitzung her.
 - Beenden fragt nach, solange es ungespeicherten Text, eine Änderung in einem Vergleich oder ein laufendes Speichern, Ersetzen oder Herunterladen gibt. Ungespeicherter Text bleibt für den nächsten Start erhalten, außer „Sitzung wiederherstellen“ ist aus. SIGTERM, SIGINT, „Beenden“ im macOS-Dock und eine Abmeldung fragen nicht; der ungespeicherte Text liegt in den Sicherungen (etwa zweimal pro Sekunde geschrieben). Ist sie aus, wird ungespeicherter Text, der ohne diese Frage zurückblieb (Signal, Abmelden, Absturz), beim nächsten Start angeboten; „Ohne Speichern beenden“ verwirft ihn.
 

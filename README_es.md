@@ -26,7 +26,7 @@ Más imágenes (interfaz en inglés): [comparación](docs/screenshots/diff-dark.
 - **Resaltado de sintaxis** con tree-sitter: 52 gramáticas (Rust, Python, JS/TS/TSX, C/C++, C#, Java, Go, Swift, Scala, Ruby, PHP, Lua, Haskell, OCaml, Elixir, Zig, Dart, Shell, PowerShell, JSON, YAML, TOML, INI, Markdown, HTML, CSS, SQL, XML y más).
 - **Pestañas y restauración de la sesión**: los archivos abiertos, los cursores, el desplazamiento, los marcadores, los pliegues y el *texto sin guardar* vuelven tras reiniciar.
 - **Codificaciones y finales de línea**: UTF-8 (+BOM), UTF-16 LE/BE, Windows-1252, ISO-8859-1; LF/CRLF/CR; mostrados, convertidos, nunca con pérdidas.
-- **Cuatro idiomas**: alemán, inglés, polaco y español, en la ventana, en la línea de órdenes y en la documentación. Decide el idioma del sistema (si no, alemán); `--lang xx`, `AXROSS_LANG` y las preferencias lo sustituyen, y las preferencias lo cambian al instante.
+- **Cuatro idiomas**: alemán, inglés, polaco y español, en la ventana, en la línea de órdenes y en la documentación. Decide el idioma del sistema (si no, alemán); Lo sustituyen, por este orden, `--lang xx`, `AXROSS_LANG` y las preferencias, y las preferencias lo cambian al instante.
 - **Ligero y auditado**: cada crate pasa por la puerta de la cadena de suministro de axross; diagnósticos (registro, crash.log, volcado con `kill -USR1`, vigilante de bloqueos); F1 muestra todos los atajos.
 
 ## Inicio rápido

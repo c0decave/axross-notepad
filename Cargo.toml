@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/axross-notepad-core", "crates/axross-notepad-update", "crates/axross-notepad"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "Apache-2.0"
 rust-version = "1.95"
@@ -14,8 +14,8 @@ authors = ["c0decave"]
 # security/supply-chain-cargo.toml): reviewed per version, at least 14 days
 # old, no git sources. Versions are exact-minimum; Cargo.lock pins them.
 [workspace.dependencies]
-axross-notepad-core = { path = "crates/axross-notepad-core", version = "0.1.0" }
-axross-notepad-update = { path = "crates/axross-notepad-update", version = "0.1.0", default-features = false }
+axross-notepad-core = { path = "crates/axross-notepad-core", version = "0.1.1" }
+axross-notepad-update = { path = "crates/axross-notepad-update", version = "0.1.1", default-features = false }
 ropey = { version = "1.6.1", default-features = false }
 regex = { version = "1.13.2", default-features = false, features = ["std", "perf", "unicode"] }
 encoding_rs = "0.8.44"

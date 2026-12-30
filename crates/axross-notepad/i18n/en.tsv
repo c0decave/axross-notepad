@@ -383,7 +383,7 @@ cli.help.position	open the next file with the caret there (lines and columns fro
 cli.help.new_session	do not restore the last session
 cli.help.foreground	stay in the terminal (a start from a terminal goes to the background)
 cli.help.debug	log to the terminal and stay in it
-cli.help.lang	language of the texts: de, en, pl or es (also AXROSS_LANG; else the system language, else de)
+cli.help.lang	language of the texts: de, en, pl or es (before AXROSS_LANG; then the setting, the system language, else de)
 cli.help.desktop	add or remove the application menu entry
 cli.help.misc	--version, --help
 cli.help.detach	Started from a terminal, the window goes to the background and the prompt comes back\n(its output: detached.log in the state folder: ~/.local/state/axross-notepad on Linux,\n~/Library/Application Support/axross-notepad on macOS).
@@ -477,6 +477,8 @@ update.notice.replaced	axross-notepad was updated by another copy meanwhile: res
 update.quit.downloading	An update is being downloaded and put in place. Quitting now stops it: the program stays as it is, and the update can be downloaded again.
 update.start_rolled_back	axross-notepad {version} did not draw its window at its first start: the old program was put back and runs instead
 cli.update.this	axross-notepad {version}
+cli.update.flatpak	Not updated here: this is the Flatpak. Update it with “flatpak update”; if you installed a single .flatpak file, download the newer one and install it with “flatpak install”: {url}
+cli.update.scoop	Not updated here: Scoop installed this program. Update it with “scoop update axross-notepad”.
 cli.update.not_here	Not updated here: {why}.
 cli.update.no_key	This build has no release-signing key yet: it cannot check updates. Get new releases from {url}
 cli.update.latest	The latest release is {version}: nothing to update.

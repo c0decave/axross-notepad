@@ -121,8 +121,8 @@ fn help() -> String {
     out
 }
 
-/// The language the user asked for: `--lang` first, then the setting (`auto`: the system's).
-/// An invalid `--lang` prints the message and ends.
+/// The language the user asked for: `--lang`, then `AXROSS_LANG`, then the setting, then the
+/// system's (`i18n::start`). An invalid `--lang` prints the message and ends.
 fn start_language(args: &[String]) -> i18n::Lang {
     let cli = match i18n::lang_from_args(args) {
         Ok(l) => l,
@@ -142,16 +142,13 @@ fn start_language(args: &[String]) -> i18n::Lang {
         }
     };
     let setting = axross_notepad_core::session::saved_language();
-    let over = cli.map(|l| l.code().to_string()).or(setting);
-    i18n::init(CATALOGS, over.as_deref())
+    i18n::start(CATALOGS, cli, setting.as_deref())
 }
 
-/// A language chosen in the settings (`auto`: the system's, else German) takes effect at once: every
-/// text is looked up per frame.
+/// A language chosen in the settings (`auto`: the system's, else German) takes effect at once - every
+/// text is looked up per frame - unless `--lang` or `AXROSS_LANG` decide this run.
 pub(crate) fn apply_language(setting: &str) {
-    let over = (setting != "auto").then_some(setting);
-    let (lang, _) = i18n::detect(over);
-    i18n::set_lang(lang);
+    i18n::choose(Some(setting));
 }
 
 /// `--install-desktop-entry` and `--remove-desktop-entry`: the same work as the shared kit's own

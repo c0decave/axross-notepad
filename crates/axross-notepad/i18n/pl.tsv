@@ -429,7 +429,7 @@ cli.help.position	otwiera następny plik z kursorem w tym miejscu (wiersze i kol
 cli.help.new_session	nie przywracaj ostatniej sesji
 cli.help.foreground	zostań w terminalu (uruchomienie z terminala domyślnie przechodzi w tło)
 cli.help.debug	loguj do terminala i zostań w nim
-cli.help.lang	język tekstów: de, en, pl lub es (także AXROSS_LANG; w innym razie język systemu, a potem de)
+cli.help.lang	język tekstów: de, en, pl lub es (przed AXROSS_LANG; potem ustawienie, język systemu, w innym razie de)
 cli.help.desktop	dodaj lub usuń wpis w menu aplikacji
 cli.help.misc	--version, --help
 cli.help.detach	Uruchomione z terminala, okno przechodzi w tło, a znak zachęty wraca\n(jego wyjście: detached.log w folderze stanu: ~/.local/state/axross-notepad w Linuksie,\n~/Library/Application Support/axross-notepad w macOS).
@@ -533,6 +533,8 @@ update.notice.replaced	axross-notepad został w międzyczasie zaktualizowany prz
 update.quit.downloading	Aktualizacja jest pobierana i wgrywana. Zakończenie teraz ją przerwie: program zostanie taki, jaki jest, a aktualizację można pobrać ponownie.
 update.start_rolled_back	axross-notepad {version} nie narysował okna przy pierwszym starcie: stary program został przywrócony i działa zamiast niego
 cli.update.this	axross-notepad {version}
+cli.update.flatpak	Aktualizacja nie odbywa się tutaj: to wersja Flatpak. Zaktualizuj ją poleceniem „flatpak update”; jeśli masz zainstalowany pojedynczy plik .flatpak, pobierz nowszy i zainstaluj go poleceniem „flatpak install”: {url}
+cli.update.scoop	Aktualizacja nie odbywa się tutaj: program zainstalował Scoop. Zaktualizuj go poleceniem „scoop update axross-notepad”.
 cli.update.not_here	Tutaj nie aktualizuję: {why}.
 cli.update.no_key	Ta wersja nie ma jeszcze klucza do podpisywania wydań: nie sprawdzi aktualizacji. Nowe wydania: {url}
 cli.update.latest	Najnowsze wydanie to {version}: nie ma czego aktualizować.

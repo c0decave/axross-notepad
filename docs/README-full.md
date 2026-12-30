@@ -26,7 +26,7 @@ Short version: [../README.md](../README.md). Design: [DESIGN.md](DESIGN.md).
 | Huge files | read-only view from 128 MB (setting) with line index, find, go to line; "Edit" loads it in the background |
 | Session | tabs, cursors, scroll, bookmarks, marks, folds, unsaved text restored; atomic writes; external changes noticed |
 | Look | dark (default) and light, WCAG-AA syntax colours, flat status bar, window icon, app id; F1 shows the shortcut list |
-| Languages | German, English, Polish, Spanish: the system language (else German), `--lang xx`, `AXROSS_LANG`, or Preferences > Language (switches at once); menus, dialogs, notices, status bar, `--help`, the READMEs and the store texts are translated, log files stay English |
+| Languages | German, English, Polish, Spanish: in this order `--lang xx`, `AXROSS_LANG`, Preferences > Language (switches at once), the system language, else German; menus, dialogs, notices, status bar, `--help`, the READMEs and the store texts are translated, log files stay English |
 
 ## Not built (yet)
 
@@ -64,7 +64,7 @@ The same list is in the app: **F1** or Help > Keyboard shortcuts. Notepad++'s ke
 
 - Updates are a setting (Help › Check for updates…, also in About): off (the default: no request to GitHub), say when one is out, or download and install by themselves. They take effect at the next start; nothing restarts on its own.
 - A release is taken only if `SHA256SUMS` carries a valid signature of the key built into the program, the file matches its sum, the version is newer, and the new program passes `--self-test` (which highlights a line of code with itself).
-- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` stops the background checks. `cargo install` builds, builds from a source tree and distribution packages are never replaced.
+- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` stops the background checks. `cargo install` builds, builds from a source tree and distribution packages are never replaced. The same for the Flatpak and a Scoop install: the program says how to update it there.
 - With one window per user, an update leaves the running window alone: it keeps the old version until closed. Restart now saves the session first, also with "Restore the session" off, and the new window restores it. If the new program fails at its start, the old one is put back and restores the same session.
 - Quitting asks while there is unsaved text, a change in a comparison, a running save, replace or download. Unsaved text is kept for the next start unless "Restore the session" is off. SIGTERM, SIGINT, the macOS Dock's Quit and a logout do not ask; the unsaved text is in the backups (written about twice a second). With it off, unsaved text left behind without that question (a signal, a logout, a crash) is offered at the next start; "Quit without saving" discards it.
 

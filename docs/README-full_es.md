@@ -26,7 +26,7 @@ Versión corta: [../README_es.md](../README_es.md). Diseño: [DESIGN.md](DESIGN.
 | Archivos enormes | vista de solo lectura desde 128 MB (ajuste) con índice de líneas, búsqueda e ir a la línea; «Editar» carga en segundo plano |
 | Sesión | pestañas, cursores, desplazamiento, marcadores, marcas, pliegues y texto sin guardar se restauran; escrituras atómicas; se detectan los cambios externos |
 | Aspecto | oscuro (por defecto) y claro, colores de sintaxis conformes con WCAG-AA, barra de estado plana, icono de ventana, id de la aplicación; F1 muestra la lista de atajos |
-| Idiomas | alemán, inglés, polaco, español: el idioma del sistema (si no, alemán), `--lang xx`, `AXROSS_LANG` o Preferencias > Idioma (cambia al instante); menús, diálogos, avisos, barra de estado, `--help`, los README y los textos de tienda están traducidos, los archivos de registro siguen en inglés |
+| Idiomas | alemán, inglés, polaco, español: por este orden `--lang xx`, `AXROSS_LANG`, Preferencias > Idioma (cambia al instante), el idioma del sistema, si no alemán; menús, diálogos, avisos, barra de estado, `--help`, los README y los textos de tienda están traducidos, los archivos de registro siguen en inglés |
 
 ## Aún no construido
 
@@ -63,7 +63,7 @@ La misma lista está en la aplicación: **F1** o Ayuda > Atajos de teclado. Se u
 
 - Las actualizaciones son un ajuste (Ayuda › Buscar actualizaciones…, también en Acerca de): desactivadas (por defecto: ninguna petición a GitHub), avisar cuando salga una, o descargar e instalar solas. Tienen efecto en el siguiente inicio; nada se reinicia por sí solo.
 - Una versión solo se acepta si `SHA256SUMS` lleva una firma válida de la clave incluida en el programa, el archivo coincide con su suma, la versión es más nueva y el programa nuevo supera `--self-test` (en él resalta una línea de código por sí mismo).
-- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` detiene las comprobaciones en segundo plano. Las instalaciones de `cargo install`, las compilaciones desde el código y los paquetes de distribución nunca se sustituyen.
+- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` detiene las comprobaciones en segundo plano. Las instalaciones de `cargo install`, las compilaciones desde el código y los paquetes de distribución nunca se sustituyen. Lo mismo con el Flatpak y una instalación con Scoop: el programa te dice cómo actualizarlo allí.
 - Con una ventana por usuario, una actualización no toca la ventana abierta: sigue con la versión antigua hasta que la cierres. Al reiniciar se guarda antes la sesión, también con «Restaurar la sesión» desactivado, y la ventana nueva la restaura. Si el programa nuevo falla al arrancar, se devuelve el antiguo, que restaura la misma sesión.
 - Salir pregunta mientras haya texto sin guardar, un cambio en una comparación o un guardado, reemplazo o descarga en marcha. El texto sin guardar se conserva para el próximo inicio salvo que «Restaurar la sesión» esté desactivado. SIGTERM, SIGINT, «Salir» del Dock de macOS y el cierre de sesión no preguntan; el texto sin guardar está en las copias de seguridad (escritas unas dos veces por segundo). Con esa opción desactivada, el texto sin guardar que quedó sin esa pregunta (una señal, un cierre de sesión, un fallo) se ofrece en el siguiente inicio; «Salir sin guardar» lo descarta.
 

@@ -13,6 +13,9 @@
 //! is [`Kind::Packaged`] - nothing is checked, fetched or replaced, the
 //! Updates window says the package manager updates it.
 //!
+//! The same for a Flatpak ([`Kind::Flatpak`]) and a Scoop install ([`Kind::Scoop`]): the program
+//! says how it is updated there ([`managed`]).
+//!
 //! Which file is fetched ([`Install`], [`asset_name`]):
 //!
 //! | how it runs                    | the release's file                                          |
@@ -331,6 +334,32 @@ pub enum Kind {
     /// distribution's package ([`DISTRIBUTION_MARKER`] there): the package
     /// manager updates it, the program never asks GitHub.
     Packaged,
+    /// The Flatpak (a program below `/app`, `FLATPAK_ID` set): Flatpak updates it.
+    Flatpak,
+    /// Installed with Scoop: Scoop updates it.
+    Scoop,
+}
+
+/// Where the Flatpak bundles of the project are (they are single files, not a Flatpak repository).
+pub const FLATPAK_PAGE: &str = "https://github.com/c0decave/axross-packaging/releases";
+
+/// Whether Flatpak or Scoop keeps the program at *exe* up to date: it is then not replaced, and
+/// GitHub is not asked. *flatpak_id*: the variable `FLATPAK_ID` (only for a program below `/app`:
+/// a terminal inside another Flatpak passes the variable on). Scoop: `<root>/apps/<name>/<version>/`
+/// below a folder `scoop`, or with Scoop's `install.json` beside the program (another root).
+pub fn managed(os: &str, exe: &Path, flatpak_id: Option<&std::ffi::OsStr>) -> Option<Kind> {
+    if os == "linux" && flatpak_id.is_some_and(|id| !id.is_empty()) && exe.starts_with("/app") {
+        return Some(Kind::Flatpak);
+    }
+    if os != "windows" {
+        return None;
+    }
+    let parts: Vec<String> = exe.components().map(|c| c.as_os_str().to_string_lossy().to_ascii_lowercase()).collect();
+    let n = parts.len();
+    let below_apps = n >= 4 && parts[n - 4] == "apps" && parts[n - 3] == NAME;
+    let scoop =
+        below_apps && (parts[..n - 4].iter().any(|p| p == "scoop") || exe.with_file_name("install.json").is_file());
+    scoop.then_some(Kind::Scoop)
 }
 
 /// A distribution's package may install this file (Unix): its existence
@@ -379,7 +408,10 @@ impl Install {
             std::env::var_os("APPIMAGE").map(PathBuf::from),
             std::env::var_os("APPDIR").map(PathBuf::from),
         );
-        if packaged() {
+        let flatpak = std::env::var_os("FLATPAK_ID");
+        if let Some(kind) = managed(std::env::consts::OS, &exe, flatpak.as_deref()) {
+            install.kind = kind;
+        } else if packaged() {
             install.kind = Kind::Packaged;
         }
         install
@@ -409,12 +441,22 @@ impl Install {
         }
     }
 
+    /// Whether something else keeps this program up to date (a distribution's package, Flatpak,
+    /// Scoop): GitHub is not asked.
+    pub fn externally_managed(&self) -> bool {
+        matches!(self.kind, Kind::Packaged | Kind::Flatpak | Kind::Scoop)
+    }
+
     /// Why this program is not updated here (None: it is).
     pub fn why_not(&self) -> Option<String> {
         match self.kind {
             Kind::Cargo => Some("installed with cargo: update with \"cargo install axross-notepad\"".into()),
             Kind::Source => Some("a build from the source tree: update the checkout and build again".into()),
             Kind::Unsupported => Some(format!("the releases have no program for {} on {}", self.os, self.arch)),
+            Kind::Flatpak => Some(format!(
+                "this is the Flatpak: update it with \"flatpak update\", or with the newer file from {FLATPAK_PAGE}"
+            )),
+            Kind::Scoop => Some(format!("installed with Scoop: update with \"scoop update {NAME}\"")),
             Kind::Packaged => Some(
                 "installed by a package (built without the updater): \
                  update it with the package manager"

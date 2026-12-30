@@ -35,7 +35,7 @@ The window speaks German, English, Polish and Spanish: [Deutsch](docs/screenshot
 - **Syntax highlighting** with tree-sitter: 52 grammars (Rust, Python, JS/TS/TSX, C/C++, C#, Java, Go, Swift, Scala, Ruby, PHP, Lua, Haskell, OCaml, Elixir, Zig, Dart, Shell, PowerShell, JSON, YAML, TOML, INI, Markdown, HTML, CSS, SQL, XML and more).
 - **Tabs and session restore**: open files, cursors, scroll, bookmarks, folds and *unsaved text* come back after a restart.
 - **Encodings and line endings**: UTF-8 (+BOM), UTF-16 LE/BE, Windows-1252, ISO-8859-1; LF/CRLF/CR; shown, converted, never lossy.
-- **Four languages**: German, English, Polish and Spanish, in the window, on the command line and in the docs. The system language decides (else German); `--lang xx`, `AXROSS_LANG` and Preferences override it, and Preferences switch at once.
+- **Four languages**: German, English, Polish and Spanish, in the window, on the command line and in the docs. The system language decides (else German); `--lang xx`, else `AXROSS_LANG`, else Preferences override it (in this order), and Preferences switch at once.
 - **Lean and audited**: every crate through the axross supply-chain gate; diagnostics (log, crash.log, `kill -USR1` dump, stall watchdog); F1 lists every shortcut.
 
 ## Quickstart

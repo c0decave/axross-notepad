@@ -383,7 +383,7 @@ cli.help.position	abre el siguiente archivo con el cursor ahí (líneas y column
 cli.help.new_session	no restaurar la última sesión
 cli.help.foreground	quedarse en el terminal (un inicio desde un terminal pasa a segundo plano)
 cli.help.debug	registrar en el terminal y quedarse en él
-cli.help.lang	idioma de los textos: de, en, pl o es (también AXROSS_LANG; si no, el del sistema, si no, de)
+cli.help.lang	idioma de los textos: de, en, pl o es (antes que AXROSS_LANG; luego el ajuste, el idioma del sistema, si no, de)
 cli.help.desktop	añadir o quitar la entrada del menú de aplicaciones
 cli.help.misc	--version, --help
 cli.help.detach	Si se inicia desde un terminal, la ventana pasa a segundo plano y vuelve el indicador\n(su salida: detached.log en la carpeta de estado: ~/.local/state/axross-notepad en Linux,\n~/Library/Application Support/axross-notepad en macOS).
@@ -477,6 +477,8 @@ update.notice.replaced	axross-notepad fue actualizado entretanto por otra copia:
 update.quit.downloading	Se está descargando y colocando una actualización. Si sales ahora se detiene: el programa se queda como está y la actualización se puede descargar de nuevo.
 update.start_rolled_back	axross-notepad {version} no dibujó su ventana en el primer inicio: se devolvió el programa antiguo y se ejecuta en su lugar
 cli.update.this	axross-notepad {version}
+cli.update.flatpak	Aquí no se actualiza: es la versión Flatpak. Actualízala con «flatpak update»; si instalaste un único archivo .flatpak, descarga el nuevo e instálalo con «flatpak install»: {url}
+cli.update.scoop	Aquí no se actualiza: este programa lo instaló Scoop. Actualízalo con «scoop update axross-notepad».
 cli.update.not_here	Aquí no se actualiza: {why}.
 cli.update.no_key	Esta versión aún no tiene clave de firma de lanzamientos: no puede buscar actualizaciones. Las nuevas versiones: {url}
 cli.update.latest	La última versión es la {version}: no hay nada que actualizar.

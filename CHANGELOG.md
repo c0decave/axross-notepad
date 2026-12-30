@@ -2,6 +2,17 @@
 
 Release notes for users. How it was built: [docs/HISTORY.md](docs/HISTORY.md).
 
+## Unreleased (0.1.1)
+
+### Changed
+
+- The language of the texts is chosen in this order: `--lang`, then `AXROSS_LANG`, then Preferences, then the
+  system's language, else German. Before, Preferences went before `AXROSS_LANG`, and a language picked in
+  Preferences also went over `--lang`.
+- The Flatpak and a Scoop install are treated as packaged: "Check for updates" and `--update` do not try to replace
+  the program there and say how to update it.
+- Screenshots in the AppStream metadata.
+
 ## 0.1.0 - 2026-12-30
 
 The first release of axross-notepad, a fast text editor in Rust.

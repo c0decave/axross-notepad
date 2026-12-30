@@ -26,7 +26,7 @@ Wersja krótka: [../README_pl.md](../README_pl.md). Projekt: [DESIGN.md](DESIGN.
 | Ogromne pliki | widok tylko do odczytu od 128 MB (ustawienie) z indeksem wierszy, szukaniem i przejściem do wiersza; „Edytuj” wczytuje w tle |
 | Sesja | karty, kursory, przewijanie, zakładki, oznaczenia, zwinięcia i niezapisany tekst są przywracane; zapisy atomowe; zmiany z zewnątrz są zauważane |
 | Wygląd | ciemny (domyślnie) i jasny, kolory składni zgodne z WCAG-AA, płaski pasek stanu, ikona okna, identyfikator aplikacji; F1 pokazuje listę skrótów |
-| Języki | niemiecki, angielski, polski, hiszpański: język systemu (w innym razie niemiecki), `--lang xx`, `AXROSS_LANG` lub Ustawienia > Język (przełącza od razu); menu, okna dialogowe, komunikaty, pasek stanu, `--help`, pliki README i teksty sklepowe są przetłumaczone, pliki logów pozostają po angielsku |
+| Języki | niemiecki, angielski, polski, hiszpański: w tej kolejności `--lang xx`, `AXROSS_LANG`, Ustawienia > Język (przełącza od razu), język systemu, w innym razie niemiecki; menu, okna dialogowe, komunikaty, pasek stanu, `--help`, pliki README i teksty sklepowe są przetłumaczone, pliki logów pozostają po angielsku |
 
 ## Jeszcze nie zbudowane
 
@@ -63,7 +63,7 @@ Ta sama lista jest w aplikacji: **F1** lub Pomoc > Skróty klawiszowe. Używane 
 
 - Aktualizacje to ustawienie (Pomoc › Sprawdź aktualizacje…, także w Informacjach): wyłączone (domyślnie: żadnego zapytania do GitHuba), powiadom o nowej, albo pobieraj i wgrywaj samodzielnie. Działają od następnego uruchomienia; nic nie uruchamia się ponownie samo.
 - Wydanie jest przyjmowane tylko, gdy `SHA256SUMS` ma ważny podpis klucza wbudowanego w program, plik zgadza się z sumą, wersja jest nowsza, a nowy program przechodzi `--self-test` (przy tym sam koloruje wiersz kodu).
-- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` wyłącza sprawdzanie w tle. Programy z `cargo install`, zbudowane ze źródeł i pakiety dystrybucji nigdy nie są zastępowane.
+- `AXROSS_NOTEPAD_NO_UPDATE_CHECK=1` wyłącza sprawdzanie w tle. Programy z `cargo install`, zbudowane ze źródeł i pakiety dystrybucji nigdy nie są zastępowane. Tak samo Flatpak i instalacja przez Scoop: program mówi ci, jak go tam zaktualizować.
 - Przy jednym oknie na użytkownika aktualizacja nie rusza działającego okna: ma ono starą wersję, dopóki go nie zamkniesz. Ponowne uruchomienie najpierw zapisuje sesję, także przy wyłączonym przywracaniu sesji, a nowe okno ją przywraca. Jeśli nowy program zawiedzie przy starcie, stary wraca na miejsce i przywraca tę samą sesję.
 - Zakończenie pyta, dopóki jest niezapisany tekst, zmiana w porównaniu albo trwający zapis, zamiana lub pobieranie. Niezapisany tekst zostaje na następne uruchomienie, chyba że przywracanie sesji jest wyłączone. SIGTERM, SIGINT, „Zakończ” z Docka macOS i wylogowanie nie pytają; niezapisany tekst leży w kopiach zapasowych (zapisywanych około dwa razy na sekundę). Gdy jest wyłączona, niezapisany tekst pozostawiony bez tego pytania (sygnał, wylogowanie, awaria) jest proponowany przy następnym uruchomieniu; „Zakończ bez zapisywania” go odrzuca.
 

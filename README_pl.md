@@ -26,7 +26,7 @@ Więcej obrazów (angielski interfejs): [porównywanie](docs/screenshots/diff-da
 - **Kolorowanie składni** z tree-sitter: 52 gramatyki (Rust, Python, JS/TS/TSX, C/C++, C#, Java, Go, Swift, Scala, Ruby, PHP, Lua, Haskell, OCaml, Elixir, Zig, Dart, Shell, PowerShell, JSON, YAML, TOML, INI, Markdown, HTML, CSS, SQL, XML i inne).
 - **Karty i przywracanie sesji**: otwarte pliki, kursory, pozycja przewijania, zakładki, zwinięcia i *niezapisany tekst* wracają po ponownym uruchomieniu.
 - **Kodowania i zakończenia wierszy**: UTF-8 (+BOM), UTF-16 LE/BE, Windows-1252, ISO-8859-1; LF/CRLF/CR; pokazywane, konwertowane, nigdy ze stratami.
-- **Cztery języki**: niemiecki, angielski, polski i hiszpański, w oknie, w wierszu poleceń i w dokumentacji. Decyduje język systemu (w innym razie niemiecki); `--lang xx`, `AXROSS_LANG` i ustawienia go nadpisują, a ustawienia przełączają go od razu.
+- **Cztery języki**: niemiecki, angielski, polski i hiszpański, w oknie, w wierszu poleceń i w dokumentacji. Decyduje język systemu (w innym razie niemiecki); Nadpisują go, w tej kolejności, `--lang xx`, `AXROSS_LANG` i ustawienia, a ustawienia przełączają go od razu.
 - **Lekki i sprawdzony**: każdy crate przechodzi przez bramkę łańcucha dostaw axross; diagnostyka (log, crash.log, zrzut po `kill -USR1`, strażnik zawieszeń); F1 pokazuje każdy skrót.
 
 ## Szybki start

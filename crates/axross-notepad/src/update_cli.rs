@@ -39,6 +39,15 @@ pub fn run(check: bool) -> i32 {
     }
 }
 
+/// What is said where the program is not updated from here (None: it is).
+pub(crate) fn how_to_update(install: &Install) -> Option<String> {
+    match install.kind {
+        update::Kind::Flatpak => Some(t!("cli.update.flatpak", url = update::FLATPAK_PAGE)),
+        update::Kind::Scoop => Some(t!("cli.update.scoop")),
+        _ => install.why_not().map(|why| t!("cli.update.not_here", why = why.as_str())),
+    }
+}
+
 /// The command against `source`; what it says goes to `out`.
 pub fn update_with(
     install: &Install,
@@ -49,8 +58,8 @@ pub fn update_with(
     let mut say = |text: String| writeln!(out, "{text}").map_err(|e| e.to_string());
     say(t!("cli.update.this", version = source.current.to_string()))?;
     // (a distribution's package, or a build without the updater: the package manager updates it - GitHub is not asked)
-    if install.kind == update::Kind::Packaged {
-        say(t!("cli.update.not_here", why = install.why_not().unwrap_or_default().as_str()))?;
+    if install.externally_managed() {
+        say(how_to_update(install).unwrap_or_default())?;
         return Ok(0);
     }
     if !update::usable_key(source.keys) {
@@ -72,8 +81,8 @@ pub fn update_with(
     if check_only {
         return Ok(0);
     }
-    if let Some(why) = install.why_not() {
-        say(t!("cli.update.not_here", why = why.as_str()))?;
+    if let Some(text) = how_to_update(install) {
+        say(text)?;
         return Ok(1);
     }
     if update::refused(&install.target).contains(&release.version) {
@@ -220,5 +229,25 @@ mod tests {
         assert_eq!(r.unwrap(), 0);
         assert!(said.contains("package manager"), "{said}");
         assert!(quiet.asked().is_empty());
+    }
+
+    #[test]
+    fn flatpak_and_scoop_are_told_how_to_update() {
+        crate::gui_tests::english();
+        let dir = Scratch::new("cli-update-managed");
+        let (github, key) = (FakeGitHub::default(), keypair());
+        let keys = [public(&key)];
+        let cache = dir.join("cache");
+        for (kind, how) in [(Kind::Flatpak, "flatpak update"), (Kind::Scoop, "scoop update axross-notepad")] {
+            let mut install = linux(&dir);
+            install.kind = kind;
+            for check_only in [true, false] {
+                let (r, said) = say(&install, &source(&github, &keys, &cache, |_, _| Ok(())), check_only);
+                assert_eq!(r.unwrap(), 0);
+                assert!(said.contains(how), "{said}");
+            }
+        }
+        assert!(github.asked().is_empty());
+        assert_eq!(std::fs::read(dir.join("axross-notepad")).unwrap(), OLD);
     }
 }

@@ -20,7 +20,8 @@ cargo build --release --locked -p axross-notepad --no-default-features --feature
   `axn-highlight-helper`, which only the tests use.
 - Features: `updater` (default) and `webpki-roots` (default). Without `updater` the program never asks GitHub and
   says the package manager updates it; `system-certs` uses the system's certificate store. Alternatively keep the
-  defaults and install the empty file `/etc/axross-notepad/no-update-check`.
+  defaults and install the empty file `/etc/axross-notepad/no-update-check`. A Flatpak (a program below `/app` with
+  `FLATPAK_ID`) and a Scoop install are recognised by themselves and never replaced.
 - Run-time libraries are loaded by name: libxkbcommon, libwayland-client or libX11/libxcb/libXcursor/libXi, and
   OpenGL (libGL or libEGL).
 

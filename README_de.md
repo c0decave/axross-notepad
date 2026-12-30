@@ -26,7 +26,7 @@ Weitere Bilder (englische Oberfläche): [Vergleich](docs/screenshots/diff-dark.p
 - **Syntaxhervorhebung** mit tree-sitter: 52 Grammatiken (Rust, Python, JS/TS/TSX, C/C++, C#, Java, Go, Swift, Scala, Ruby, PHP, Lua, Haskell, OCaml, Elixir, Zig, Dart, Shell, PowerShell, JSON, YAML, TOML, INI, Markdown, HTML, CSS, SQL, XML und mehr).
 - **Tabs und Sitzungswiederherstellung**: Offene Dateien, Cursor, Scrollposition, Bookmarks, Faltungen und *ungespeicherter Text* kommen nach einem Neustart zurück.
 - **Kodierungen und Zeilenenden**: UTF-8 (+BOM), UTF-16 LE/BE, Windows-1252, ISO-8859-1; LF/CRLF/CR; angezeigt, umgewandelt, nie verlustbehaftet.
-- **Vier Sprachen**: Deutsch, Englisch, Polnisch und Spanisch, im Fenster, auf der Kommandozeile und in der Dokumentation. Die Systemsprache entscheidet (sonst Deutsch); `--lang xx`, `AXROSS_LANG` und die Einstellungen überschreiben sie, und die Einstellungen schalten sofort um.
+- **Vier Sprachen**: Deutsch, Englisch, Polnisch und Spanisch, im Fenster, auf der Kommandozeile und in der Dokumentation. Die Systemsprache entscheidet (sonst Deutsch); `--lang xx`, sonst `AXROSS_LANG`, sonst die Einstellungen überschreiben sie (in dieser Reihenfolge), und die Einstellungen schalten sofort um.
 - **Schlank und geprüft**: Jede Crate läuft durch das axross-Supply-Chain-Gate; Diagnose (Log, crash.log, `kill -USR1`-Dump, Stillstands-Wächter); F1 listet jedes Tastenkürzel.
 
 ## Schnellstart

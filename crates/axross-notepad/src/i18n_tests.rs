@@ -408,3 +408,18 @@ fn the_language_switches_live_and_back() {
     crate::apply_language("en");
     assert_eq!(t!("menu.file"), "File");
 }
+
+/// A language chosen in the menu does not go over the one of this run's `--lang` (it is saved for the
+/// next start).
+#[test]
+fn the_menu_choice_leaves_the_command_line_language() {
+    let _lang = OtherLang::new(Lang::En);
+    crate::i18n::start(CATALOGS, Some(Lang::De), Some("pl"));
+    crate::apply_language("es");
+    let menu = t!("menu.file");
+    crate::apply_language("auto");
+    let system = t!("menu.file");
+    // (forgotten again before anything can fail: other tests choose languages too)
+    crate::i18n::start(CATALOGS, None, None);
+    assert_eq!((menu.as_str(), system.as_str()), ("Datei", "Datei"));
+}

@@ -51,3 +51,37 @@ fn without_a_release_key_the_command_line_says_so() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert!(said.contains("no release-signing key"), "{said}");
 }
+
+/// The language of the texts: `--lang`, then `AXROSS_LANG`, then the saved setting, then the system's.
+#[test]
+fn lang_then_axross_lang_then_the_saved_setting() {
+    let home = std::env::temp_dir().join(format!("axn-cli-lang-{}", std::process::id()));
+    // (the settings folder of Linux, Windows and macOS)
+    for dir in ["c/axross-notepad", "Library/Application Support/axross-notepad"] {
+        std::fs::create_dir_all(home.join(dir)).unwrap();
+        std::fs::write(home.join(dir).join("settings.json"), r#"{"language":"pl"}"#).unwrap();
+    }
+    let help = |variable: Option<&str>, args: &[&str]| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_axross-notepad"));
+        c.args(args).arg("--help");
+        c.env("HOME", &home).env("USERPROFILE", &home).env("APPDATA", home.join("c"));
+        c.env("LOCALAPPDATA", home.join("s")).env("XDG_CONFIG_HOME", home.join("c"));
+        c.env("XDG_STATE_HOME", home.join("s")).env("XDG_CACHE_HOME", home.join("x"));
+        c.env_remove("AXROSS_LANG").env_remove("LC_ALL").env_remove("LC_MESSAGES").env("LANG", "de_DE.UTF-8");
+        if let Some(v) = variable {
+            c.env("AXROSS_LANG", v);
+        }
+        let out = c.stdin(Stdio::null()).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let said = [
+        (help(None, &[]), "język tekstów"),
+        (help(Some("fr"), &[]), "język tekstów"),
+        (help(Some("es"), &[]), "idioma de los textos"),
+        (help(Some("es"), &["--lang=en"]), "language of the texts"),
+    ];
+    let _ = std::fs::remove_dir_all(&home);
+    for (text, want) in said {
+        assert!(text.contains(want), "{want}: {text}");
+    }
+}
