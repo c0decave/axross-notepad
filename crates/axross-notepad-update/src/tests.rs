@@ -876,6 +876,20 @@ fn the_self_test_wants_a_good_exit_and_a_clean_environment() {
     assert_eq!(got, Ok(()));
 }
 
+/// A new program that vanished before *Restart now* (a virus scanner took it): a failed start, and
+/// the old one is put back.
+#[test]
+fn a_new_program_that_is_gone_at_restart_is_rolled_back() {
+    let dir = Scratch::new("update-gone");
+    let (inst, got, ..) = fetched(&dir);
+    let installed = install(&got, |_, _| Ok(())).unwrap();
+    fs::remove_file(&inst.target).unwrap();
+    let got = restart(&inst.target, &installed.sha256, std::time::Duration::ZERO, &[]);
+    assert!(matches!(got, Err(RestartError::Failed(_))), "{got:?}");
+    roll_back(&installed).unwrap();
+    assert_eq!(fs::read(&inst.target).unwrap(), b"the old axross-notepad");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_program_another_update_changed_is_neither_started_nor_rolled_back_over() {

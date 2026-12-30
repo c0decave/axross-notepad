@@ -1287,7 +1287,9 @@ pub fn restart(
     wait: std::time::Duration,
     args: &[std::ffi::OsString],
 ) -> Result<(), RestartError> {
-    if !is_the_file(path, sha256) {
+    // (one that is gone - taken away by a virus scanner - is no other program: the start fails, and
+    // the old one is put back)
+    if path.exists() && !is_the_file(path, sha256) {
         return Err(RestartError::Changed("the new program changed since it was checked; not started".into()));
     }
     let mut command = std::process::Command::new(path);
