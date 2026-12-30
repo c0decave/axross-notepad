@@ -508,7 +508,7 @@ impl App {
                     if !t.notices.contains(&Notice::DiskGone) {
                         t.notices.push(Notice::DiskGone);
                     }
-                    t.stamp = None;
+                    // (the stamp stays: a file made again meanwhile is another one, and a save asks)
                 }
                 _ => self.say(io_error_text(e)),
             }
@@ -616,6 +616,11 @@ impl App {
                         t.after_edit();
                         if s.stamp.is_some() && s.stamp != Some(l.stamp) {
                             t.notices.push(Notice::DiskChangedDirty);
+                        }
+                        // (the text was made from the file as it was then: a save over another asks)
+                        if s.stamp.is_some() {
+                            t.stamp = s.stamp;
+                            t.content_hash = s.hash;
                         }
                     }
                     restore_selection(&mut t.doc, &s.sels);

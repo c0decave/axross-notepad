@@ -14,6 +14,7 @@ use axross_notepad_core::fsops::{FsOps, RealFs};
 use axross_notepad_core::loader::{Loaded, Progress, Stamp};
 
 use crate::gui_tests::{Env, FRAME, H, harness, step, text, until};
+use crate::app::App;
 use crate::tab::{Body, Notice};
 
 fn tt<'a>(h: &'a mut H<'_>) -> &'a mut crate::tab::TextTab {
@@ -332,4 +333,48 @@ fn the_editor_canvas_is_a_text_input_with_the_current_line_and_position() {
     assert!(n.label().is_some_and(|l| l.starts_with("Text editor")));
     assert_eq!(n.value().as_deref(), Some("second line here"));
     assert!(n.description().is_some_and(|d| d.contains("Line 2 of 2, column 17")), "{:?}", n.description());
+}
+
+/// Unsaved text whose file was changed, or deleted and made again: Ctrl+S asks - also after a
+/// reload that failed, and after a restart.
+#[test]
+fn a_file_made_again_or_changed_before_a_restart_is_not_overwritten_unasked() {
+    let refused = |h: &mut H, f: &std::path::Path| {
+        h.state_mut().save(0, None);
+        until(
+            h,
+            "save refused",
+            20,
+            FRAME,
+            |a| matches!(&a.tabs[0].body, Body::Text(t) if t.save.is_none() && t.notices.contains(&Notice::SaveChanged)),
+        );
+        assert_eq!(std::fs::read_to_string(f).unwrap(), "theirs, longer\n");
+    };
+    let loaded = |a: &App| !a.tabs.is_empty() && matches!(a.tabs[0].body, Body::Text(_));
+    for restart in [false, true] {
+        let env = Env::new(if restart { "changedrestart" } else { "madeagain" });
+        let f = env.file("a.txt", b"one\n");
+        let mut h = harness(&env, false);
+        h.state_mut().open_path(&f);
+        until(&mut h, "load", 20, FRAME, loaded);
+        {
+            let t = tt(&mut h);
+            t.doc.insert_text("mine ");
+            t.after_edit();
+        }
+        if restart {
+            h.state_mut().persist_now();
+            drop(h);
+            std::fs::write(&f, b"theirs, longer\n").unwrap();
+            let mut h = harness(&env, true);
+            until(&mut h, "restore", 20, FRAME, loaded);
+            refused(&mut h, &f);
+        } else {
+            std::fs::remove_file(&f).unwrap();
+            h.state_mut().reload(0, None);
+            until(&mut h, "reload fails", 20, FRAME, loaded);
+            std::fs::write(&f, b"theirs, longer\n").unwrap();
+            refused(&mut h, &f);
+        }
+    }
 }
