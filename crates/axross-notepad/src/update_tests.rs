@@ -338,3 +338,99 @@ fn ring_sha(path: &Path) -> [u8; 32] {
     let hex = update::testing::sha(&data);
     std::array::from_fn(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).unwrap())
 }
+
+/// An updater on a fake GitHub with a release out.
+fn updater_on(dir: &Path) -> (Updater, Arc<FakeGitHub>) {
+    let github = Arc::new(FakeGitHub::default());
+    let key = keypair();
+    release(&github, &key);
+    let source = Source { web: Arc::new(Shared(github.clone())), keys: vec![public(&key)], ..test_source(dir) };
+    (Updater::with_source(linux(dir), source), github)
+}
+
+fn drive(u: &mut Updater, mode: update::UpdateMode, done: impl Fn(&Updater) -> bool) {
+    let ctx = egui::Context::default();
+    let start = std::time::Instant::now();
+    while !done(u) {
+        u.background(&ctx, mode);
+        assert!(start.elapsed() < Duration::from_secs(20), "{:?}", u.stage);
+        std::thread::sleep(Duration::from_millis(3));
+    }
+}
+
+#[test]
+fn asking_again_keeps_restart_now_and_the_saved_file() {
+    let dir = Scratch::new("app-ask-ready");
+    let (mut u, _) = updater_on(&dir);
+    drive(&mut u, update::UpdateMode::Install, |u| matches!(u.stage, Stage::Ready(_)));
+    let ctx = egui::Context::default();
+    u.ask(&ctx);
+    assert!(u.open && matches!(u.stage, Stage::Ready(_)), "{:?}", u.stage);
+    u.check(&ctx);
+    assert!(matches!(u.stage, Stage::Ready(_)));
+    u.stage = Stage::Saved(dir.join("x"), Version(99, 0, 0));
+    u.ask(&ctx);
+    assert!(matches!(u.stage, Stage::Saved(..)));
+}
+
+#[test]
+fn an_answer_after_off_does_nothing_and_a_refused_version_is_not_installed_by_itself() {
+    let dir = Scratch::new("app-off");
+    let (mut u, _) = updater_on(&dir);
+    let ctx = egui::Context::default();
+    u.tick(&ctx, update::UpdateMode::Install);
+    assert!(matches!(u.stage, Stage::Checking));
+    drive(&mut u, update::UpdateMode::Off, |u| !matches!(u.stage, Stage::Checking));
+    assert!(matches!(u.stage, Stage::Idle), "{:?}", u.stage);
+    let dir = Scratch::new("app-refused");
+    let (mut u, _) = updater_on(&dir);
+    update::refuse(&dir.join("axross-notepad"), Version(99, 0, 0));
+    drive(&mut u, update::UpdateMode::Install, |u| !matches!(u.stage, Stage::Idle | Stage::Checking));
+    assert!(matches!(u.stage, Stage::Available(_)), "{:?}", u.stage);
+    assert_eq!(std::fs::read(dir.join("axross-notepad")).unwrap(), b"the old axross-notepad");
+}
+
+/// The old program left by the run before is swept after a while - but not the one an update made of
+/// this program meanwhile.
+#[test]
+fn the_sweep_leaves_the_program_an_update_just_replaced() {
+    let dir = Scratch::new("app-sweep");
+    let (mut u, _) = updater_on(&dir);
+    let previous = dir.join("axross-notepad.previous");
+    std::fs::write(&previous, b"older").unwrap();
+    u.keep_for = Duration::from_secs(3);
+    drive(&mut u, update::UpdateMode::Install, |u| matches!(u.stage, Stage::Ready(_)));
+    std::thread::sleep(Duration::from_secs(4));
+    assert_eq!(std::fs::read(&previous).unwrap(), b"the old axross-notepad");
+}
+
+/// Restart now after another update put a different program in place: that one is started, nothing
+/// is rolled back or refused.
+#[cfg(unix)]
+#[test]
+fn restart_now_after_another_update_starts_that_one() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Scratch::new("app-restart-changed");
+    let script = |name: &str, body: &str| {
+        let p = dir.join(name);
+        std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    };
+    let said = dir.join("said");
+    let v3 = format!("echo \"$@\" > {}", said.display());
+    let target = script("axross-notepad", "exit 0");
+    let sha = ring_sha(&target);
+    let previous = script("axross-notepad.previous", "exit 0");
+    let installed =
+        Installed { path: script("axross-notepad", &v3), previous, sha256: sha, version: Version(99, 0, 0) };
+    crate::restart::after_close(&installed, &["--lang=de".into()], Duration::from_secs(20));
+    let start = std::time::Instant::now();
+    while std::fs::read_to_string(&said).unwrap_or_default().is_empty() {
+        assert!(start.elapsed() < Duration::from_secs(20), "the program in place was not started");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(std::fs::read_to_string(&said).unwrap().trim(), "--after-update --lang=de");
+    assert!(std::fs::read_to_string(&target).unwrap().contains("echo"), "not rolled back");
+    assert!(update::refused(&target).is_empty());
+}

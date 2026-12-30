@@ -66,7 +66,7 @@ fn happy_a_signed_release_replaces_the_program_and_keeps_the_old_one_until_the_n
 fn restart_checks_the_file(done: &Installed) {
     let mut wrong = done.sha256;
     wrong[0] ^= 1;
-    assert!(restart(&done.path, &wrong, Duration::ZERO, &[]).unwrap_err().contains("changed"));
+    assert!(restart(&done.path, &wrong, Duration::ZERO, &[]).unwrap_err().to_string().contains("changed"));
 }
 
 #[test]
@@ -418,7 +418,7 @@ fn a_new_program_that_ends_at_its_start_is_rolled_back() {
     };
     let wait = std::time::Duration::from_secs(5);
     let err = restart(&target, &installed.sha256, wait, &[]).unwrap_err();
-    assert!(err.contains("ended"), "{err}");
+    assert!(err.to_string().contains("ended"), "{err}");
     roll_back(&installed).unwrap();
     assert_eq!(fs::read(&target).unwrap(), b"the old axross-notepad");
     assert!(!previous.exists());
@@ -790,4 +790,109 @@ fn a_new_program_that_hands_over_is_not_rolled_back() {
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     let sha = sha256_of(&program).unwrap();
     assert_eq!(restart(&program, &sha, Duration::from_secs(5), &[]), Ok(()));
+}
+
+fn fetched(dir: &Path) -> (Install, Downloaded, FakeGitHub, Release, Key) {
+    let github = FakeGitHub::default();
+    let key = keypair();
+    let release = release(&github, &key);
+    let inst = linux(dir);
+    let got = run(&release, &inst, &github, &[public(&key)], &dir.join("cache")).unwrap();
+    (inst, got, github, release, key)
+}
+
+#[test]
+fn a_download_that_stops_short_or_is_cancelled_leaves_nothing() {
+    let dir = Scratch::new("update-short");
+    let (inst, _, github, release, key) = fetched(&dir);
+    for f in fs::read_dir(dir.path()).unwrap().flatten().filter(|f| f.file_name() != "axross-notepad") {
+        let _ = fs::remove_file(f.path());
+    }
+    github.set(&blob(BIN), Canned { length: None, ..ok(&PROGRAM[..5]) });
+    let err = run(&release, &inst, &github, &[public(&key)], &dir.join("cache")).unwrap_err();
+    assert!(err.contains("bytes came"), "{err}");
+    github.set(&blob(BIN), ok(PROGRAM));
+    let cancelled = download(
+        &release,
+        &inst,
+        Version(0, 15, 0),
+        &github,
+        &[public(&key)],
+        &dir.join("cache"),
+        &mut |_, _| {},
+        &AtomicBool::new(true),
+    );
+    assert!(cancelled.is_err());
+    assert_eq!(leftovers(&dir), ["axross-notepad"]);
+}
+
+#[test]
+fn install_looks_again_at_the_download_the_program_and_the_lock() {
+    let dir = Scratch::new("update-recheck");
+    let (_, got, ..) = fetched(&dir);
+    fs::write(&got.path, b"swapped").unwrap();
+    assert!(install_err(&got).contains("changed since it was checked"));
+    let dir = Scratch::new("update-seen");
+    let (inst, got, ..) = fetched(&dir);
+    fs::write(&inst.target, b"another update put this here").unwrap();
+    assert!(install_err(&got).contains("changed since this program started"));
+    assert_eq!(fs::read(&inst.target).unwrap(), b"another update put this here");
+    let dir = Scratch::new("update-locked");
+    let (inst, got, ..) = fetched(&dir);
+    fs::write(beside(&inst.target, ".update-lock"), "").unwrap();
+    assert!(install_err(&got).contains("another axross-notepad"));
+    assert_eq!(fs::read(&inst.target).unwrap(), b"the old axross-notepad");
+}
+
+#[test]
+fn only_the_https_port_is_allowed() {
+    assert!(allowed_url("https://github.com:443/x").is_ok());
+    for url in ["https://github.com:444/x", "https://github.com:80/x"] {
+        assert!(allowed_url(url).unwrap_err().contains("port"), "{url}");
+    }
+}
+
+/// The marker a package installs is the one the packaging notes name.
+#[test]
+fn the_distribution_marker_is_the_documented_one() {
+    assert!(include_str!("../../../PACKAGING.md").contains(&format!("`{DISTRIBUTION_MARKER}`")));
+    assert_eq!(DISTRIBUTION_MARKER, "/etc/axross-notepad/no-update-check");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_self_test_wants_a_good_exit_and_a_clean_environment() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = Scratch::new("update-selftest-exit");
+    let v = Version(99, 0, 0);
+    let script = |name: &str, body: String| {
+        let path = dir.join(name);
+        fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    let answer = self_test_answer(v);
+    assert!(self_test(&script("bad-exit", format!("echo '{answer}'; exit 1")), v).is_err());
+    // (set for this process: the new program must not get it)
+    // SAFETY: no other test reads or writes this variable
+    unsafe { std::env::set_var("AXN_HIGHLIGHT_HELPER", "/nonexistent") };
+    let clean =
+        script("env", format!("[ -z \"$AXN_HIGHLIGHT_HELPER\" ] && [ \"${}\" = 1 ] && echo '{answer}'", NO_CHECK_ENV));
+    let got = self_test(&clean, v);
+    unsafe { std::env::remove_var("AXN_HIGHLIGHT_HELPER") };
+    assert_eq!(got, Ok(()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_program_another_update_changed_is_neither_started_nor_rolled_back_over() {
+    let dir = Scratch::new("update-other");
+    let (inst, got, ..) = fetched(&dir);
+    let installed = install(&got, |_, _| Ok(())).unwrap();
+    fs::write(&inst.target, b"v3 by another update").unwrap();
+    assert!(matches!(restart(&inst.target, &installed.sha256, Duration::ZERO, &[]), Err(RestartError::Changed(_))));
+    assert!(roll_back(&installed).unwrap_err().contains("not the program"));
+    assert_eq!(fs::read(&inst.target).unwrap(), b"v3 by another update");
+    assert!(refused(&inst.target).is_empty());
+    assert_eq!(fs::read(&installed.previous).unwrap(), b"the old axross-notepad");
 }

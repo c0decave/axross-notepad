@@ -1253,18 +1253,42 @@ pub fn cleanup_downloads(folder: &Path) {
 /// name and takes over when this one ends.
 pub const RESTART_ARGS: [&str; 1] = ["--after-update"];
 
+/// Why [`restart`] did not start the program.
+#[derive(Debug, PartialEq, Eq)]
+pub enum RestartError {
+    /// The file there is not the one that was checked and put in place (another update, a package):
+    /// nothing was started, and nothing is to be rolled back or refused.
+    Changed(String),
+    /// The program checked was started and did not stay.
+    Failed(String),
+}
+
+impl fmt::Display for RestartError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RestartError::Changed(why) | RestartError::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
+/// Whether the file at *path* is the one with this SHA-256.
+pub fn is_the_file(path: &Path, sha256: &[u8; 32]) -> bool {
+    sha256_of(path).is_ok_and(|d| d == *sha256)
+}
+
 /// Start the program at *path* when it is still the file checked, with [`RESTART_ARGS`] and *args*,
 /// and watch its start for up to *wait*: Ok when it still runs after *wait* (or ended well: it
-/// handed over to a window already there), Err when it failed before - then [`roll_back`]. The
+/// handed over to a window already there), Err when it failed before - then [`roll_back`] for
+/// [`RestartError::Failed`]. The
 /// caller has closed its own window: two programs never write one session.
 pub fn restart(
     path: &Path,
     sha256: &[u8; 32],
     wait: std::time::Duration,
     args: &[std::ffi::OsString],
-) -> Result<(), String> {
-    if sha256_of(path).map_err(|e| e.to_string())? != *sha256 {
-        return Err("the new program changed since it was checked; not started".into());
+) -> Result<(), RestartError> {
+    if !is_the_file(path, sha256) {
+        return Err(RestartError::Changed("the new program changed since it was checked; not started".into()));
     }
     let mut command = std::process::Command::new(path);
     command
@@ -1273,14 +1297,14 @@ pub fn restart(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    let mut child = command.spawn().map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut child = command.spawn().map_err(|e| RestartError::Failed(format!("{}: {e}", path.display())))?;
     // (a program that is still there after *wait* has started)
     let end = std::time::Instant::now() + wait;
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
             Ok(Some(status)) => {
-                return Err(format!("the new program ended at its start ({status})"));
+                return Err(RestartError::Failed(format!("the new program ended at its start ({status})")));
             }
             Ok(None) if std::time::Instant::now() < end => {
                 std::thread::sleep(std::time::Duration::from_millis(50));
@@ -1291,8 +1315,13 @@ pub fn restart(
 }
 
 /// The old program (`.previous`) put back in place of the new one, which
-/// did not start.
+/// did not start. Only over that very program: after another update the file there is a different
+/// one (and `.previous` is the one that failed, or older) - nothing is renamed or refused then.
 pub fn roll_back(installed: &Installed) -> Result<(), String> {
+    let _lock = Lock::take(&installed.path)?;
+    if installed.path.exists() && !is_the_file(&installed.path, &installed.sha256) {
+        return Err(format!("{} is not the program that was put in place", installed.path.display()));
+    }
     // (never put in place by itself again)
     refuse(&installed.path, installed.version);
     if !fs::symlink_metadata(&installed.previous).is_ok_and(|m| m.file_type().is_file()) {

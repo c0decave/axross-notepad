@@ -18,8 +18,20 @@ pub const WATCH: Duration = Duration::from_secs(8);
 /// Either way the session on disk is restored by the program that runs next. `keep`: options of
 /// this run that the next one gets too.
 pub fn after_close(installed: &Installed, keep: &[OsString], watch: Duration) {
-    let Err(why) = update::restart(&installed.path, &installed.sha256, watch, keep) else {
-        return;
+    let why = match update::restart(&installed.path, &installed.sha256, watch, keep) {
+        Ok(()) => return,
+        Err(update::RestartError::Failed(why)) => why,
+        // (another update put a different program there meanwhile: that one runs, nothing is
+        // rolled back or refused)
+        Err(update::RestartError::Changed(why)) => {
+            log::warn!("{}", axross_notepad_core::esc(&why));
+            if start(&installed.path, &update::RESTART_ARGS, keep).is_err()
+                && let Err(e) = start(&installed.previous, &update::RESTART_ARGS, keep)
+            {
+                eprintln!("{}: {e}", installed.previous.display());
+            }
+            return;
+        }
     };
     log::error!("the new version did not start: {}", axross_notepad_core::esc(&why));
     let program = match update::roll_back(installed) {
@@ -44,9 +56,13 @@ pub fn after_close(installed: &Installed, keep: &[OsString], watch: Duration) {
 }
 
 fn start_old(program: &Path, keep: &[OsString]) -> std::io::Result<()> {
+    let [waits] = update::RESTART_ARGS;
+    start(program, &[waits, ROLLED_BACK], keep)
+}
+
+fn start(program: &Path, args: &[&str], keep: &[OsString]) -> std::io::Result<()> {
     Command::new(program)
-        .args(update::RESTART_ARGS)
-        .arg(ROLLED_BACK)
+        .args(args)
         .args(keep)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

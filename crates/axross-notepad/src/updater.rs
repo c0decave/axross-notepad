@@ -54,6 +54,8 @@ pub struct Updater {
     notice: Option<String>,
     quiet: bool,
     swept: bool,
+    /// How long this program runs before the one it replaced is removed (tests: shorter).
+    pub keep_for: Duration,
     /// An update made this program the old one: the sweep must not remove it.
     keep_previous: Arc<AtomicBool>,
     /// Where releases come from and how they are checked (tests: a fake GitHub, their own key and self-test).
@@ -144,6 +146,7 @@ impl Updater {
             quiet: false,
             swept: false,
             keep_previous: Arc::new(AtomicBool::new(false)),
+            keep_for: Duration::from_secs(update::KEEP_PREVIOUS_SECS),
             restart_wanted: None,
             source,
             last_check: None,
@@ -156,7 +159,7 @@ impl Updater {
 
     /// The checks in the background, as `mode` asks (each frame): at the start, then every
     /// [`update::CHECK_EVERY`] - on a thread of its own, never a restart.
-    /// `AXROSS_PRINTER_NO_UPDATE_CHECK` turns them off. Mode *Off* asks nothing, ever.
+    /// `AXROSS_NOTEPAD_NO_UPDATE_CHECK` turns them off. Mode *Off* asks nothing, ever.
     pub fn tick(&mut self, ctx: &egui::Context, mode: UpdateMode) {
         self.mode = mode;
         // (no usable release key pinned: nothing could be verified - no check; a weak key is none)
@@ -255,6 +258,10 @@ impl Updater {
     pub fn check(&mut self, ctx: &egui::Context) {
         // (no usable release key pinned - none, or only weak ones: nothing could be verified, nothing is fetched)
         if self.busy() || !update::usable_key(&self.source.keys) {
+            return;
+        }
+        // (a program in place, or kept beside the cache: what it offers - *Restart now* - stays)
+        if matches!(self.stage, Stage::Ready(_) | Stage::Saved(..)) {
             return;
         }
         self.stage = Stage::Checking;
@@ -404,6 +411,7 @@ impl Updater {
             if self.install.can_update() {
                 let target = self.install.target.clone();
                 let keep = self.keep_previous.clone();
+                let keep_for = self.keep_for;
                 // (only an old program there at the start is this one's to remove: not the one an
                 // update made of this one meanwhile)
                 let _ = std::thread::Builder::new().name("axn-update-sweep".into()).spawn(move || {
@@ -415,7 +423,7 @@ impl Updater {
                     if update::previous_of(&target).exists() {
                         // (this program has run a while - not only drawn a frame: the one it
                         // replaced may go; until then it is there to be put back)
-                        std::thread::sleep(Duration::from_secs(update::KEEP_PREVIOUS_SECS));
+                        std::thread::sleep(keep_for);
                         if !keep.load(Ordering::SeqCst) {
                             update::cleanup_previous(&target);
                         }
