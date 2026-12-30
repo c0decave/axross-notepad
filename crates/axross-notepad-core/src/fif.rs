@@ -803,6 +803,8 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
     if now != plan.stamp {
         return Outcome::Changed;
     }
+    // (of the bytes as they are now, before they are read: a write from here on is seen by the save)
+    let Some(hash) = loader::hash_file(&plan.path) else { return Outcome::Failed("cannot be read".into()) };
     let t = match read_text(&plan.path) {
         Ok(t) => t,
         Err(e) => return Outcome::Failed(e.to_string()),
@@ -832,7 +834,8 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
             }
         }
     }
-    let opts = loader::SaveOpts { overwrite_readonly: false, ..Default::default() };
+    let expect = Some(loader::Expect { stamp: plan.stamp, hash });
+    let opts = loader::SaveOpts { overwrite_readonly: false, expect };
     match loader::save_checked(&rope, &plan.path, t.encoding, t.eol, &Progress::default(), opts) {
         Ok(saved) => {
             if let (Some(dir), Some(c)) = (&safety.backup_dir, &copy) {
@@ -845,6 +848,7 @@ pub fn replace_in_file(plan: &FilePlan, re: &Regex, template: &str, expand: bool
             Outcome::Replaced(done)
         }
         Err(e) if loader::is_read_only_file(&e) => Outcome::Skipped(SkipReason::ReadOnly),
+        Err(e) if loader::is_changed_on_disk(&e) => Outcome::Changed,
         Err(e) => Outcome::Failed(e.to_string()),
     }
 }
@@ -1253,5 +1257,21 @@ mod tests {
         }
         assert_eq!(fs::read_to_string(d.join("3.txt")).unwrap(), "X b X\n");
         let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_written_between_the_read_and_the_replace_is_left_as_it_is() {
+        let d = tmp("between");
+        let p = d.join("a.txt");
+        fs::write(&p, "old a\n").unwrap();
+        let plan = FilePlan { path: p.clone(), stamp: Stamp::of(&p).unwrap(), hits: vec![0..3] };
+        let re = so("old").compile().unwrap();
+        loader::TEST_BEFORE_REPLACE.with(|h| {
+            *h.borrow_mut() = Some(Box::new(|t| fs::write(t, "another program's text\n").unwrap()));
+        });
+        let o = replace_in_file(&plan, &re, "new", false, &Safety::default());
+        loader::TEST_BEFORE_REPLACE.with(|h| *h.borrow_mut() = None);
+        assert!(matches!(o, Outcome::Changed), "{o:?}");
+        assert_eq!(fs::read_to_string(&p).unwrap(), "another program's text\n");
     }
 }

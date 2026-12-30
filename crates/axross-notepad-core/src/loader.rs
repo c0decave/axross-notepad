@@ -428,11 +428,11 @@ fn recheck(target: &Path, expect: Option<&Expect>) -> io::Result<()> {
 }
 
 #[cfg(test)]
-type TestHook = Box<dyn Fn(&Path)>;
+pub(crate) type TestHook = Box<dyn Fn(&Path)>;
 
 #[cfg(test)]
 thread_local! {
-    static TEST_BEFORE_REPLACE: std::cell::RefCell<Option<TestHook>> = const { std::cell::RefCell::new(None) };
+    pub(crate) static TEST_BEFORE_REPLACE: std::cell::RefCell<Option<TestHook>> = const { std::cell::RefCell::new(None) };
     static TEST_BEFORE_READ_BACK: std::cell::RefCell<Option<TestHook>> = const { std::cell::RefCell::new(None) };
 }
 
