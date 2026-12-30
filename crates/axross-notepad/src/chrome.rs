@@ -1145,6 +1145,42 @@ pub fn modals(app: &mut App, ui: &mut Ui) {
                 keep = None;
             }
         }
+        Modal::ConfirmOverwriteSide(id, right, read_only) => {
+            let (id, right, read_only) = (*id, *right, *read_only);
+            let mut act = None;
+            egui::Window::new(t!("dialog.unsaved.title"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(&ctx, |ui| {
+                    ui.label(if read_only { t!("notice.save_read_only") } else { t!("notice.save_changed") });
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        let go = if read_only { t!("button.overwrite_anyway") } else { t!("button.overwrite") };
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(go).color(p.accent_ink))
+                                    .fill(p.bad)
+                                    .min_size(vec2(130.0, 30.0)),
+                            )
+                            .clicked()
+                        {
+                            act = Some(true);
+                        }
+                        if ui.add(egui::Button::new(t!("button.cancel")).min_size(vec2(90.0, 30.0))).clicked()
+                            || ui.input(|i| i.key_pressed(egui::Key::Escape))
+                        {
+                            act = Some(false);
+                        }
+                    });
+                });
+            if let Some(go) = act {
+                keep = None;
+                if go && let Some(i) = app.tabs.iter().position(|t| t.id == id) {
+                    app.save_diff_side(i, right, true);
+                }
+            }
+        }
         Modal::ConfirmCloseDiff(id) => {
             let id = *id;
             let mut act = 2u8;

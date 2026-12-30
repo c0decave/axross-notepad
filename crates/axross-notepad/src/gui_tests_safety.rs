@@ -9,6 +9,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use axross_notepad_core::doc::Kind;
+use egui_kittest::kittest::Queryable;
 use axross_notepad_core::encoding::Encoding;
 use axross_notepad_core::fsops::{FsOps, RealFs};
 use axross_notepad_core::loader::{Loaded, Progress, Stamp};
@@ -377,4 +378,44 @@ fn a_file_made_again_or_changed_before_a_restart_is_not_overwritten_unasked() {
             refused(&mut h, &f);
         }
     }
+}
+
+/// Saving a side of a compare is a save like any other: a file changed outside is not written over
+/// unasked, and what is typed while the save runs stays unsaved.
+#[test]
+fn a_compare_side_does_not_overwrite_a_changed_file_unasked() {
+    let env = Env::new("diffchanged");
+    let f = env.file("a.txt", b"one\n");
+    let other = env.file("b.txt", b"two\n");
+    let mut h = harness(&env, false);
+    h.state_mut().open_path(&f);
+    until(&mut h, "load", 20, FRAME, |a| matches!(a.tabs[0].body, Body::Text(_)));
+    h.state_mut().compare_with_file(&other, false);
+    until(&mut h, "compare", 20, FRAME, |a| matches!(a.tabs[a.active].body, Body::Diff(_)));
+    fn left(a: &mut App) -> &mut crate::diff_view::Side {
+        let Body::Diff(d) = &mut a.tabs[1].body else { panic!("a compare tab") };
+        &mut d.left
+    }
+    let saved = |a: &App| matches!(&a.tabs[1].body, Body::Diff(d) if d.left.save.is_none());
+    let asked = |a: &App| matches!(a.modal, Some(crate::app::Modal::ConfirmOverwriteSide(_, false, _)));
+    left(h.state_mut()).doc.insert_text("mine ");
+    std::fs::write(&f, b"theirs, longer\n").unwrap();
+    h.state_mut().save_diff_side(1, false, false);
+    until(&mut h, "save over", 20, FRAME, saved);
+    h.run_steps(2);
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), "theirs, longer\n");
+    assert!(asked(h.state()), "not asked");
+    assert!(left(h.state_mut()).doc.is_dirty());
+    h.get_by_label("Overwrite").click();
+    h.run_steps(2);
+    // (typed while the save runs)
+    left(h.state_mut()).doc.insert_text("more ");
+    until(&mut h, "overwritten", 20, FRAME, saved);
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), "mine one\n");
+    assert!(left(h.state_mut()).doc.is_dirty(), "the later text counts as saved");
+    // the next save knows the file as it was just written
+    h.state_mut().save_diff_side(1, false, false);
+    until(&mut h, "again", 20, FRAME, saved);
+    assert!(h.state().modal.is_none() && !left(h.state_mut()).doc.is_dirty());
+    assert_eq!(std::fs::read_to_string(&f).unwrap(), "mine more one\n");
 }

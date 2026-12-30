@@ -25,7 +25,11 @@ pub struct Side {
     pub hl: Highlighter,
     pub encoding: Encoding,
     pub eol: LineEnding,
-    pub save: Option<Bg<std::io::Result<axross_notepad_core::loader::Stamp>>>,
+    /// What the file looked like when the side's text was taken from it: a save over another asks.
+    pub expect: Option<axross_notepad_core::loader::Expect>,
+    pub save: Option<Bg<std::io::Result<axross_notepad_core::loader::Saved>>>,
+    /// History depth and version of the text being saved.
+    pub saving: (usize, u64),
 }
 
 pub struct DiffTab {
@@ -71,7 +75,7 @@ impl Side {
         let mut hl = Highlighter::new(move || c.request_repaint());
         hl.set_lang(lang);
         hl.sync(&doc.rope);
-        Side { title, path, doc, hl, encoding, eol, save: None }
+        Side { title, path, doc, hl, encoding, eol, expect: None, save: None, saving: (0, 0) }
     }
 }
 

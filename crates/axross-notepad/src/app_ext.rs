@@ -481,7 +481,7 @@ impl App {
                         let mut doc = Document::new(l.rope);
                         doc.mark_clean();
                         let lang = axross_notepad_core::lang::Lang::from_path(&c.path);
-                        let right = Side::new(
+                        let mut right = Side::new(
                             &self.ctx,
                             c.right_title.clone(),
                             Some(c.path.clone()),
@@ -490,6 +490,7 @@ impl App {
                             l.encoding,
                             l.eol,
                         );
+                        right.expect = Some(loader::Expect { stamp: l.stamp, hash: l.hash });
                         self.add_diff_tab(c.left, right);
                     }
                     Err(e) => self.say(t!(
@@ -504,14 +505,23 @@ impl App {
         let mut notes = vec![];
         for t in &mut self.tabs {
             if let Body::Diff(d) = &mut t.body {
-                for s in [&mut d.left, &mut d.right] {
+                for (right, s) in [(false, &mut d.left), (true, &mut d.right)] {
                     if let Some(j) = s.save.as_mut() {
                         if let Some(r) = j.poll() {
                             s.save = None;
                             match r {
-                                Ok(_) => {
-                                    s.doc.mark_clean();
+                                Ok(saved) => {
+                                    // (what was typed while the save ran stays unsaved)
+                                    s.doc.mark_saved(s.saving.0, s.saving.1);
+                                    s.expect = Some(loader::Expect { stamp: saved.stamp, hash: saved.hash });
                                     notes.push(t!("toast.saved", title = s.title.as_str()));
+                                }
+                                Err(e)
+                                    if self.modal.is_none()
+                                        && (loader::is_changed_on_disk(&e) || loader::is_read_only_file(&e)) =>
+                                {
+                                    let read_only = loader::is_read_only_file(&e);
+                                    self.modal = Some(Modal::ConfirmOverwriteSide(t.id, right, read_only));
                                 }
                                 Err(e) => notes.push(t!("notice.save_failed", detail = crate::app::io_error_text(&e))),
                             }
@@ -1064,7 +1074,9 @@ impl App {
         let Body::Text(x) = &t.body else { return None };
         let mut doc = Document::new(x.doc.rope.clone());
         doc.mark_clean();
-        Some(Side::new(&self.ctx, t.title.clone(), t.path.clone(), doc, x.lang(), x.encoding, x.eol))
+        let mut side = Side::new(&self.ctx, t.title.clone(), t.path.clone(), doc, x.lang(), x.encoding, x.eol);
+        side.expect = x.stamp.map(|stamp| loader::Expect { stamp, hash: x.content_hash });
+        Some(side)
     }
 
     fn add_diff_tab(&mut self, left: Side, right: Side) {
@@ -1124,7 +1136,8 @@ impl App {
         self.picker = Some(Picker::new(&self.ctx, Mode::Open, dir, String::new()));
     }
 
-    pub fn save_diff_side(&mut self, tab: usize, right: bool) {
+    /// Save one side of a compare; `force`: the user said to write over a changed or read-only file.
+    pub fn save_diff_side(&mut self, tab: usize, right: bool, force: bool) {
         let ctx = self.ctx.clone();
         let Some(Body::Diff(d)) = self.tabs.get_mut(tab).map(|t| &mut t.body) else { return };
         let s = if right { &mut d.right } else { &mut d.left };
@@ -1133,8 +1146,10 @@ impl App {
             return;
         }
         let (rope, enc, eol) = (s.doc.rope.clone(), s.encoding, s.eol);
+        s.saving = (s.doc.history_depth(), s.doc.version);
+        let opts = loader::SaveOpts { expect: s.expect.filter(|_| !force), overwrite_readonly: force };
         s.save = Some(Bg::spawn(&ctx, "save-compare", move |_| {
-            loader::save(&rope, &path, enc, eol, &loader::Progress::default())
+            loader::save_checked(&rope, &path, enc, eol, &loader::Progress::default(), opts)
         }));
     }
 

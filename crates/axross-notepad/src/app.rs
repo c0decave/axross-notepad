@@ -62,6 +62,9 @@ pub enum Modal {
     ConfirmReload(u64, Option<Encoding>),
     /// A compare tab with changed sides: discard them?
     ConfirmCloseDiff(u64),
+    /// A save of a compare side (the right one?) found its file changed, or read-only (the last
+    /// field): write over it?
+    ConfirmOverwriteSide(u64, bool, bool),
     Prefs,
     About,
     Shortcuts,
@@ -1999,7 +2002,7 @@ impl App {
             }
         }
         if let Some(right) = save_side {
-            self.save_diff_side(active_i, right);
+            self.save_diff_side(active_i, right, false);
         }
         if let Some(m) = message {
             self.say(m);
