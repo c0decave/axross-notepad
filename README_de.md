@@ -5,7 +5,7 @@
 Ein schöner, schneller Texteditor in Rust: Tabs, Syntaxhervorhebung, riesige Dateien, standardmäßig dunkel.
 Eigener Editorkern (Rope-Puffer, tree-sitter), egui für das Fenster.
 
-> Status: 0.1.0, noch nicht veröffentlicht. Automatische Tests laufen in der CI unter Linux, Windows und macOS; von Hand ausgeführt wurde nur Linux (auf einem virtuellen Bildschirm). Es wurde noch kein Release wirklich veröffentlicht, heruntergeladen oder aktualisiert.
+> Status: 0.1.0, das erste Release. Automatische Tests laufen in der CI unter Linux, Windows und macOS; von Hand ausgeführt wurde nur Linux (auf einem virtuellen Bildschirm). Ein Update von einem Release zum nächsten gab es noch nicht.
 
 ![axross-notepad, dunkel, auf Deutsch](docs/screenshots/dark-de.png)
 

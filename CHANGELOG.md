@@ -2,7 +2,7 @@
 
 Release notes for users. How it was built: [docs/HISTORY.md](docs/HISTORY.md).
 
-## Unreleased (0.1.0)
+## 0.1.0 - 2026-12-30
 
 The first release of axross-notepad, a fast text editor in Rust.
 

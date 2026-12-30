@@ -5,7 +5,7 @@
 Un editor de texto bonito y rápido en Rust: pestañas, resaltado de sintaxis, archivos enormes, oscuro por defecto.
 Núcleo de edición propio (búfer rope, tree-sitter), egui para la ventana.
 
-> Estado: 0.1.0, aún no publicada. Las pruebas automáticas se ejecutan en CI en Linux, Windows y macOS; a mano solo se ha ejecutado en Linux (en una pantalla virtual). Todavía no se ha publicado, descargado ni actualizado de verdad ninguna versión.
+> Estado: 0.1.0, la primera versión. Las pruebas automáticas se ejecutan en CI en Linux, Windows y macOS; a mano solo se ha ejecutado en Linux (en una pantalla virtual). Todavía no ha habido ninguna actualización de una versión a la siguiente.
 
 ![axross-notepad, oscuro, en español](docs/screenshots/dark-es.png)
 

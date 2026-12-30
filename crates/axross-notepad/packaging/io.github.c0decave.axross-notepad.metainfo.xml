@@ -85,7 +85,7 @@
   </keywords>
   <releases>
     <!-- (the date is set when the release is made: docs/RELEASING.md) -->
-    <release version="0.1.0" date="2026-12-29">
+    <release version="0.1.0" date="2026-12-30">
       <description>
         <p>First release: tabs, syntax highlighting, huge files, find in files, updates you choose.</p>
         <p xml:lang="de">Erste Version: Tabs, Syntaxhervorhebung, riesige Dateien, Suchen in Dateien, Updates nach deiner Wahl.</p>
