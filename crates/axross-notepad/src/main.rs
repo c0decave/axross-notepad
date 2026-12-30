@@ -124,6 +124,8 @@ fn help() -> String {
 /// The language the user asked for: `--lang`, then `AXROSS_LANG`, then the setting, then the
 /// system's (`i18n::start`). An invalid `--lang` prints the message and ends.
 fn start_language(args: &[String]) -> i18n::Lang {
+    // (what follows `--` are file names)
+    let args = args.split(|a| a == "--").next().unwrap_or(args);
     let cli = match i18n::lang_from_args(args) {
         Ok(l) => l,
         Err(_) => {
@@ -379,7 +381,7 @@ fn main() -> eframe::Result<()> {
     let slot = restart_slot.clone();
     // (the options the program after a restart gets too)
     let mut keep_options: Vec<std::ffi::OsString> = vec![];
-    if let Ok(Some(l)) = i18n::lang_from_args(&args) {
+    if let Ok(Some(l)) = i18n::lang_from_args(args.split(|a| a == "--").next().unwrap_or(&args)) {
         keep_options.push(format!("--lang={}", l.code()).into());
     }
     let mut viewport = egui::ViewportBuilder::default()

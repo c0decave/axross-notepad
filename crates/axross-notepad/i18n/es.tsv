@@ -167,6 +167,7 @@ dialog.diff_unsaved.keep	Mantener abierto
 dialog.prefs.title	Preferencias
 settings.language	Idioma
 settings.language.auto	Sistema
+settings.language.forced	{by} decide el idioma de esta ejecución; tu elección se aplicará cuando inicies sin ello.
 settings.text_size	Tamaño del texto
 settings.tab_width	Ancho del tabulador
 settings.indent_with	Sangría con
@@ -377,7 +378,7 @@ diff.copied_right	Cambio {n} copiado a la derecha
 diff.copied_left	Cambio {n} copiado a la izquierda
 cli.help.usage	axross-notepad [OPCIONES] [ARCHIVO|CARPETA...]
 cli.help.file_arg	ARCHIVO|CARPETA...
-cli.help.files	abrir estos archivos; una carpeta: pestaña nueva vacía que empieza allí (la última sesión también vuelve)
+cli.help.files	abrir estos archivos; una carpeta: pestaña nueva vacía que empieza allí (la última sesión también vuelve)\n                      -- termina las opciones: todo lo que sigue es un nombre de archivo.
 cli.help.position_arg	+LÍNEA[:COL]
 cli.help.position	abre el siguiente archivo con el cursor ahí (líneas y columnas desde 1)
 cli.help.new_session	no restaurar la última sesión

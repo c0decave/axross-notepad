@@ -423,3 +423,19 @@ fn the_menu_choice_leaves_the_command_line_language() {
     crate::i18n::start(CATALOGS, None, None);
     assert_eq!((menu.as_str(), system.as_str()), ("Datei", "Datei"));
 }
+
+/// With `--lang` deciding the run, Preferences says why a language picked there changes nothing yet.
+#[test]
+fn preferences_say_when_the_command_line_decides_the_language() {
+    use crate::app::Modal;
+    let _lang = OtherLang::new(Lang::En);
+    let env = Env::new("i18n-forced");
+    crate::i18n::start(CATALOGS, Some(Lang::En), None);
+    let mut h = harness_sized(&env, false, WINDOW);
+    h.state_mut().modal = Some(Modal::Prefs);
+    settle(&mut h);
+    let said = h.query_all_by_label_contains("--lang decides").count();
+    // (forgotten again before anything can fail: other tests choose languages too)
+    crate::i18n::start(CATALOGS, None, None);
+    assert_eq!(said, 1);
+}

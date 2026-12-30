@@ -5,7 +5,7 @@
 Piękny, szybki edytor tekstu w Rust: karty, kolorowanie składni, ogromne pliki, domyślnie ciemny.
 Własny rdzeń edytora (bufor typu rope, tree-sitter), egui do okna.
 
-> Stan: 0.1.0, pierwsze wydanie. Testy automatyczne działają w CI na Linuksie, Windows i macOS; ręcznie uruchamiany był tylko Linux (na wirtualnym ekranie). Aktualizacji z jednego wydania do następnego jeszcze nie było.
+> Stan: 0.1.1 (2026-12-30). Testy automatyczne działają w CI na Linuksie, Windows i macOS; ręcznie uruchamiany był tylko Linux (na wirtualnym ekranie). Aktualizacji z jednego wydania do następnego jeszcze nie wypróbowano.
 
 ![axross-notepad, ciemny, po polsku](docs/screenshots/dark-pl.png)
 
@@ -26,7 +26,7 @@ Więcej obrazów (angielski interfejs): [porównywanie](docs/screenshots/diff-da
 - **Kolorowanie składni** z tree-sitter: 52 gramatyki (Rust, Python, JS/TS/TSX, C/C++, C#, Java, Go, Swift, Scala, Ruby, PHP, Lua, Haskell, OCaml, Elixir, Zig, Dart, Shell, PowerShell, JSON, YAML, TOML, INI, Markdown, HTML, CSS, SQL, XML i inne).
 - **Karty i przywracanie sesji**: otwarte pliki, kursory, pozycja przewijania, zakładki, zwinięcia i *niezapisany tekst* wracają po ponownym uruchomieniu.
 - **Kodowania i zakończenia wierszy**: UTF-8 (+BOM), UTF-16 LE/BE, Windows-1252, ISO-8859-1; LF/CRLF/CR; pokazywane, konwertowane, nigdy ze stratami.
-- **Cztery języki**: niemiecki, angielski, polski i hiszpański, w oknie, w wierszu poleceń i w dokumentacji. Decyduje język systemu (w innym razie niemiecki); Nadpisują go, w tej kolejności, `--lang xx`, `AXROSS_LANG` i ustawienia, a ustawienia przełączają go od razu.
+- **Cztery języki**: niemiecki, angielski, polski i hiszpański, w oknie, w wierszu poleceń i w dokumentacji. Decyduje język systemu (w innym razie niemiecki); nadpisują go, w tej kolejności, `--lang xx`, `AXROSS_LANG` i ustawienia, a ustawienia przełączają go od razu.
 - **Lekki i sprawdzony**: każdy crate przechodzi przez bramkę łańcucha dostaw axross; diagnostyka (log, crash.log, zrzut po `kill -USR1`, strażnik zawieszeń); F1 pokazuje każdy skrót.
 
 ## Szybki start

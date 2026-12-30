@@ -167,6 +167,7 @@ dialog.diff_unsaved.keep	Keep it open
 dialog.prefs.title	Preferences
 settings.language	Language
 settings.language.auto	System
+settings.language.forced	{by} decides the language of this run; your choice here counts when you start without it.
 settings.text_size	Text size
 settings.tab_width	Tab width
 settings.indent_with	Indent with
@@ -377,7 +378,7 @@ diff.copied_right	Copied change {n} to the right
 diff.copied_left	Copied change {n} to the left
 cli.help.usage	axross-notepad [OPTIONS] [FILE|FOLDER...]
 cli.help.file_arg	FILE|FOLDER...
-cli.help.files	open these files; a folder: a new empty tab that starts there (the last session comes back too)
+cli.help.files	open these files; a folder: a new empty tab that starts there (the last session comes back too)\n                      -- ends the options: everything after it is a file name.
 cli.help.position_arg	+LINE[:COL]
 cli.help.position	open the next file with the caret there (lines and columns from 1)
 cli.help.new_session	do not restore the last session

@@ -85,3 +85,10 @@ fn lang_then_axross_lang_then_the_saved_setting() {
         assert!(text.contains(want), "{want}: {text}");
     }
 }
+
+/// After `--` come file names: `--lang` there chooses no language and needs no value.
+#[test]
+fn after_two_dashes_lang_is_a_file_name() {
+    let out = run(&["--self-test", "--", "--lang"]);
+    assert!(out.status.success(), "{out:?}");
+}

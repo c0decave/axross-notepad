@@ -183,6 +183,7 @@ dialog.diff_unsaved.keep	Zostaw otwarte
 dialog.prefs.title	Ustawienia
 settings.language	Język
 settings.language.auto	System
+settings.language.forced	O języku w tym uruchomieniu decyduje {by}; twój wybór zadziała po uruchomieniu bez tego.
 settings.text_size	Rozmiar tekstu
 settings.tab_width	Szerokość tabulatora
 settings.indent_with	Wcięcia
@@ -423,7 +424,7 @@ diff.copied_right	Skopiowano zmianę {n} w prawo
 diff.copied_left	Skopiowano zmianę {n} w lewo
 cli.help.usage	axross-notepad [OPCJE] [PLIK|FOLDER...]
 cli.help.file_arg	PLIK|FOLDER...
-cli.help.files	otwórz te pliki; folder: nowa pusta karta, która tam zaczyna (ostatnia sesja też wraca)
+cli.help.files	otwórz te pliki; folder: nowa pusta karta, która tam zaczyna (ostatnia sesja też wraca)\n                      -- kończy opcje: wszystko dalej to nazwa pliku.
 cli.help.position_arg	+WIERSZ[:KOL]
 cli.help.position	otwiera następny plik z kursorem w tym miejscu (wiersze i kolumny od 1)
 cli.help.new_session	nie przywracaj ostatniej sesji

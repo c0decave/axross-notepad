@@ -1253,6 +1253,14 @@ pub fn modals(app: &mut App, ui: &mut Ui) {
                         ui.label(t!("settings.language"));
                         language_picker(ui, &mut app.settings.language);
                         ui.end_row();
+                        if let Some(by) = crate::i18n::forced_by() {
+                            ui.label("");
+                            ui.vertical(|ui| {
+                                ui.set_max_width(280.0);
+                                ui.label(RichText::new(t!("settings.language.forced", by = by)).small().color(p.muted));
+                            });
+                            ui.end_row();
+                        }
                         ui.label(t!("settings.text_size"));
                         ui.add(egui::Slider::new(&mut app.settings.font_size, 9.0..=32.0));
                         ui.end_row();

@@ -5,7 +5,7 @@
 A pretty, fast text editor in Rust: tabs, syntax highlighting, huge files, dark by default.
 Own editor core (rope buffer, tree-sitter), egui for the window.
 
-> Status: 0.1.0, the first release. Automated tests run on Linux, Windows and macOS in CI; only Linux has been run by hand (on a virtual display). An update from one release to the next has not happened yet.
+> Status: 0.1.1 (2026-12-30). Automated tests run on Linux, Windows and macOS in CI; only Linux has been run by hand (on a virtual display). An update from one release to the next has not been tried yet.
 
 ![axross-notepad, dark](docs/screenshots/dark.png)
 

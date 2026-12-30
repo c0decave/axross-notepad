@@ -167,6 +167,7 @@ dialog.diff_unsaved.keep	Offen lassen
 dialog.prefs.title	Einstellungen
 settings.language	Sprache
 settings.language.auto	System
+settings.language.forced	{by} bestimmt die Sprache dieses Starts; deine Wahl hier gilt, sobald du ohne startest.
 settings.text_size	Schriftgröße
 settings.tab_width	Tabulatorbreite
 settings.indent_with	Einrückung mit
@@ -377,7 +378,7 @@ diff.copied_right	Änderung {n} nach rechts kopiert
 diff.copied_left	Änderung {n} nach links kopiert
 cli.help.usage	axross-notepad [OPTIONEN] [DATEI|ORDNER...]
 cli.help.file_arg	DATEI|ORDNER...
-cli.help.files	diese Dateien öffnen; ein Ordner: neuer leerer Tab, der dort beginnt (die letzte Sitzung kommt auch zurück)
+cli.help.files	diese Dateien öffnen; ein Ordner: neuer leerer Tab, der dort beginnt (die letzte Sitzung kommt auch zurück)\n                      -- beendet die Optionen: danach ist alles ein Dateiname.
 cli.help.position_arg	+ZEILE[:SPALTE]
 cli.help.position	öffnet die folgende Datei mit dem Cursor dort (Zeilen und Spalten ab 1)
 cli.help.new_session	die letzte Sitzung nicht wiederherstellen

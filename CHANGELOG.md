@@ -2,7 +2,7 @@
 
 Release notes for users. How it was built: [docs/HISTORY.md](docs/HISTORY.md).
 
-## Unreleased (0.1.1)
+## 0.1.1 - 2026-12-30
 
 ### Changed
 
@@ -12,6 +12,11 @@ Release notes for users. How it was built: [docs/HISTORY.md](docs/HISTORY.md).
 - The Flatpak and a Scoop install are treated as packaged: "Check for updates" and `--update` do not try to replace
   the program there and say how to update it.
 - Screenshots in the AppStream metadata.
+
+### Fixed
+
+- Preferences says so when `--lang` or `AXROSS_LANG` decide the language of the run.
+- A file named like an option after `--` is no longer read as `--lang` or another option of the start.
 
 ## 0.1.0 - 2026-12-30
 
