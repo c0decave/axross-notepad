@@ -14,7 +14,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILE = os.path.join(ROOT, "THIRD_PARTY_LICENSES.md")
@@ -25,9 +24,18 @@ ROW = re.compile(r"^\| `([^`]+)` \| ([^ |]+) \|", re.M)
 
 
 def lock_crates():
-    with open(os.path.join(ROOT, "Cargo.lock"), "rb") as f:
-        lock = tomllib.load(f)
-    return sorted({(p["name"], p["version"]) for p in lock["package"] if p.get("source")})
+    # (no tomllib: the release builds in AlmaLinux 9, whose Python 3.9 has none. Cargo writes Cargo.lock itself,
+    # one `key = "value"` a line under each [[package]]; a crate without a source is one of our own)
+    with open(os.path.join(ROOT, "Cargo.lock"), encoding="utf-8") as f:
+        blocks = f.read().split("[[package]]")[1:]
+    crates = set()
+    for b in blocks:
+        p = dict(re.findall(r'^(name|version|source) = "([^"]*)"$', b, re.M))
+        if "name" not in p or "version" not in p:
+            sys.exit("Cargo.lock: a [[package]] without a name or a version")
+        if "source" in p:
+            crates.add((p["name"], p["version"]))
+    return sorted(crates)
 
 
 def table_crates(text):
