@@ -2,7 +2,7 @@
 
 Release notes for users. How it was built: [docs/HISTORY.md](docs/HISTORY.md).
 
-## 0.1.1 - 2026-12-30
+## 0.1.1 - 2026-12-31
 
 ### Changed
 

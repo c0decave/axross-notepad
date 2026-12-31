@@ -5,7 +5,7 @@
 Piękny, szybki edytor tekstu w Rust: karty, kolorowanie składni, ogromne pliki, domyślnie ciemny.
 Własny rdzeń edytora (bufor typu rope, tree-sitter), egui do okna.
 
-> Stan: 0.1.1 (2026-12-30). Testy automatyczne działają w CI na Linuksie, Windows i macOS; ręcznie uruchamiany był tylko Linux (na wirtualnym ekranie). Aktualizacji z jednego wydania do następnego jeszcze nie wypróbowano.
+> Stan: 0.1.1 (2026-12-31). Testy automatyczne działają w CI na Linuksie, Windows i macOS; ręcznie uruchamiany był tylko Linux (na wirtualnym ekranie). Aktualizacji z jednego wydania do następnego jeszcze nie wypróbowano.
 
 ![axross-notepad, ciemny, po polsku](docs/screenshots/dark-pl.png)
 
